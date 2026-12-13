@@ -3,16 +3,18 @@
 Goal: a web Live2D-style avatar from one illustration that feels as alive and polished as a hand-rigged Live2D model, comparable to the NoLang "Nemu Studio" demo.
 Status marks: `[ ]` todo, `[~]` in progress or partial, `[x]` done, `[art]` blocked on new artwork (made by the human-side pipeline with Nano Banana 3; do not fake it).
 
-## Current priorities (set by the project lead 2026-12-13)
-1. [x] A3 completed in the 09:10 iteration. The 09:22 sheet shows all twelve faces. Recheck the portrait buttons and painted blinks in Chromium.
-2. [x] B10 added in the 09:22 iteration. Check camera directions and reset neutral with live input in Chromium.
-3. A4/A5: integrate the split accessory and skirt parts with their own physics.
-4. A1 polish (jaw continuity on diagonals), then B9.
-Small visual nits (cuff lace softness, Smile vs Happy talk) only after these.
+## Current priorities (set by the project lead 2026-12-13, evening)
+The user's main complaint: when the face changes state, two drawings are visible at once. Loop 3 in REVIEW.md fixed the eyes (lids now meet before the closed, smile or wink drawing swaps in; painted expressions hand their eyes to the live lids). Keep that behaviour.
+1. Transitions everywhere. Step through every expression change and motion frame by frame (33 ms) at close-up scale and remove any moment where two versions of the same feature show together or a feature pops: mouth patches (they still crossfade for about two frames), brows, blush, painted face to painted face, expression to Normal, arm pose swaps, head-view blends.
+2. The last 5% of a blink swaps the dark lash line for the browner, softer `eyes_closed` drawing. Match them in code if possible; otherwise file an art request for a closed-eye drawing that matches the open lash colour and line weight.
+3. Motion quality: Bow reads weakly, head range is only +-12 degrees, Sparkle eyes at half blink. Make motions feel hand-animated (anticipation, overshoot, settle, secondary motion).
+4. A2 body turn keyforms: art can now be requested through ART_REQUESTS.md. Design the keyform system first, then request the frames you need.
+5. Anything else that makes the avatar look more alive or more polished next to a hand-rigged Live2D model.
+New artwork: see ART_REQUESTS.md. Requests are filled while the loop runs.
 
 ## A. Artwork (human-side pipeline, Nano Banana 3 → parts → manifest)
 - [x] A1 Head angle grid. Iteration 2 (08:54 run) fitted all eight painted views from 2026-12-13 (`src/head_raw/hv_01..08.png`, about 20° yaw / 15° pitch) to a shared moving contour and reversed the left-facing `yawRDown` skin in memory. Maximum nose error was 0.62 source px and neck separation was 0.83 px. Recheck the [four-way blends](web/_review/head-0854/blends.png) and thin jaw edge on [downward diagonals](web/_review/head-0854/diagonals.png) in Chromium.
-- [art] A2 Body turn keyforms ±15°.
+- [ ] A2 Body turn keyforms ±15°. Art can be requested through ART_REQUESTS.md.
 - [x] A3 More expressions. Iteration 1 (09:10 run) added [six painted faces](web/_review/expressions-0910/faces.png) with bilingual portraits, hair masking, crossfades, independent eyelids, speech and replay. Check [Sparkle’s blink](web/_review/expressions-0910/blink.png) and [diagonals and speech](web/_review/expressions-0910/extras.png) in Chromium with camera tracking.
 - [x] A4/A5 integrated (iteration 3 of 09:10 loop + manual fix, see REVIEW.md). ART DELIVERED 2026-12-13 in web/split_parts.json + web/assets/split/: hair_ribbon, hair_crescent, earring_R, choker, skirt_front (the screen-left earring cutout was unusable and is omitted). TODO (rig side): integrate as new manifest layers (appending new entries is allowed) in the right draw order, and remove each part's duplicate pixels from the base layers in memory at load (as was done for the bow in hair_acc), so nothing doubles; give them their own springs/pendulums (ribbon tails swing, charms and earring dangle, skirt_front sways over the legs with lower_body staying pinned). Check in snapshots for seams and doubling. Original backlog text: Split hair_acc into ribbon, crescent ornament, earring L and earring R, for separate physics.
 - [art] A5 Proper separate skirt layer (front skirt over legs) for skirt sway.
