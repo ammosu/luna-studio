@@ -3,13 +3,14 @@
 Goal: a web Live2D-style avatar from one illustration that feels as alive and polished as a hand-rigged Live2D model, comparable to the NoLang "Nemu Studio" demo.
 Status marks: `[ ]` todo, `[~]` in progress or partial, `[x]` done, `[art]` blocked on new artwork (made by the human-side pipeline with Nano Banana 3; do not fake it).
 
-## Current priorities (set by the project lead 2026-12-13, late evening)
-The user asked to keep improving the character using REFERENCE_NOTES.md (technique notes from a mature project of the same kind). Read it first. Implement ideas from scratch in Luna's style; copy nothing.
-Keep the "close first, then swap" eye behaviour from loop 3 and the transition fixes from the evening loop.
-1. One idea from REFERENCE_NOTES.md per iteration, highest visible gain first. Section 2 landed in the 20:40 run and the section 1 neck chain in the 21:26 run. Check the far jaw and temple before widening the head range toward yaw 20 / pitch 15. Next independent work is section 4 (eye-highlight jelly, lash wiggle, chained pendulums), followed by section 5 (depth cues) and section 3 (parameter-shaped brows).
-2. Before and after each change, compare close-ups at neutral and at both turn extremes with a blink and an open mouth. Reject a change that makes any of them worse.
-3. Remaining transition problems listed at the end of REVIEW.md.
-4. A2 landed in the 21:02 run. Section 6 (mouth from parts) still needs art. File a request in ART_REQUESTS.md if you judge it worth it.
+## Current priorities (set by the project lead 2026-12-13, night)
+Read REFERENCE_NOTES.md first. Implement ideas from scratch in Luna's style; copy nothing. Done from it so far: section 2 (brows and lashes over the fringe, fringe shadow), section 1 (body -> neck -> head chain), A2 bodice turns from ART-01.
+Keep the "close first, then swap" eye behaviour and every transition fix from the earlier loops.
+1. Section 4, secondary motion on small things: eye-highlight jelly (catchlights lag and wobble with gaze and head movement), a brief outer-lash wiggle when a blink lands, chained pendulums (child links inherit the parent's motion) for side locks, braid, back hair and ribbon tails. Subtle but visible at playback speed.
+2. Motion quality: Bow needs a clear chest dip with the eyes leading and the braid returning late; add anticipation, overshoot and settle to the other motions where they feel mechanical.
+3. Head range: the far jaw thins on downward diagonals. Fix that, then widen toward yaw 20 / pitch 15 if the painted head views hold up; if they do not, file an art request for wider head views.
+4. Leftovers recorded in REVIEW.md: underarm edge at full arm lift, soft Wave cuff lace near 1.4 s, far lace bunching at downward pitch with lean, right lash crowding the ear at +12.
+5. Section 5 (depth cues) and section 3 (parameter-shaped brows) after these.
 New artwork: see ART_REQUESTS.md. Requests are filled while the loop runs.
 
 ## A. Artwork (human-side pipeline, Nano Banana 3 → parts → manifest)
