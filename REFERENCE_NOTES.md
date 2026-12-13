@@ -44,3 +44,14 @@ Luna differs in one important way: it has painted 3x3 head views and painted ful
 
 ## 8. Art pipeline tips (for art requests)
 - Hidden under-layers should be painted generously: the neck extends well up past the chin line; the face has clean skin behind fringe, eyes, brows and mouth; the back hair has a solid shadowed interior behind the whole face so turns never show a hole.
+
+## 9. How that project gets a natural head turn (lead's reading, concepts only)
+It does not swap painted head angles. It keeps one front drawing split into parts and moves every part with displacement fields that were measured, not guessed.
+- Everything is expressed in an eye-line frame: origin at the midpoint between the eyes, unit = the distance between the eyes. That makes the fields independent of canvas size and lets one set of fields serve any character.
+- A "skull" model replaces per-layer parallax constants. For the face outline it stores, per height row from forehead to chin tip, how far each edge moves at given yaw and pitch. The near side flattens into the side of the head, the jaw becomes one diagonal, and the chin tip swings a large share of the face width but only over the last few percent of the height, so rows are sampled densely near the chin (a coarse step shears the jaw into a wedge).
+- Painted features swing along an arc whose length depends on pitch: shorter looking up, longer looking down. The eye line tilts slightly when the head is both turned and pitched, lifting the far side. Eyes squeeze vertically when looking down and keep their height looking up. The far eye keeps about half its width at full turn. Face width foreshortens linearly with the angle, so even a small turn reads.
+- Hair has its own measured keyform fields per kind (fringe, side, back, headwear): a coarse grid over the head of how visible hair moves at full turn, full up, full down and the four diagonals. A one-piece fringe is treated as the front of a dome: the middle moves as one piece, the edge it turns toward crowds, the edge it turns from draws in, and the tips keep only part of the motion because they hang over the eyes.
+- Crown, hair roots and ear sockets ride a shared cap surface on the skull, so they can never drift apart.
+- All of it hangs off the live head pivot from the body -> neck -> head chain, and head roll is applied last as a rigid rotation.
+- The measurements came from a hand-rigged model at its +-30 degree keys. Luna now has its own ground truth instead: ART-02 (yaw both ways) and ART-03 (pitch both ways). Measure Luna's fields from those frames. Do not reuse that project's numbers.
+

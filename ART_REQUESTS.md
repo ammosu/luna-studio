@@ -49,3 +49,9 @@ Delivered files are raw. Cropping, masking, registering and adding manifest entr
   - Notes: full frames are edits, so everything below the shoulders matches neutral to about a pixel. No transparent cutouts were made; ask for specific cutouts if needed (for example "fringe only from head_turn_screen_left"). Pitch and diagonal frames can be made the same way on request. The files are in src/, which is not published: copy what you use into web/assets/ under new names.
   - Integrated 2026-12-14, 00:16 run. Both frames supplied landmark measurements for the [live turn](web/_review/yaw-0016/fit.webp). The existing layers supply all runtime pixels. No new manifest entries or cutouts were needed.
 
+- [x] ART-03 Whole head pitched down and up (filed by the project lead after user feedback: "when she turns or lowers her head far, only the area around the face moves")
+  - Delivered 2026-12-14 01:20 (Nano Banana 3, edited from `src/art_in/ART-02/ref_neutral.jpg`). Opaque full frames, 1664x2496, plain grey background, body unchanged:
+    - `src/art_in/ART-03/head_pitch_down.png`: chin lowered. More crown visible, features lower on the face, fringe lower over the brows, less neck.
+    - `src/art_in/ART-03/head_pitch_up.png`: chin raised. Less crown, features higher, more neck and underside of the jaw.
+  - Notes: both came out milder than the 20 degrees asked for, roughly 10 to 15 degrees; measure rather than assume. The pitch-up frame has a slight asymmetry in the jaw. Use exactly like ART-02: ground truth for fitting first, keyforms second. Diagonals can be made on request.
+
