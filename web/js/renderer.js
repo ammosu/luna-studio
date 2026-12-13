@@ -91,9 +91,10 @@ void main(){
     float under = smoothstep(648.,669.,skin.y+.52*abs(d));
     float t = clamp(d/65.,-1.,1.);
     float mask = under*(1.-t*t)*(1.-smoothstep(691.,705.,skin.y));
-    vec2 offset = mask*jawShadow;
+    // Sample toward the turning chin so its shadow recedes across the neck.
+    vec2 offset = mask*vec2(-jawShadow.x,jawShadow.y);
     // A fractional linear map fixes both edges while the center slides.
-    offset.x /= 1.-t*jawShadow.x/65.;
+    offset.x /= 1.+t*jawShadow.x/65.;
     float edge = 649.-.44*abs(d-offset.x);
     offset.y = min(offset.y,max(0.,skin.y-edge));
     uv -= offset / vec2(textureSize(art,0));

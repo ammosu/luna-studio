@@ -1893,6 +1893,95 @@ function checkPaintedViews() {
 }
 checkPaintedViews();
 
+// Compare the actual triangles across differently padded crops, including
+// the part repeated on the braid, cap and front locks.
+function checkSkullTurn() {
+  const {face,hair_front_C:bangs,hair_back_center:cap,hair_braid:braid,
+    hair_acc:acc,hair_crescent:moon,hair_ribbon:ribbon,choker} = layers;
+  const hair = rig.layers.filter(l=>l.group==='hair');
+  for (const curl of [layers.hair_side_L,layers.hair_side_R]) {
+    assert.ok(hair.indexOf(curl)>hair.indexOf(acc),'earring on top of the curl');
+  }
+  const shift = (l,x,y) => projectedX(l,x,y)-x;
+  const gap = (a,b,x,y) => {
+    const [u,v] = projected(a,x,y), [s,t] = projected(b,x,y);
+    return Math.hypot(u-s,v-t);
+  };
+  let rootGap=0, drift=0;
+  for (const angleY of [-12,-6,0,6,12]) {
+    rig.update({...neutral,angleY},{});
+    const level = [[layers.eye_white_L,736,430],[layers.eye_white_R,932,430],[face,839,642]];
+    const heights = level.map(args=>projectedY(...args));
+    let previous;
+    for (let angleX=-12;angleX<=12;angleX++) {
+      rig.update({...neutral,angleX,angleY},{});
+      const part = shift(bangs,838,92);
+      if (previous!=null) assert.ok(part>previous && part-previous<4,'jump at the part');
+      previous = part;
+      for (const crop of [cap,braid,layers.hair_front_L]) {
+        rootGap = Math.max(rootGap,gap(bangs,crop,838,92));
+      }
+      level.forEach((args,i)=>{ drift = Math.max(drift,Math.abs(projectedY(...args)-heights[i])); });
+      assert.ok(gap(acc,moon,1080,215)<1 && gap(acc,braid,1115,924)<1);
+      for (const l of hair) checkTriangles(l,'skull turn',[angleX,angleY]);
+      if (Math.abs(angleX)!==12) continue;
+      const sign = Math.sign(angleX);
+      const nose = sign*shift(face,837,509);
+      assert.ok(sign*part>37 && sign*part<nose && sign*shift(cap,838,17)>32);
+      assert.ok(Math.abs(part-shift(bangs,835,424))<4,'part slipped off the fringe');
+      assert.ok(sign*shift(moon,1072,246)>8 && sign*shift(ribbon,1105,280)>8);
+      for (const x of [510,1175]) assert.ok(sign*shift(cap,x,615)<-20,'back hair followed the nose');
+      const chin = sign*shift(face,839,642), charm = sign*shift(choker,842,746);
+      assert.ok(chin>33 && charm>11 && charm<chin*.55);
+      near(shift(choker,842,693),shift(choker,842,746),.1);
+    }
+  }
+  assert.ok(rootGap<1.5 && drift<.01,'skull registration '+[rootGap,drift]);
+  console.log('125 yaw poses passed. Maximum part separation '+rootGap.toFixed(2)+
+    ' px, vertical eye and chin drift '+drift.toFixed(3)+' px.');
+  rig.update(neutral,{});
+}
+checkSkullTurn();
+
+function checkLookAround() {
+  const actor = new Animator(rig.armSets);
+  actor.play('Look around');
+  const frames = Array.from({length:280},(_,i)=>actor.frame(defaults,manual,null,i ? .01 : 0));
+  for (const [start,sign] of [[0,-1],[93,1],[210,-1]]) {
+    const {eyeBallX,angleX} = frames[start];
+    assert.ok(sign*(frames[start+8].eyeBallX-eyeBallX)>.1,'eyes must move first');
+    near(frames[start+8].angleX,angleX);
+    assert.ok(sign*(frames[start+16].angleX-angleX)>.1);
+  }
+  assert.ok(frames[47].angleX<frames[69].angleX-.5 && frames[69].angleX<-10);
+  assert.ok(frames[172].angleX>frames[194].angleX+.5 && frames[194].angleX>10);
+  assert.ok(frames[260].angleX<0);
+  near(frames.at(-1).angleX,0);
+  near(frames.at(-1).eyeBallX,0);
+
+  // The lower braid should still be moving toward the target while
+  // the head is already easing back from the first reversal.
+  const sim = new Springs(rig.layers);
+  const tie = frames.slice(0,66).map((p,i)=>{
+    rig.update(p,sim.frame(p,i/100,i ? .01 : 0));
+    return projectedX(layers.hair_braid,1115,924);
+  });
+  assert.ok(tie[65]<tie[47]-3 && frames[65].angleX>frames[47].angleX);
+  for (const angleX of [-8,8]) {
+    actor.reset();
+    actor.play('Look around');
+    const held = {...defaults,angleX};
+    const turn = Array.from({length:280},()=>actor.frame(held,manual,null,.01).angleX);
+    // The peak can touch the stop for one sample. Clamping the whole
+    // overshoot would leave the head stuck there during the hold.
+    assert.ok(turn.filter(x=>Math.abs(x)===12).length<=1,'clipped turn over a held yaw');
+    assert.ok(turn[46]<turn[68] && turn[171]>turn[193]);
+    near(turn.at(-1),angleX);
+  }
+  rig.update(neutral,{});
+}
+checkLookAround();
+
 // A positive triangle area alone missed a disappearing jaw line when
 // all three head angles peaked together outside of Bow.
 function checkNeckChain() {

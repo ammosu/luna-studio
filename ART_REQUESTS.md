@@ -37,3 +37,14 @@ Delivered files are raw. Cropping, masking, registering and adding manifest entr
     - `src/art_in/ART-01/torso_turn_screen_left.png`: chest turned toward screen left. Full canvas 1664x2496 RGBA, true alpha. Opaque bounds x 502-1201, y 763-1599.
     - `src/art_in/ART-01/torso_turn_screen_right.png`: chest turned toward screen right. Opaque bounds x 457-1156, y 761-1599.
     - Notes: torso only, both shoulder stubs present, same detail set as torso.png (source bounds x 475-1192, y 759-1604). The whole silhouette drifted sideways by roughly 10 to 35 px relative to the source and the waist point moved with it, so register on the waist point and shoulder stubs before use. The files are in src/, which is not published: copy what you use into web/assets/ under new names.
+
+- [x] ART-02 Whole head turned toward screen left and screen right (filed by the project lead after user feedback: "the face looks unnatural when she shakes her head")
+  - Why: the existing head views (`face_yawL`, `face_yawR` and the diagonals) are bald skin bases only. Eyes, nose, mouth, brows and all hair are still the front drawing warped by code, so on a turn the features do not sit where a turned face has them and the hair does not turn at all.
+  - Delivered 2026-12-14 00:10 (Nano Banana 3, edited from `src/art_in/ART-02/ref_neutral.jpg`, the neutral recomposite). Opaque full frames, 1664x2496, plain grey background, body unchanged:
+    - `src/art_in/ART-02/head_turn_screen_left.png`: head turned about 20 degrees toward screen left. Features redrawn for the angle (far eye narrower, near cheek and ear wider), crown and parting moved left, more side hair on screen right, braid, crescent and ribbon carried with the skull.
+    - `src/art_in/ART-02/head_turn_screen_right.png`: the mirror turn toward screen right.
+  - How to use (the rig agent decides):
+    1. As ground truth. Measure where each landmark sits in the turned frames (pupils, eye corners, nose tip, mouth corners, brow ends, chin, ear, parting, fringe tips, braid root, crescent, ribbon knot, outer hair silhouette) and fit the procedural yaw of every head group so that at full yaw each layer lands on its painted position. This alone should make the head read as one solid volume.
+    2. As keyforms where warping cannot get there: cut the turned eyes, brows, nose and mouth, the fringe, or the whole head with hair, and register them like the existing head views. Avoid crossfading large hair shapes that are not registered; warp first, then dissolve only once the shapes agree.
+  - Notes: full frames are edits, so everything below the shoulders matches neutral to about a pixel. No transparent cutouts were made; ask for specific cutouts if needed (for example "fringe only from head_turn_screen_left"). Pitch and diagonal frames can be made the same way on request. The files are in src/, which is not published: copy what you use into web/assets/ under new names.
+

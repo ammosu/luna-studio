@@ -213,8 +213,12 @@ export class Rig {
       if (registerView(view,this.byName.face,this.pivots.head_neck)) this.headViews.push(view);
     }
     this.armSets = armSets(layers,this.byName);
+    // Both side crops are the left curl. Let it cover the earring on
+    // hair_acc when it swings across the cheek. Keep z for wind timing.
+    const order = l => this.byName.hair_acc && l.name.startsWith('hair_side_')
+      ? this.byName.hair_acc.z+.05 : l.z;
     this.layers = layers.filter(l => l.group !== 'arm')
-      .concat(this.headViews,this.armSets.flatMap(set => set.layers)).sort((a,b) => a.z-b.z);
+      .concat(this.headViews,this.armSets.flatMap(set => set.layers)).sort((a,b) => order(a)-order(b));
     this.arms = {};
     for (const l of this.layers) {
       // New variant crops must stay hidden until a pose drives them.
@@ -258,9 +262,9 @@ export class Rig {
     const yaw = clamp(p.angleX/12,-1,1), pitch = clamp(p.angleY/12,-1,1), roll = p.angleZ*rad;
     const views = blendHead(this.byName.face,this.headViews,yaw,pitch);
     const fallback = proceduralTurn(yaw,pitch,views);
-    // The soft V is painted on the face crop, roughly 40 px below the
-    // chin. Carry it across the bent skin without moving the neck outline.
-    this.jawShadow = [18*fallback[0]+32*Math.sin(roll), 7*fallback[1]];
+    // Sample the painted V toward the turn so the shadow falls on the
+    // trailing side of the neck. On a tilt it stays under the jaw.
+    this.jawShadow = [18*fallback[0]-32*Math.sin(roll), 7*fallback[1]];
     const fitted = views.some(l=>l.profile);
     this.visibleHead = this.byName.face.opacity[0] ? [this.byName.face,...views] : views;
     const lean = rad*p.bodyAngleZ, turn = clamp(p.bodyAngleX/torsoTurn.limit,-1,1);
@@ -329,7 +333,7 @@ export class Rig {
             // Follow the ends closely but carry the lace pattern from
             // its centerline, keeping the rings and the moon round.
             const edge = smooth(18,70,Math.abs(x-cx));
-            const u = mix(cx,x,edge), v = mix(690,Math.min(y,704),edge);
+            const u = mix(cx,x,edge), v = mix(685,Math.min(y,704),edge);
             const [bx,by] = body(x+px,y+py), [ax,ay] = body(u,v);
             lace = [bx-ax,by-ay];
             x = u;
@@ -360,10 +364,10 @@ export class Rig {
           const c = Math.cos(a), s = Math.sin(a);
           const dx = x-hx;
           let [tx,ty] = headTurn(x,y,this.pivots.head_neck,yaw,pitch,views,l,back,fallback);
-          if (group === 'face_expr' && y>462 && Math.abs(dx)>68) {
+          if (group === 'face_expr' && y>458 && Math.abs(dx)>52) {
             // The eyes use lash perspective. Lower droplets sit on the
             // curved cheek and need to recede with it on diagonal turns.
-            const cheek = smooth(462,548,y)*smooth(68,126,Math.abs(dx));
+            const cheek = smooth(458,540,y)*smooth(52,108,Math.abs(dx));
             const [cx,cy] = headTurn(x,y,this.pivots.head_neck,yaw,pitch,views,this.byName.face,0,fallback);
             tx = mix(tx,cx,cheek);
             ty = mix(ty,cy,cheek);

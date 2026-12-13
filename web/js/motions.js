@@ -97,8 +97,14 @@ const tracks = {
     bow: [[0,0],[.15,-.09],[.76,1.96],[1.06,1.9],[1.7,-.12],[2.02,0]],
     bodyAngleX: [[0,0],[.12,0],[.78,2],[1.12,1.8],[1.83,0]]
   },
-  'Look around': { angleX: [[0,0],[.47,-12],[1,-12],[1.77,12],[2.2,12],[2.77,0]],
-    eyeBallX: [[0,0],[.25,-1],[.96,-1],[1.49,1],[2.16,1],[2.65,0]] },
+  'Look around': {
+    // Acquire each target 80 ms before the head starts. Ease the gaze
+    // back into the sockets as the head catches up and settles.
+    eyeBallX: beats([[0,0],[.16,-1],[.54,-.64],[.93,-.64],[1.21,1],[1.79,.64],
+      [2.1,.64],[2.3,-.15],[2.63,0]]),
+    angleX: beats([[0,0],[.08,0],[.47,-12],[.69,-10.8],[1.01,-10.8],[1.72,12],
+      [1.94,10.8],[2.18,10.8],[2.6,-.65],[2.77,0]])
+  },
   Bounce: { lift: [[0,0],[.16,-22],[.44,79],[.72,-12],[.97,0]],
     armL: [[0,0],[.49,7],[.95,0]], armR: [[0,0],[.49,7],[.95,0]] },
   'Shake head': {
@@ -327,11 +333,11 @@ export class Animator {
       for (const [key, keys] of Object.entries(this.track)) {
         const previous = this.offset[key] || 0;
         let delta = sample(keys, elapsed);
-        if (counter && key.startsWith('angle')) {
+        if ((counter || this.motion==='Look around') && key.startsWith('angle')) {
           delta = fitTurn(p[key]+previous,delta,limits[key]);
           // Only counter the added turn. Keep the user's gaze and the
           // outgoing motion's release in the same blend as the head.
-          if (key===counter.angle) {
+          if (key===counter?.angle) {
             this.offset[counter.gaze] = (this.offset[counter.gaze] || 0) - delta*counter.gain;
           }
         }

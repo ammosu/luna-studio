@@ -96,7 +96,8 @@ The aligned brow and upper lash fill gaps where a lock has moved away from a pai
 - **Bow** lasts 2.08 seconds. Luna glances down before dipping from the waist, closes her eyes and lets her hands fall inward. The chest leads the rise and the eyes reopen before the chin levels. The braid settles after the torso. A held wink stays shut on its own side.
 - **Nod** lasts 1.24 seconds. Luna lifts her chin slightly, dips twice and settles. The shoulders follow each dip by about 50 ms. The second dip is about half as deep as the first.
 - **Shake head** lasts 1.56 seconds. The first wide sweep gives way to shorter turns. The chin traces a shallow arc and the head tilts a little after each change of direction.
-- **Tilt head**, **Look around** and **Bounce** animate the head or body over the current pose.
+- **Look around** leads each turn with the eyes by 80 ms. The head reaches each side, eases back a little and returns through a small rebound. Watch the braid tie settle after the chin in the [playback comparison](./_review/yaw-2351/look.webp).
+- **Tilt head** and **Bounce** animate the head or body over the current pose.
 
 Greet and Welcome each last 2.4 seconds. Their smiles include smiling eyes, a smiling mouth and blush. The selected expression and idle animation resume as the gesture ends.
 
@@ -127,7 +128,7 @@ The two ART-01 cutouts were registered offline to the 718 × 846 crop at (475, 7
 
 `torsoX` in `js/rig.js` projects each point before lean and lift. The bow travels farther than the neck, and the turn tapers out before the skirt begins at y=1448. A pure torso turn leaves the skirt spring at rest.
 
-`neckChain` in `js/head.js` carries the head and hair from a moving pivot. Both neck drawings follow the torso at y=740, take 45% of the pivot displacement at y=660 and reach full displacement at y=580. The lace ends follow the skin while the pendant swings from the center. The shader shifts the existing painted shadow inside the neck outline.
+`neckChain` in `js/head.js` carries the head and hair from a moving pivot. Both neck drawings follow the torso at y=740, take 45% of the pivot displacement at y=660 and reach full displacement at y=580. As the jaw releases into the neck, the front of the neck twists toward the turn. The lace ends follow the skin while the pendant swings from the center. The shader shifts the painted shadow toward the trailing side of the neck.
 
 To inspect the bend, combine full **Yaw** and **Roll** in the same direction. Sweep **Pitch** down with one eye closed and the mouth open. Watch the jaw above the lace, then reverse **Body lean** and check that the clasp stays on the band.
 
@@ -140,6 +141,8 @@ Zoom in on **Normal** and flick the **Gaze** pad, then hold it still. The two up
 On each long lock and the ribbon, the tip responds to the movement of the bend above it. During **Shake head**, the short ribbon reverses first, then the side lock, braid and long back curls. Overlapping back hair crops share one chain, as do the two screen-left curl crops. The braid tie follows the braid on both layers. The crescent, right earring and pendant each swing from their own attachment. The front lace moves above the pinned legs.
 
 ## Optional head views
+
+With automatic motion off, drag **Yaw** slowly through zero. Follow the parting above the center bang, then watch the curls behind the shoulders move the opposite way. In `js/head.js`, `hairTurn` samples a 4×4 Bézier surface in source coordinates so the overlapping crown and braid crops turn together. The longer locks ease away from this surface below the ears. Compare the [yaw sweep](./_review/yaw-2351/after.png) and [four diagonals](./_review/yaw-2351/diagonals.png).
 
 Luna blends eight painted angles with the center face. At load time, `js/face-fit.js` maps each drawing's skin onto the center face using rows of measured landmarks from forehead to chin. The two cheeks scale independently around the nose. The right-down source faces left, so the loader reads its skin in reverse. The drawings share one moving jaw, both ears and the neck overlap. The live mesh supplies perspective for the face, eyes, brows, mouth and fringe.
 
