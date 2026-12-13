@@ -1415,6 +1415,17 @@
    "group": "body",
    "variant": true,
    "torsoView": 1
+  },
+  {
+   "name": "braid_inset",
+   "file": "assets/braid_inset.png",
+   "x": 1008,
+   "y": 392,
+   "w": 72,
+   "h": 144,
+   "z": 12.9,
+   "group": "hair",
+   "variant": true
   }
  ],
  "pivots": {

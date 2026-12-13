@@ -132,7 +132,10 @@ function diagonalTurn(x,y,f,eye,feature) {
   if (feature) return lips;
   // Carry the bridge with the smile, tucking the upper ear back.
   // Below the cheeks the two sides approach the tip independently.
-  const temple = r*smooth(925,993,x)*(13+11*smooth(374,462,y))*(1-smooth(438,575,y));
+  // Once the far ear is hidden, this edge is the visible silhouette.
+  // Let it slope down from the wing without a corner at the ear rim.
+  const rim = 13+4*smooth(374,450,y)+7*smooth(448,493,y);
+  const temple = r*smooth(925,993,x)*rim*(1-smooth(459,575,y));
   const bridge = 4*r*(1-smooth(45,150,d))*smooth(430,500,y);
   const side = smooth(796,882,x);
   const jaw = mix(4*r,-5*l-3*r,side);

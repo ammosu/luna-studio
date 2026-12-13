@@ -81,10 +81,21 @@ Delivered files are raw. Cropping, masking, registering and adding manifest entr
   - Notes: the two frames are not mirror-equal in angle, so measure each. If a matched 20 degree right diagonal is needed, say so and it will be redone.
   - Integrated 2026-12-14, 02:14 run. Both [paintings](web/_review/turn-0214/fit.webp) supplied [measurements](web/tests/head-landmarks.csv) for the deep turns. Scaled the left and right displacements by 77/69 and 92/122 using the nose. Kept live gaze and the existing slider limits. The remaining occlusion needs the braid segment below.
 
-- [~] ART-06 Continuous braid behind the screen-right ear
+- [x] ART-06 Continuous braid behind the screen-right ear
   - Why: The right ART-05 painting hides the far ear behind a continuous plait. The current braid has a round ear-shaped hole in its left edge. As the temple turns, that opening exposes a crescent of bare skin beside the lash. Moving the existing strands across it distorts the braid.
   - Want: Complete just the missing gold strands behind the ear. Continue the overlapping diagonal plaits and highlights from above to below the opening. Keep the width, outline on the right, lower plait and bow unchanged. Omit ear, earring, skin and ornaments. This will be used as the ear turns out of sight.
   - Reference: Edit `web/assets/hair_braid.png` placed at (835,17) on grey. See `src/art_in/ART-05/head_dip_turn_screen_right.png` for the uninterrupted pattern.
   - Must match: 1664×2496 canvas. Fill the notch around x=1020–1062, y=412–510. Match the crossings near (1056,400) and (1060,528), preserving the rest of the braid for registration.
   - Deliver as: One transparent full-canvas braid cutout with painted overlap above and below the repaired area.
+  - Delivered 2026-12-14 02:42 (Nano Banana 3, second attempt; the first returned the braid unchanged, so the notch was marked in magenta: `src/art_in/ART-06/ref_braid_marked.jpg`).
+    - `src/art_in/ART-06/hair_braid_filled.png`: transparent 1664x2496 full canvas, braid in its registered place (same placement as `web/assets/hair_braid.png` at (835,17)).
+  - Notes: the notch is filled with gold strands and the spiky tips are gone, but the fill reads as loose combed strands, not crisp crossings. Good enough behind an ear; if it shows in the open, ask for a redo. The model redrew the whole braid, so the rest differs from the original by a pixel or so at the edges (silhouette overlap 96%). Safest use: keep the original asset and take only the notch area from this file with a soft mask. Stray semi-transparent pixels outside the braid were removed by the lead.
+  - Integrated 2026-12-14, 02:36 run. Registered the [filled notch](web/_review/braid-0236/notch.webp) at (1008,392) behind the receding ear. The upper and lower crossings matched at zero offset. The visible strip is shaded gold and the original braid supplies the outer crossings.
+
+- [ ] ART-07 Matched right turn during the deep dip
+  - Why: ART-05 right turned far enough to expose the entire screen-left ear and hide the right one. Scaling the motion back from nose x=959 to x=929 leaves the amount of visible ear uncertain. The [live curl](web/_review/braid-0236/fit.webp) still hides the left ear almost completely.
+  - Want: Ease the head about a quarter of the way back toward the viewer from ART-05 right. Keep the same deep chin dip. Keep both lids open, eyes looking toward the viewer and the small smile. Let the left curl, both ear rims, earrings, braid and temple overlap naturally for this slightly smaller turn. Preserve the shoulders and dress.
+  - Reference: Edit `src/art_in/ART-05/head_dip_turn_screen_right.png`. Match the amount of yaw in `src/art_in/ART-02/head_turn_screen_right.png` and the dip in `src/art_in/ART-04/head_dip_front.png`.
+  - Must match: 1664×2496 canvas. Aim for nose (929,569) within 8 px, chin near y=670, collar centered near (840,690) and brooch at (843,835). Preserve all hair down to the shoulders.
+  - Deliver as: One opaque full frame on the same grey for measuring the overlap and face contour.
 

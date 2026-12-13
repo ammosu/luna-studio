@@ -43,6 +43,8 @@ uniform sampler2D bangs;
 uniform vec4 fringe;
 uniform vec2 jawShadow;
 uniform float noseOffset;
+uniform float earSlide;
+uniform float ringCut;
 uniform vec4 maskRect;
 uniform float maskWeight;
 uniform bool mouthPatch;
@@ -115,6 +117,32 @@ void main(){
     bias = -.6*ink;
   }
   vec4 pixel = texture(art,uv,bias);
+  if (mode == ${skinPass} && earSlide > 0.) {
+    // The fitted heads all retain the neutral ear. Sample its rim
+    // farther out as the cheek overlaps it, preserving the thin ink
+    // at the measured cheek edge. Keep the mip footprint continuous.
+    float y = skin.y-450.;
+    float edge = 1015.7-.378*y-.00055*y*y;
+    float d = skin.x-edge;
+    float band = smoothstep(409.,414.,skin.y)*(1.-smoothstep(524.,529.,skin.y));
+    float ear = smoothstep(-.35,1.1,d)*band;
+    // This stroke was painted as an inner line. As it becomes the
+    // silhouette, give it the weight of the jaw immediately below.
+    float ink = (1.-smoothstep(.65,2.3,abs(d+1.1)))*band*smoothstep(0.,30.,earSlide);
+    pixel.rgb *= 1.-ink*vec3(.29,.48,.44);
+    vec2 dx = dFdx(tex), dy = dFdy(tex);
+    if (ear > 0.) {
+      float width = float(textureSize(art,0).x);
+      vec2 rim = tex+vec2(earSlide/width,0.);
+      // Coarse mips can extend a pink border past the cropped ear.
+      float inside = smoothstep(0.,2.,(1.-rim.x)*width);
+      pixel = mix(pixel,inside*textureGrad(art,rim,dx,dy),ear);
+    }
+  }
+  if (ringCut != 0.) {
+    float ring = 1.-smoothstep(.33,.38,tex.y);
+    pixel *= ringCut<0. ? -ringCut*ring : 1.-ring*ringCut;
+  }
   if (mode == ${maskPass}) {
     color = pixel;
     return;
@@ -286,7 +314,8 @@ export class Renderer {
     const prog = program(gl);
     this.u = {};
     for (const key of ['view','mode','opacity','handoff','maskRect','maskWeight','mouthPatch','faceCut',
-      'starCenters','starSweep','pointSize','blush','eyeWhite','bangs','fringe','jawShadow','noseOffset']) {
+      'starCenters','starSweep','pointSize','blush','eyeWhite','bangs','fringe','jawShadow','noseOffset',
+      'earSlide','ringCut']) {
       this.u[key] = gl.getUniformLocation(prog,key);
     }
     gl.uniform1i(this.u.eyeWhite,1);
@@ -324,7 +353,7 @@ export class Renderer {
       try {
         await image.decode();
         if (image.naturalWidth !== l.w || image.naturalHeight !== l.h) throw new Error('Crop mismatch');
-        if (l.group === 'hair' && !l.back) {
+        if (l.group === 'hair' && !l.back && l!==rig.braidInset) {
           fringe.drawImage(image,l.x-face.x,l.y-face.y);
         }
         if (l.name === 'lash_upper_R') rightLash = {...l,pixels:readPixels(image)};
@@ -337,7 +366,7 @@ export class Renderer {
           l.pixels = readPixels(image);
         } else l.texture = texture(gl,image);
       } catch (error) {
-        if (l.headView || l.torsoView) {
+        if (l.headView || l.torsoView || l===rig.braidInset) {
           rig.dropView(l);
           console.warn('Skipping optional view',l.file);
         } else if (l.pose) console.warn('Skipping optional arm pose',l.pose,l.file);
@@ -574,7 +603,9 @@ export class Renderer {
       } else gl.uniform4f(u.maskRect,0,0,0,0);
       if (l.group==='head') {
         gl.uniform1i(u.mode,skinPass);
-        if (l.profile || l===rig.byName.face) gl.uniform2fv(u.jawShadow,rig.jawShadow);
+        const fitted = l.profile || l===rig.byName.face;
+        gl.uniform1f(u.earSlide,fitted ? rig.earSlide : 0);
+        if (fitted) gl.uniform2fv(u.jawShadow,rig.jawShadow);
         else gl.uniform2f(u.jawShadow,0,0);
       }
       this.drawMesh(l);
@@ -587,7 +618,16 @@ export class Renderer {
       this.drawMesh(l);
       gl.uniform1i(u.mode,0);
     };
+    // The ring rolls behind the painted lobe. The swinging star passes
+    // in front of the braid. Separate them at the thin chain link.
+    const stud = rig.byName.earring_R;
     for (const l of rig.layers) {
+      if (rig.behindEar && stud && (l===rig.visibleHead[0] || l===stud)) {
+        gl.uniform1f(u.ringCut,l===stud ? rig.behindEar : -rig.behindEar);
+        drawLayer(stud);
+        gl.uniform1f(u.ringCut,0);
+        if (l===stud) continue;
+      }
       if (l.fillInk) {
         ink(l,l.fillInk,0);
         continue;

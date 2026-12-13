@@ -2191,6 +2191,61 @@ function checkDeepTurns() {
 }
 checkDeepTurns();
 
+// ART-06 paints only the missing plait. Check the original notch, the
+// visible opening as the ear recedes and the seam on the moving meshes.
+function checkBraidInset() {
+  const {hair_braid:braid,braid_inset:patch,earring_R:stud,face} = layers;
+  const alpha = layer => {
+    const rgba = pixels(layer);
+    return (x,y) => rgba[((y-layer.y)*layer.w+Math.min(x-layer.x,layer.w-1))*4+3];
+  };
+  const original = alpha(braid), fill = alpha(patch), skin = alpha(face);
+  let holes=0, worst=0;
+  for (let y=422;y<505;y++) for (let x=1029;x<1064;x++) {
+    if (original(x,y)<10) holes++;
+    assert.equal(fill(x,y),255,'incomplete braid at '+[x,y]);
+  }
+  assert.ok(holes>2000);
+  for (const angleZ of [-12,0,12]) for (const angleY of [-12,0,8,12]) {
+    let last=0;
+    for (let angleX=0;angleX<=12;angleX+=.5) {
+      const pose = {...neutral,angleX,angleY,angleZ};
+      const bend = 8*angleZ;
+      rig.update(pose,{hair_braid:{x:-bend,y:32,bendX:bend,bendY:-40}});
+      assert.ok(rig.earSlide>=last && rig.earSlide-last<5,'ear popped on turn');
+      last=rig.earSlide;
+      if (!angleX) assert.equal(patch.opacity[0],0);
+      if (angleX>=6) assert.equal(patch.opacity[0],1);
+      checkTriangles(patch,'ear overlap',angleX);
+      for (const [x,y] of [[1045,418],[1059,447],[1054,476],[1034,502],[1029,518]]) {
+        const [u,v] = projected(braid,x,y), [a,b] = projected(patch,x,y);
+        worst = Math.max(worst,Math.hypot(u-a,v-b));
+      }
+      if (angleX!==12 || angleZ) continue;
+      // Sample the skin shader to the right of the cheek ink. Level
+      // yaw preserves the rim. The deep diagonal reveals the plait.
+      const rim = x=>skin(x+Math.round(rig.earSlide),450);
+      if (!angleY) assert.ok(rim(1030)>240 && rim(1056)<10);
+      if (angleY===12) assert.equal(rim(1018),0);
+      const draws = traceDraw(rig,pose);
+      const head = draws.indexOf(rig.visibleHead[0]);
+      assert.ok(draws.indexOf(patch)>=0 && draws.indexOf(patch)<draws.indexOf(stud));
+      assert.ok(draws.indexOf(stud)<head && head<draws.indexOf(braid));
+      assert.ok(draws.lastIndexOf(stud)>draws.indexOf(braid),'star lost behind braid');
+    }
+  }
+  assert.ok(worst<.8,'inset slipped by '+worst);
+  const missing = syntheticRig([]);
+  missing.dropView(missing.byName.braid_inset);
+  missing.update({...neutral,angleX:12,angleY:12},{});
+  assert.equal(missing.earSlide,0);
+  assert.equal(missing.behindEar,0);
+  rig.update(neutral,{});
+  assert.deepEqual(stud.data,stud.rest);
+  console.log('ART-06 covered '+holes+' notch pixels. Maximum seam drift '+worst.toFixed(2)+' px.');
+}
+checkBraidInset();
+
 function checkPitchFollow() {
   const actor = new Animator(rig.armSets), sim = new Springs(rig.layers);
   const {hair_side_L:side,hair_back_center:back} = layers;
@@ -2434,7 +2489,7 @@ function traceDraw(model,pose) {
   const clearPlane = [0,0,0,0];
   let handoff = clearPlane;
   let cut = clearPlane, expectedSum;
-  let starCenters, starSweep, jawShadow, noseOffset;
+  let starCenters, starSweep, jawShadow, noseOffset, earSlide, ringCut=0;
   const arms = Object.values(model.visibleArms).filter(sets=>sets.length>1);
   const pending = arms.flat();
   const parts = [];
@@ -2460,7 +2515,11 @@ function traceDraw(model,pose) {
       if (key==='mode') mode=n;
       if (key==='bangs') sampler=n;
     },
-    uniform1f(key,n){ if (key==='noseOffset') noseOffset=n; }, uniform2f(key,x,y){
+    uniform1f(key,n){
+      if (key==='noseOffset') noseOffset=n;
+      if (key==='earSlide') earSlide=n;
+      if (key==='ringCut') ringCut=n;
+    }, uniform2f(key,x,y){
       if (key==='jawShadow') jawShadow=[x,y];
       else { opacity=x; over=y; }
     },
@@ -2511,8 +2570,11 @@ function traceDraw(model,pose) {
         return;
       }
       assert.equal(mode,bound.group==='head' ? 5 : 0,'shadow on '+bound.name);
+      const ring = bound===model.byName.earring_R && model.behindEar;
+      assert.equal(ringCut,ring ? (draws.includes(bound) ? ring : -ring) : 0,'ring mask on '+bound.name);
       if (mode===5 || bound.cut) assert.equal(noseOffset,model.noseOffset,'stale nose registration');
       if (mode===5) {
+        assert.equal(earSlide,bound.profile || bound===model.byName.face ? model.earSlide : 0);
         assert.deepEqual(jawShadow,bound.profile || bound===model.byName.face ? model.jawShadow : [0,0]);
       }
       if (bound.cut) {
@@ -2565,7 +2627,8 @@ function traceDraw(model,pose) {
     gl,rig:model,targets:['sum','arm'].map(buffer=>({buffer,image:buffer})),
     fringe:{image:'fringe',buffer:'fringe'},
     u:{handoff:'handoff',faceCut:'faceCut',starCenters:'starCenters',starSweep:'starSweep',
-      mode:'mode',bangs:'bangs',fringe:'fringe',jawShadow:'jawShadow',noseOffset:'noseOffset'},
+      mode:'mode',bangs:'bangs',fringe:'fringe',jawShadow:'jawShadow',noseOffset:'noseOffset',
+      earSlide:'earSlide',ringCut:'ringCut'},
     background:{},canvas:{width:960,height:1120},resize(){}
   });
   renderer.resetCamera();

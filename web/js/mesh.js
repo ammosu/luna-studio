@@ -30,6 +30,25 @@ export function attach(parent,child,x,y) {
   };
 }
 
+// A registered cutout needs the bend of the underlying drawing as well
+// as its translation. Bind each UV once to the containing rest triangle.
+export function bindPatch(parent,patch) {
+  if (!parent || !patch) return;
+  const {rest,data} = patch;
+  const pins = [];
+  for (let i=0;i<rest.length;i+=4) {
+    const pin = anchor(parent,rest[i],rest[i+1]);
+    if (!pin) return;
+    pins.push(pin);
+  }
+  return () => {
+    for (let j=0;j<pins.length;j++) {
+      data[4*j] = rest[4*j]+pins[j](0);
+      data[4*j+1] = rest[4*j+1]+pins[j](1);
+    }
+  };
+}
+
 function resolution(layer) {
   if (layer.group === 'face_expr') return [48, 38];
   if (layer.name.startsWith('brow_')) return [16, 4];

@@ -2,7 +2,7 @@ import { armSets, fitArm, moveArms } from './arms.js';
 import { browOffsets } from './brows.js';
 import { alignEye, eyeBlend, shutLash, starReveal } from './eyes.js';
 import { blendHead, headTurn, jawFollowX, jawFollowY, neckChain, proceduralTurn, registerView } from './head.js';
-import { attach, mesh } from './mesh.js';
+import { attach, bindPatch, mesh } from './mesh.js';
 import { pitchField } from './pitch.js';
 import { poseLips } from './lips.js';
 import { clamp, mix, paintedFaces, smooth, torsoBend, torsoTurn } from './params.js';
@@ -213,6 +213,8 @@ export class Rig {
     this.byName = Object.fromEntries(layers.filter(l => !l.pose).map(l => [l.name, l]));
     // The stud sits above the ring where the pendant spring starts.
     this.attachStud = attach(this.byName.face,this.byName.earring_R,1008,511);
+    this.braidInset = this.byName.braid_inset;
+    this.followBraid = bindPatch(this.byName.hair_braid,this.braidInset);
     // The supplied z ties the foreground hair. Place these mesh copies
     // between the base features and the existing lid and vowel overlays.
     this.faces = layers.filter(l => l.group === 'face_expr');
@@ -253,6 +255,7 @@ export class Rig {
     }
   }
   dropView(view) {
+    if (view===this.braidInset) this.followBraid = null;
     this.headViews = this.headViews.filter(l => l !== view);
     this.torsoViews = this.torsoViews.filter(l => l !== view);
     this.layers = this.layers.filter(l => l !== view);
@@ -281,6 +284,13 @@ export class Rig {
     const views = blendHead(this.byName.face,this.headViews,yaw,pitch);
     const fallback = proceduralTurn(yaw,pitch,views);
     const field = pitchField(pitch,yaw,fallback);
+    // ART-02 shows a narrow ear in the level turn. In ART-05 the
+    // entire 54 px rim passes behind the cheek. Uncover the painted
+    // braid behind it before sliding the ear out of view.
+    const turnR = this.followBraid ? smooth(0,1,fallback[0]) : 0;
+    this.earSlide = 12*turnR + 44*(this.followBraid && field ? field.deepRight : 0);
+    this.braidInset?.opacity.fill(smooth(0,.36,turnR));
+    this.behindEar = smooth(3,12,this.earSlide);
     // ART-02's nose stroke lands at x=760 / 929, well ahead of the
     // bridge. On the fitted skin these points sample x=816 / 877. Keep
     // the extra relief local to the paint so it cannot pull on the lids.
@@ -314,7 +324,7 @@ export class Rig {
     for (const l of this.layers) {
       const { data, name, group } = l;
       const rest = l.lipPose || l.neutral || l.rest;
-      if (group === 'arm' || l.profile || l.torsoView) continue;
+      if (group === 'arm' || l.profile || l.torsoView || l===this.braidInset) continue;
       // Keep the resting lip landmark current even under a fully open patch.
       if (!l.opacity[0] && !l.opacity[1] && !l.fringeInk && name!=='mouth' && !(fitted && l===this.byName.face)) continue;
       const brow = l.brows && browOffsets(l,this.visibleFaces,p.browY);
@@ -438,6 +448,18 @@ export class Rig {
     // The ear releases into the neck during roll. The whole drop follows
     // the released point, preserving the independent swing below the ring.
     this.attachStud?.();
+    // Follow the same turn in the pendant texture. The lobe travels
+    // under the cheek, but the free star stays near the vertical.
+    const stud = this.byName.earring_R;
+    if (stud) {
+      const shift = Math.min(21,.8*this.earSlide);
+      const star = 4*smooth(12,35,this.earSlide);
+      for (let i=0;i<stud.data.length;i+=4) {
+        const offset = mix(shift,star,smooth(519,563,stud.rest[i+1]));
+        stud.data[i+2] = stud.rest[i+2]+offset/stud.w;
+      }
+    }
+    this.followBraid?.();
     // Only the turned fabric is in these patches. Leave the original
     // silhouette and joint overlaps opaque throughout the dissolve.
     for (const view of this.torsoViews) {

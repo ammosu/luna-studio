@@ -160,6 +160,14 @@ The rig tests project the landmarks through the rendered triangles. Gaze stays i
 
 Hold **Pitch** at +12° and [sweep Yaw](./_review/turn-0214/sweep.webp), then play **Shake head**. The lashes separate slightly as the face turns away from the deep front dip. Try **Sparkle** and [close the right eye](./_review/turn-0214/spark.webp) while speaking. In a [rolled turn](./_review/turn-0214/roll.webp), follow the right stud at (1008,511). It follows the projected ear triangle while the star swings below the ring. The accessory layer supplies the jewel on the [braid tie](./_review/turn-0214/braid.webp). The braid itself supplies the full plait through the shoulder.
 
+### Right ear and braid
+
+Hold **Yaw** at +12° and lower **Pitch** from 0° to +12°. The ear narrows to a strip and passes behind the cheek. The small gold ring follows it while the star swings in front of the braid. Try both extremes of **Roll** and compare the [close-ups](./_review/braid-0236/roll.webp) and [motion playback](./_review/braid-0236/play.webp).
+
+The [ART-06 repair](./_review/braid-0236/notch.webp) uses a 72 × 144 crop at (1008,392). Each vertex samples the displacement of the underlying triangle on `hair_braid`, including its spring motion. The inset draws behind the head and stays out of the neutral fringe mask. If it fails to load, the ear stays visible and the earring keeps its original draw order.
+
+The skin shader samples across the ear toward its outer rim, leaving the cheek outline in place. The 12 px level and 56 px deep offsets are in neutral texture coordinates. The ring and star share one mesh and separate at the thin link for drawing. The ring moves behind the head before the star crosses the braid.
+
 ## Optional head views
 
 The [ART-02 comparison](./_review/yaw-0016/fit.webp) shows the painted references above the live layers. The two turns have different silhouettes. Watch the loose loop on the left move inward as the crescent narrows on the right. The knot follows the braid near the temple, while the lower tie stays close to the shoulder. Compare [Shake head before and after](./_review/yaw-0016/shake.webp).
