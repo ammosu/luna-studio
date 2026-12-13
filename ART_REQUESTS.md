@@ -69,7 +69,7 @@ Delivered files are raw. Cropping, masking, registering and adding manifest entr
   - Notes: all three show more crown, lower and closer features, lowered lids with a downward gaze, and a clearly drawn far jaw. The dip is deeper than ART-03 but the model was conservative again; measure the actual nose position rather than assuming y=550 to 560. The eyes look down in these frames, so do not copy the gaze into neutral-gaze keyforms without accounting for it.
   - Integrated 2026-12-14, 01:49 run. [Three measured poses](web/_review/dip-0149/fit.webp) supply the deep pitch, fringe and accessory motion. Nose strokes landed at (837,569), (760,517) and (868,558). Live gaze remains independent. The [landmark table](web/tests/head-landmarks.csv) records all three views.
 
-- [ ] ART-05 Full turns from the deep front dip
+- [~] ART-05 Full turns from the deep front dip
   - Why: ART-04 left kept the yaw but lifted the nose 52 px above the deep dip. The right painting kept most of the dip but turned only a third of the way. Neither shows the far lash, ear, jaw and fringe together at the [bottom corners](web/_review/dip-0149/diagonals.webp).
   - Want: Starting from the lowered head, rotate the skull about 20° toward screen left in one frame and screen right in the other. Keep the crown exposed, chin close to the lace and both eyelids open at the same height as the front dip. Keep the small smile. Let the far eye narrow and the near ear emerge. Carry the braid, moon and front curls with the turn. Keep shoulders square and level.
   - Reference: Edit `src/art_in/ART-04/head_dip_front.png` for both. Use `src/art_in/ART-02/head_turn_screen_left.png` and `head_turn_screen_right.png` for the amount of turn only.
