@@ -1,14 +1,19 @@
-import { torsoTurn } from './params.js';
+import { lidOpening } from './eyes.js';
+import { clamp, smooth, torsoTurn } from './params.js';
 
 // Natural frequency (rad/s), then soft travel limits in canvas pixels.
 // Matching crops of the same painted locks share a spring and wind phase.
-const back = { w:10, x:74, y:52, long:true };
-const side = { w:15, x:54, y:37, long:true };
+const back = { w:12, x:74, y:52, parent:18, damping:.63 };
+const side = { w:17, x:54, y:37, parent:26, damping:.58 };
+const reflection = { w:31, x:3.6, y:2.5, eye:'light' };
 const profiles = {
+  iris_hl_L:reflection, iris_hl_R:reflection,
+  lash_upper_L:{ w:68, x:0, y:3, eye:'L' },
+  lash_upper_R:{ w:68, x:0, y:3, eye:'R' },
   hair_back_center:back, hair_back_L:back, hair_back_R:back,
   hair_side_L:side, hair_side_R:side,
-  hair_braid:{ w:12, x:62, y:32, long:true },
-  hair_ribbon:{ w:17, x:28, y:14, long:true },
+  hair_braid:{ w:14, x:62, y:32, parent:21, damping:.61 },
+  hair_ribbon:{ w:19, x:28, y:14, parent:30, damping:.44 },
   hair_crescent:{ w:22, x:15, y:0, length:65, headWeight:.9 },
   earring_R:{ w:15, x:22, y:0, length:87, headWeight:.48 },
   choker:{ w:24, x:8, y:0, length:41, headWeight:0, root:'chest' },
@@ -20,11 +25,13 @@ const profiles = {
   skirt_front:{ w:13, x:20, y:19, root:'waist', long:true }
 };
 
+const dampingRatio = .65;
+
 // Exact damped spring step for a constant target over dt. Keeping the input
 // proportional to average velocity preserves the impulse of a slider jump
 // even on fast displays. Limit travel after integration, not the impulse.
-function advance(s, w, dt, x, y) {
-  const decay = .65*w, frequency = Math.sqrt(w*w-decay*decay);
+function advance(s, w, dt, x, y, damping=dampingRatio) {
+  const decay = damping*w, frequency = Math.sqrt(w*w-decay*decay);
   const envelope = Math.exp(-decay*dt);
   const c = envelope*Math.cos(frequency*dt);
   const k = envelope*Math.sin(frequency*dt)/frequency;
@@ -33,6 +40,69 @@ function advance(s, w, dt, x, y) {
   s.y = y + (c+decay*k)*dy + k*s.vy;
   s.vx = (c-decay*k)*s.vx - k*w*w*dx;
   s.vy = (c-decay*k)*s.vy - k*w*w*dy;
+}
+
+// Small-angle chain. The lower link follows the bend and its velocity,
+// but resists acceleration of the moving joint. Sample the joint halfway
+// through each substep so a slow frame doesn't add a frame of delay.
+function chain(s,rate,dt,x,y) {
+  const a = s.parent*rate, w = s.w*rate, b = s.bend;
+  const child = (root,pos,v) => {
+    const accel = a*a*(root-pos)-2*dampingRatio*a*v;
+    return .30*root + .70*pos + .21*v/w - .08*accel/(w*w);
+  };
+  const steps = Math.ceil(dt*120), h = dt/steps;
+  for (let i=0;i<steps;i++) {
+    advance(b,a,h/2,x,y);
+    advance(s.tip,w,h,child(x,b.x,b.vx),child(y,b.y,b.vy),s.damping);
+    advance(b,a,h/2,x,y);
+  }
+}
+
+function strandMotion(s,p,t,speed,dt,rate) {
+  const gust = Math.sin(2*t+s.phase*.08) + .4*Math.sin(3.7*t+s.phase);
+  const horizontal = s.root==='waist' ? 'hips' : s.root==='chest' ? 'bow' : 'head';
+  let x = -speed(horizontal)/260 + .65*p.wind*gust;
+  if (s.length) {
+    // A hanging charm seeks vertical even in a held tilt. The stud
+    // moves less on a roll than the crown, and metal catches less wind.
+    const tilt = p.bodyAngleZ + (s.root ? 0 : p.angleZ);
+    const velocity = speed('body') + (speed('head')-speed('body'))*s.headWeight;
+    x = tilt*Math.PI/180*s.length/s.x - velocity/320 + .09*p.wind*gust;
+  }
+  const y = -speed(s.root ?? 'neck')/450;
+  if (s.parent) return chain(s,rate,dt,x,y);
+  advance(s.tip,s.w*rate,dt,x,y);
+  if (s.bend) advance(s.bend,s.w*rate*1.7,dt,x,y);
+}
+
+function eyeMotion(s,root,last,speed,dt,rate) {
+  const tip = s.tip;
+  if (s.eye==='light') {
+    // Store absolute velocity between frames. Subtracting the new base
+    // velocity here applies only the change in head speed as an impulse.
+    const vx = .14*speed('eyeX')/s.x, vy = .08*speed('eyeY')/s.y;
+    tip.vx -= vx;
+    tip.vy -= vy;
+    advance(tip,s.w*rate,dt,-.24*speed('gazeX')/s.x,-.16*speed('gazeY')/s.y,.34);
+    tip.vx += vx;
+    tip.vy += vy;
+    return;
+  }
+  // A tracked lid can hover near contact. Re-arm only after a real
+  // opening, then time the impact within the frame that crossed the lid.
+  const open = root[s.eye], prev = last?.[s.eye] ?? open;
+  if (open>.35) s.armed = true;
+  if (!dt) return;
+  const w = s.w*rate;
+  if (s.armed && prev>.08 && open<=.08) {
+    s.armed = false;
+    const landing = dt*(prev-.08)/(prev-open);
+    advance(tip,w,landing,0,0,.26);
+    tip.vy += 1.25*w*smooth(1,7,(prev-open)/dt);
+    dt -= landing;
+  }
+  advance(tip,w,dt,0,0,.26);
 }
 
 export class Springs {
@@ -53,11 +123,13 @@ export class Springs {
     this.last = null;
     for (const s of this.strands) {
       s.tip = { x:0, y:0, vx:0, vy:0 };
-      // A faster bend above the free end lets a reversal travel down the lock.
-      if (s.long) s.bend = { ...s.tip };
+      if (s.parent || s.long) s.bend = { ...s.tip };
+      if (s.eye) s.armed = false;
     }
   }
   frame(p, t, dt) {
+    // A zero-time sample seeds anchors without stepping the springs.
+    dt = dt>0 ? clamp(dt,.001,.05) : 0;
     // Root translations, positive down. A bow shortens the torso above the
     // waist, while lift carries even the hem. Yaw alone can't move the skirt.
     const turn = p.bodyAngleX/torsoTurn.limit;
@@ -66,26 +138,18 @@ export class Springs {
     const stretch = .115*p.bow - .01*p.breath;
     const root = {
       hips, bow:hips + turn*torsoTurn.bow, body, head:body + p.angleX*2.2 + p.angleZ*7,
+      eyeX:body + p.angleX*3.5 + p.angleZ*3, eyeY:800*stretch - p.lift + p.angleY*2.5,
+      gazeX:p.eyeBallX, gazeY:p.eyeBallY,
+      L:lidOpening(p.eyeOpenL,p.eyeSmile+(p.wink ?? 0)), R:lidOpening(p.eyeOpenR,p.eyeSmile),
       neck:800*stretch - p.lift + p.angleY*1.4,
       chest:665*stretch - p.lift, waist:-p.lift
     };
     const speed = key => this.last && dt ? (root[key]-this.last[key])/dt : 0;
     const result = {};
+    const rate = .62 + p.stiffness*.76;
     for (const s of this.strands) {
-      const gust = Math.sin(2*t+s.phase*.08) + .4*Math.sin(3.7*t+s.phase);
-      const horizontal = s.root==='waist' ? 'hips' : s.root==='chest' ? 'bow' : 'head';
-      let x = -speed(horizontal)/260 + .65*p.wind*gust;
-      if (s.length) {
-        // A hanging charm seeks vertical even in a held tilt. The stud
-        // moves less on a roll than the crown, and metal catches less wind.
-        const tilt = p.bodyAngleZ + (s.root ? 0 : p.angleZ);
-        const velocity = speed('body') + (speed('head')-speed('body'))*s.headWeight;
-        x = tilt*Math.PI/180*s.length/s.x - velocity/320 + .09*p.wind*gust;
-      }
-      const y = -speed(s.root ?? 'neck')/450;
-      const w = s.w * (.62 + p.stiffness*.76);
-      advance(s.tip,w,dt,x,y);
-      if (s.bend) advance(s.bend,w*1.7,dt,x,y);
+      if (s.eye) eyeMotion(s,root,this.last,speed,dt,rate);
+      else if (dt) strandMotion(s,p,t,speed,dt,rate);
       const offset = {
         x:p.physics*s.x*Math.tanh(s.tip.x), y:p.physics*s.y*Math.tanh(s.tip.y),
         bendX:p.physics*s.x*Math.tanh(s.bend?.x ?? 0),

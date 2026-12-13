@@ -61,6 +61,8 @@ export async function checkTimeline(rig) {
   assert.ok(take.frames.some(f => f.pose.upperArc));
   assert.ok(take.frames.some(f => f.pose.poses.armR_wave_in));
   assert.ok(take.frames.some(f => f.pose.eyeOpenL<.5));
+  assert.ok(take.frames.some(f => Math.abs(f.offsets.iris_hl_L[0])>.1));
+  assert.ok(take.frames.some(f => Math.abs(f.offsets.lash_upper_L[1])>1));
   assert.ok(take.frames.some(f => f.pose.faceWeights?.filter(Boolean).length===2));
   const json = take.exportJSON();
   const replay = new Timeline(rig.armSets,springs);
@@ -143,11 +145,21 @@ export async function checkTimeline(rig) {
   assert.equal(lips.validPose({...between,vowelWeights:[1,0,0,0,0]}),false);
   const good = pair.exportJSON();
   const legacy = JSON.parse(good);
+  const eyes = ['iris_hl_L','lash_upper_L','lash_upper_R'];
+  for (const frame of legacy.frames) for (const key of eyes) delete frame.offsets[key];
+  const migrated = new Timeline(rig.armSets,springs);
+  await migrated.importFile(new Blob([JSON.stringify(legacy)]));
+  migrated.replay();
+  const still = migrated.playback(0).swing;
+  for (const key of [...eyes,'iris_hl_R']) {
+    assert.deepEqual(still[key],{x:0,y:0,bendX:0,bendY:0});
+  }
+  assert.deepEqual(still.hair_braid,final.swing.hair_braid);
+  migrated.stop();
   for (const frame of legacy.frames) {
     const {hair_ribbon,skirt_front,hair_crescent,earring_R,choker,...rest} = frame.offsets;
     frame.offsets = {...rest,hair_acc:hair_ribbon,lower_body:skirt_front};
   }
-  const migrated = new Timeline(rig.armSets,springs);
   await migrated.importFile(new Blob([JSON.stringify(legacy)]));
   migrated.replay();
   const oldSwing = migrated.playback(0).swing;
@@ -171,6 +183,7 @@ export async function checkTimeline(rig) {
     d => d.frames[1].pose.faceWeights = [.6,0,0,0,.5,0],
     d => d.frames[1].pose.faceWeights = [1,0,-.1,0,0,0],
     d => d.frames[1].offsets.hair_braid[0] = null, d => d.frames[1].offsets = {},
+    d => delete d.frames[0].offsets.lash_upper_R, d => d.frames[1].offsets.iris_hl_L[0] = 8,
     d => delete d.frames[1].offsets.earring_R, d => d.frames[0].offsets.choker[0] = 40
   ]) {
     const data = JSON.parse(good);

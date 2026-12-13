@@ -103,10 +103,7 @@ function checkCatchlights() {
     assert.ok(spots.filter(([,a])=>a>.8).length>60,'lost primary reflection');
     // Follow the actual gaze offsets across the pad. Count the fraction
     // of the reflection falling outside the translated iris silhouette.
-    for (let eyeBallX=-1;eyeBallX<=1;eyeBallX+=.25) for (let eyeBallY=-1;eyeBallY<=1;eyeBallY+=.25) {
-      rig.update({...neutral,eyeBallX,eyeBallY},{});
-      near(glint.gazeX,iris.gazeX*.3);
-      if (eyeBallY<=0) near(glint.gazeY,iris.gazeY*.3);
+    const checkCoverage = () => {
       const dx = glint.gazeX-iris.gazeX, dy = glint.gazeY-iris.gazeY;
       const x = Math.floor(dx), y = Math.floor(dy);
       let outside = 0, total = 0;
@@ -118,6 +115,21 @@ function checkCatchlights() {
         total += a;
       }
       loss = Math.max(loss,outside/total);
+    };
+    for (let eyeBallX=-1;eyeBallX<=1;eyeBallX+=.25) for (let eyeBallY=-1;eyeBallY<=1;eyeBallY+=.25) {
+      rig.update({...neutral,eyeBallX,eyeBallY},{});
+      near(glint.gazeX,iris.gazeX*.3);
+      if (eyeBallY<=0) near(glint.gazeY,iris.gazeY*.3);
+      checkCoverage();
+    }
+    // Worst case at Strength 2, including recoil away from the gaze.
+    for (const eyeBallX of [-1,-.75,-.5,0,.5,.75,1]) for (const eyeBallY of [-1,0,1]) {
+      for (const x of [-7.2,-3,3,7.2]) for (const y of [-5,5]) {
+        rig.update({...neutral,eyeBallX,eyeBallY},{[glint.name]:{x,y}});
+        near(iris.gazeX,15*eyeBallX);
+        near(iris.gazeY,9*eyeBallY);
+        checkCoverage();
+      }
     }
     for (const open of [0,.16,.5,.75,1,1.2]) {
       rig.update({...neutral,['eyeOpen'+side]:open,eyeBallX:1,angleX:-12},{});
@@ -819,8 +831,79 @@ function near(actual, expected, tolerance = 1e-6) {
   assert.ok(Math.abs(actual-expected)<tolerance, actual+' expected '+expected);
 }
 
+function checkEyeSprings() {
+  const sim = new Springs(rig.layers);
+  const {eyes_closed:closed, iris_hl_R:light, iris_R:pupil} = layers;
+  for (const fps of [30,60,120]) {
+    sim.reset();
+    const lag = [], flick = [];
+    for (let i=0;i<=fps;i++) {
+      const t = i/fps;
+      const p = {...neutral,eyeBallX:.7*smooth(0,.085,t),eyeOpenL:1-smooth(0,.076,t)};
+      const m = sim.frame(p,t,i ? 1/fps : 0);
+      assert.equal(m.iris_hl_L,m.iris_hl_R);
+      near(m.lash_upper_R.y,0);
+      rig.update(p,m);
+      lag.push(light.gazeX-pupil.gazeX*.3);
+      near(pupil.gazeX,15*p.eyeBallX);
+      if (p.eyeOpenL===0) {
+        assert.equal(layers.iris_L.opacity[0],0);
+        near(projected(closed,732,446)[1],446,.01);
+        near(projected(closed,990,440)[1],440,.01);
+        flick.push(projected(closed,665,442)[1]-442);
+      }
+    }
+    assert.ok(Math.min(...lag)<-1.5 && Math.max(...lag)>.5,'glance recoil at '+fps);
+    assert.ok(Math.max(...flick)>1 && Math.min(...flick)<-.5,'lash rebound at '+fps);
+    near(lag.at(-1),0,.002);
+    near(flick.at(-1),0,.002);
+  }
+  // A smile closes the other eye over a held wink. The first one
+  // must stay closed, without a second landing on the drawing change.
+  const actor = new Animator();
+  sim.reset();
+  for (const expression of ['Wink','Smile']) {
+    actor.select(expression);
+    let left=0, right=0;
+    for (let i=0;i<45;i++) {
+      const p = actor.frame(defaults,manual,null,.01);
+      const m = sim.frame(p,actor.time,.01);
+      rig.update(p,m);
+      left = Math.max(left,Math.abs(m.lash_upper_L.y));
+      right = Math.max(right,Math.abs(m.lash_upper_R.y));
+      if (expression==='Smile') assert.equal(layers.iris_L.opacity[0],0);
+      for (const l of [closed,layers.eyes_half,layers.eyeL_wink,layers.eyes_smile]) {
+        if (l.opacity.some(Boolean)) checkTriangles(l,expression,i);
+      }
+    }
+    assert.ok(expression==='Wink' ? left>1 && !right : left<.03 && right>1);
+  }
+  // Hovering around the contact point must not keep re-triggering.
+  sim.reset();
+  sim.frame(neutral,0,0);
+  for (let i=1;i<=60;i++) {
+    const m = sim.frame({...neutral,eyeOpenR:i%2 ? .04 : .12},i*.01,.01);
+    if (i>45) near(m.lash_upper_R.y,0,.003);
+  }
+  const step = dt => {
+    sim.reset();
+    sim.frame(neutral,0,0);
+    return sim.frame({...neutral,angleX:6,angleY:5},1,dt);
+  };
+  assert.deepEqual(step(1),step(.05));
+  assert.deepEqual(step(.0001),step(.001));
+  const m = step(.02);
+  assert.ok(m.iris_hl_R.x<-.6 && m.iris_hl_R.y<-.3,'head acceleration');
+  const muted = sim.frame({...neutral,physics:0,eyeOpenL:0},1.02,.02);
+  rig.update({...neutral,eyeOpenL:0},muted);
+  near(projected(closed,665,442)[1],442,.01);
+  near(light.gazeX,0);
+  near(light.gazeY,0);
+}
+checkEyeSprings();
+
 function checkSecondaryMotion() {
-  function sample(name, fps) {
+  function sample(name, fps, interval=fps/10) {
     const actor = new Animator(), frames = [];
     springs.reset();
     actor.play(name);
@@ -828,7 +911,7 @@ function checkSecondaryMotion() {
       const dt = i ? 1/fps : 0;
       const pose = actor.frame(defaults,manual,null,dt);
       const motion = springs.frame(pose,actor.time,dt);
-      if (i%(fps/10)===0) frames.push(motion);
+      if (i%interval===0) frames.push(motion);
     }
     return frames;
   }
@@ -866,6 +949,18 @@ function checkSecondaryMotion() {
     if (name==='Shake head') {
       // At the reversal the upper braid is returning before the end does.
       assert.ok(frames[3].hair_braid.bendX < -6 && frames[3].hair_braid.x > 5);
+      // Compare zero crossings in time, independently of lock length.
+      // The short ribbon turns first, then side lock, braid and curls.
+      const sweep = sample(name,120,1);
+      let previous = 0;
+      for (const key of ['hair_ribbon','hair_side_R','hair_braid','hair_back_L']) {
+        const bend = sweep.findIndex(m=>m[key].bendX<0);
+        const tip = sweep.findIndex(m=>m[key].x<0);
+        assert.ok(tip>previous && tip-bend>=5 && tip-bend<=12,key+' reversal '+[bend,tip]);
+        previous = tip;
+      }
+      assert.equal(frames[3].hair_back_R,frames[3].hair_back_center);
+      assert.equal(frames[3].hair_side_L,frames[3].hair_side_R);
       assert.ok(frames[5].hair_braid.x < -25 && frames[8].hair_braid.x > 25);
       assert.ok(Math.abs(frames[20].hair_back_L.x)<2);
     } else if (name==='Look around') {

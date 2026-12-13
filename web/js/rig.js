@@ -72,6 +72,20 @@ function displacement(value) {
   return typeof value === 'number' ? { ...still, x:value } : value || still;
 }
 
+function moveCatchlight(light,p,gaze,offset) {
+  // Work relative to the pupil. There is little room above the reflection
+  // near either corner. Ease the spring into the rim, including when the
+  // pupil stops at the edge of the gaze pad before the spring does.
+  const y = 9*p.eyeBallY*gaze;
+  const span = 15*(1-light.gaze);
+  const roomX = 10.8 + Math.sign(offset.x)*span*p.eyeBallX;
+  const shift = roomX*Math.tanh(offset.x/roomX);
+  light.gazeX += shift*gaze;
+  const dy = light.gazeY-y+offset.y*gaze;
+  const roomY = 2.6-2.25*(p.eyeBallX-shift/span)**2;
+  light.gazeY = y + (dy<0 ? roomY*Math.tanh(dy/roomY) : dy);
+}
+
 // Register the two upper lashes through the dissolve. Their separation
 // is greatest above the pupil and falls away toward the eye corners.
 function eyePoint(layer,x,y,blend) {
@@ -212,6 +226,7 @@ export class Rig {
       l.front = l.name.startsWith('hair_front') || l.name === 'hair_flyaway';
       l.eye = l.name === 'eyes_half' || (l.group === 'eye' && !l.variant && !l.brows);
       l.shut = ['eyes_closed','eyes_smile','eyeL_wink'].includes(l.name);
+      l.lash = l.shut || l.name==='eyes_half' || l.name.startsWith('lash_upper_');
       if (l.brows?.live) l.fringeInk = .68;
     }
   }
@@ -234,6 +249,10 @@ export class Rig {
   }
   update(p, swing) {
     const eyes = setOpacity(this.byName, p, this.faces);
+    for (const eye of eyes) {
+      const wing = swing['lash_upper_'+sides[eye.index]];
+      eye.flick = (wing?.y ?? 0)*(1-smooth(.45,.85,eye.open));
+    }
     this.visibleFaces = this.faces.filter(l => l.opacity[0]);
     const [wx, wy] = this.pivots.body_waist, [hx] = this.pivots.head_neck;
     const yaw = clamp(p.angleX/12,-1,1), pitch = clamp(p.angleY/12,-1,1), roll = p.angleZ*rad;
@@ -275,13 +294,7 @@ export class Rig {
       const gaze = l.gaze && 1-smooth(0,.55,eyes[+(l.side==='R')].weight);
       l.gazeX = 15*p.eyeBallX*l.gaze*gaze;
       l.gazeY = 9*p.eyeBallY*l.gaze*gaze;
-      if (l.name.startsWith('iris_hl_') && p.eyeBallY>0) {
-        // As the iris drops, the catchlight reaches its curved top edge
-        // sooner on diagonal glances. Ease out the relative travel there.
-        const room = mix(2.6,.35,p.eyeBallX**2);
-        const drop = 9*p.eyeBallY*gaze;
-        l.gazeY = drop - room*Math.tanh((drop-l.gazeY)/room);
-      }
+      if (name.startsWith('iris_hl_')) moveCatchlight(l,p,gaze,offset);
       for (let i = 0; i < data.length; i += 4) {
         let x = rest[i], y = rest[i+1];
         const v = rest[i+3];
@@ -323,8 +336,14 @@ export class Rig {
           }
           x += l.gazeX;
           y += l.gazeY;
-          if (l.eye) [x,y] = eyePoint(l,x,y,eyes[+(x>=836)]);
-          if (l.shut) y += shutLash(x,eyes[+(x>=836 && name!=='eyeL_wink')],name);
+          if (l.eye || l.shut) {
+            const eye = eyes[+(x>=836 && name!=='eyeL_wink')];
+            if (l.shut) y += shutLash(x,eye,name);
+            else [x,y] = eyePoint(l,x,y,eye);
+            // Bend the registered wing, never the pupil or inner seam.
+            // Both drawings use the same curve through the swap.
+            if (l.lash && eye.flick) y += eye.flick*smooth(30,66,eye.index ? x-940 : 730-x);
+          }
           if (l.eye || (group==='face_expr' && (!l.brows || i/4>=l.brows.offsets.length))) {
             [x,y] = alignEye(l,x,y,eyes[+(x>=836)]);
           }

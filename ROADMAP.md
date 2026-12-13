@@ -4,13 +4,12 @@ Goal: a web Live2D-style avatar from one illustration that feels as alive and po
 Status marks: `[ ]` todo, `[~]` in progress or partial, `[x]` done, `[art]` blocked on new artwork (made by the human-side pipeline with Nano Banana 3; do not fake it).
 
 ## Current priorities (set by the project lead 2026-12-13, night)
-Read REFERENCE_NOTES.md first. Implement ideas from scratch in Luna's style; copy nothing. Done from it so far: section 2 (brows and lashes over the fringe, fringe shadow), section 1 (body -> neck -> head chain), A2 bodice turns from ART-01.
+Read REFERENCE_NOTES.md first. Implement ideas from scratch in Luna's style. Copy nothing. Sections 1, 2 and 4 and the A2 bodice turns from ART-01 are integrated.
 Keep the "close first, then swap" eye behaviour and every transition fix from the earlier loops.
-1. Section 4, secondary motion on small things: eye-highlight jelly (catchlights lag and wobble with gaze and head movement), a brief outer-lash wiggle when a blink lands, chained pendulums (child links inherit the parent's motion) for side locks, braid, back hair and ribbon tails. Subtle but visible at playback speed.
-2. Motion quality: Bow needs a clear chest dip with the eyes leading and the braid returning late; add anticipation, overshoot and settle to the other motions where they feel mechanical.
-3. Head range: the far jaw thins on downward diagonals. Fix that, then widen toward yaw 20 / pitch 15 if the painted head views hold up; if they do not, file an art request for wider head views.
-4. Leftovers recorded in REVIEW.md: underarm edge at full arm lift, soft Wave cuff lace near 1.4 s, far lace bunching at downward pitch with lean, right lash crowding the ear at +12.
-5. Section 5 (depth cues) and section 3 (parameter-shaped brows) after these.
+1. Motion quality. Give Bow a clear chest dip with the eyes leading. Check the new braid delay on recovery. Add anticipation, overshoot and settle to other motions where they feel mechanical.
+2. Head range. The far jaw thins on downward diagonals. Fix that, then widen toward yaw 20 / pitch 15 if the painted head views hold up. Otherwise file an art request for wider head views.
+3. Leftovers recorded in REVIEW.md include the underarm edge at full arm lift, soft Wave cuff lace near 1.4 s, far lace bunching at downward pitch with lean and the right lash crowding the ear at +12.
+4. Section 5 (depth cues) and section 3 (parameter-shaped brows) after these.
 New artwork: see ART_REQUESTS.md. Requests are filled while the loop runs.
 
 ## A. Artwork (human-side pipeline, Nano Banana 3 → parts → manifest)
@@ -23,6 +22,7 @@ New artwork: see ART_REQUESTS.md. Requests are filled while the loop runs.
 - [x] Arm poses: wave (3 keyforms), chest, open.
 
 ## B. Rig and runtime (Codex / GPT-6.3 Astra)
+- [x] Secondary motion (section 4). Iteration 1 (22:40 run) added [catchlight lag and lash rebound](web/_review/secondary-2240/eyes.webp) and linked the bends and tips of the [braid](web/_review/secondary-2240/braid.webp), side locks, back hair and ribbon. Maximum sampled spring drift across frame rates was 0.59 source px. Check playback in Chromium.
 - [x] Body → neck → head (section 1). Iteration 2 (21:26 run) tied the head and hair to a bending neck and moved the [painted shadow and lace](web/_review/neck-2126/jaw.png) with the jaw. Across 108 poses, minimum triangle area rose from 5.5% to 18.3% of rest.
 - [ ] Wider head range. Hold at ±12° until the far jaw retains its line weight on [downward diagonals](web/_review/neck-2126/lean.png) and the right lash clears the ear. Repeat the [blink comparison](web/_review/neck-2126/blink.png) in Chromium before increasing yaw or pitch.
 - [x] Fringe readability and cast shadow (section 2). Iteration 1 (20:40 run) kept brows and open lash tips visible through moving locks. Across 378 [painted poses](web/_review/fringe-2040/painted.png) the largest sampled gaps were 0.64 source px at the brows and 1.56 at the lashes. Recheck [turns and blinks](web/_review/fringe-2040/turns.png) in Chromium.

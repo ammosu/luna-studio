@@ -35,6 +35,8 @@ Recording stops after 18,000 preview frames (about five minutes at 60 fps) or te
 
 The `luna-motion` JSON format has `version: 1` and a `frames` array. Each frame contains elapsed `ms` starting at zero, a resolved `pose` with arm weights in `poses`, and spring `offsets` in source pixels. Optional `pose.faceWeights` holds six nonnegative weights in Angry, Shy, Sad, Troubled, Smug, Sparkle order. The sum can be at most one. Omission means all six are zero. Each spring stores `[x, y, bendX, bendY]` under the first layer sharing it. Replay uses the recorded timestamps and interpolates between samples.
 
+The two live catchlights share the `iris_hl_L` offset. Each lash has its own offset under `lash_upper_L` or `lash_upper_R`. Older v1 files without these three channels keep their original eye motion on import.
+
 A pose can optionally store one vowel mix in A, I, U, E, O order. Its five nonnegative weights must sum to one. `pose.vowelWeights` gives live speech control through silent rests. `pose.formWeights` preserves a direct blend between preset vowels, allowing a painted expression to share the mouth during an interruption. Without either field, `mouthForm` selects adjacent vowels.
 
 ## Lip-sync and audio recording
@@ -122,11 +124,13 @@ The two ART-01 cutouts were registered offline to the 718 × 846 crop at (475, 7
 
 To inspect the bend, combine full **Yaw** and **Roll** in the same direction. Sweep **Pitch** down with one eye closed and the mouth open. Watch the jaw above the lace, then reverse **Body lean** and check that the clasp stays on the band.
 
-### Hair and fabric motion
+### Eye, hair and fabric motion
 
 Set **Strength** to 0 to compare a pose with the springs disabled. Raise **Stiffness** for a quicker response, or add **Wind** for a continuous drift. **Reset** clears the spring velocities. Try **Shake head** for the delay between the middle and tip of the braid, **Look around** for the return to rest, and **Bounce** for vertical travel in the curls, bow tails and outer skirt.
 
-The back hair crops and the two screen-left curl crops share motion where their paint overlaps. The braid tie follows the braid on both layers. The split ribbon, crescent, right earring and pendant each swing from their own attachment. The front lace moves above the pinned legs.
+Zoom in on **Normal** and flick the **Gaze** pad, then hold it still. The two upper catchlights lag slightly, rebound and settle. They also react to head acceleration. Painted eyes keep their own reflections. Turn on **Auto-blink** or choose **Wink** to see the outer lash tip dip and spring back as the lid lands. A held lid stays still after the rebound. **Strength** and **Stiffness** affect these details too.
+
+On each long lock and the ribbon, the tip responds to the movement of the bend above it. During **Shake head**, the short ribbon reverses first, then the side lock, braid and long back curls. Overlapping back hair crops share one chain, as do the two screen-left curl crops. The braid tie follows the braid on both layers. The crescent, right earring and pendant each swing from their own attachment. The front lace moves above the pinned legs.
 
 ## Optional head views
 

@@ -123,11 +123,17 @@ export class Timeline {
       throw new Error('Expected a Luna motion v1 file with 2 to 18,000 frames starting at zero.');
     }
     const split = this.strands.some(s => s.names.includes('skirt_front'));
+    const eyes = this.strands.filter(s => s.eye).map(s => s.names[0]);
     let last = -1;
     for (const [i,frame] of frames.entries()) {
       // Earlier v1 takes recorded the ribbon and skirt on the combined
       // drawings. Keep their motion and start the newly freed drops at rest.
       const old = frame?.offsets;
+      // Older takes had no eye physics. Preserve their still highlights
+      // and wings, but reject a partial set of the new spring channels.
+      if (object(old) && eyes.every(name => !(name in old))) {
+        for (const name of eyes) old[name] = [0,0,0,0];
+      }
       if (split && object(old) && 'hair_acc' in old && 'lower_body' in old &&
           Object.keys(old).length === this.strands.length-3) {
         const {hair_acc,lower_body,...rest} = old;

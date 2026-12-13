@@ -36,6 +36,11 @@ export function shutLash(x,{index,curl,wink},name) {
   return name ? target-sample(lashes[name][index]) : target;
 }
 
+// Both the impact spring and the art swap need the same closing curve.
+export function lidOpening(held,amount) {
+  return held*(1-smooth(0,.6,amount));
+}
+
 // The live drawings are the zero profile. Resolve the eye band separately
 // from the cheeks. Even a very faint patch must lose its entire painted
 // eye before the live lid closes. Keep a full base under the dissolve.
@@ -43,7 +48,7 @@ export function eyeBlend(faces,paint,index,held,smile=0,wink=0) {
   // Switching directly between two shut poses must not reopen the
   // common eye halfway through. Only the screen-left eye can wink.
   const amount = clamp(smile+wink);
-  const open = held*(1-smooth(0,.6,amount));
+  const open = lidOpening(held,amount);
   const curl = smooth(.25,.6,amount);
   const share = amount ? wink/amount : 0;
   // Exchange drawings only after the live lids meet. An ordinary blink
