@@ -19,6 +19,10 @@ A Live2D-style web avatar built from a single illustration. WebGL 2, plain ES mo
 - 動作錄製與 JSON 匯出匯入、WebM 錄影
 - 中英雙語介面，支援手機版面
 
+## 線上試玩 Live demo
+
+<https://ammosu.github.io/luna-studio/>
+
 ## 執行 Run
 
 ```bash
