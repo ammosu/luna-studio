@@ -3,13 +3,13 @@
 Goal: a web Live2D-style avatar from one illustration that feels as alive and polished as a hand-rigged Live2D model, comparable to the NoLang "Nemu Studio" demo.
 Status marks: `[ ]` todo, `[~]` in progress or partial, `[x]` done, `[art]` blocked on new artwork (made by the human-side pipeline with Nano Banana 3; do not fake it).
 
-## Current priorities (set by the project lead 2026-12-13, evening)
-The user's main complaint: when the face changes state, two drawings are visible at once. Loop 3 in REVIEW.md fixed the eyes (lids now meet before the closed, smile or wink drawing swaps in; painted expressions hand their eyes to the live lids). Keep that behaviour.
-1. [~] Transitions everywhere. The 19:55 run fixed [Shy's blush](web/_review/cheeks-1955/bridge.png). The 20:17 run removed the second hand and cuff in Peace, Idea and both Cheer arms. Check the [183–184 ms change](web/_review/hands-2017/fixed.png) in Chromium, especially the ribbon tails on Cheer. Recheck the [diagonal one-eye blinks](web/_review/cheeks-1955/turn.png) and four-way head blends at playback size.
-2. [x] Blink ink and held lids. The 19:39 run matched the final closed lash to the descending lid in memory and registered it through Smile and Wink. Check [both sides at contact](web/_review/lids-1939/blink.png) at playback size in Chromium.
-3. Motion quality: Bow reads weakly, head range is only +-12 degrees, Sparkle eyes at half blink. Make motions feel hand-animated (anticipation, overshoot, settle, secondary motion).
-4. A2 body turn keyforms: art can now be requested through ART_REQUESTS.md. Design the keyform system first, then request the frames you need.
-5. Anything else that makes the avatar look more alive or more polished next to a hand-rigged Live2D model.
+## Current priorities (set by the project lead 2026-12-13, late evening)
+The user asked to keep improving the character using REFERENCE_NOTES.md (technique notes from a mature project of the same kind). Read it first. Implement ideas from scratch in Luna's style; copy nothing.
+Keep the "close first, then swap" eye behaviour from loop 3 and the transition fixes from the evening loop.
+1. One idea from REFERENCE_NOTES.md per iteration, highest visible gain first. Suggested order: section 2 (brows and lashes readable over the fringe, fringe cast shadow), section 1 (body -> neck -> head chain, then widen the head range toward yaw 20 / pitch 15 if the painted head views allow), section 4 (eye-highlight jelly, lash wiggle, chained pendulums), section 5 (depth cues), section 3 (parameter-shaped brows).
+2. Before and after each change, compare close-ups at neutral and at both turn extremes with a blink and an open mouth. Reject a change that makes any of them worse.
+3. Remaining transition problems listed at the end of REVIEW.md.
+4. Section 6 (mouth from parts) and A2 body turn need art: file a request in ART_REQUESTS.md if you judge it worth it.
 New artwork: see ART_REQUESTS.md. Requests are filled while the loop runs.
 
 ## A. Artwork (human-side pipeline, Nano Banana 3 → parts → manifest)
