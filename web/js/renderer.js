@@ -2,31 +2,35 @@ import { sky } from './backdrop.js';
 import { fitFace } from './face-fit.js';
 import { separateParts } from './split.js';
 import {
-  clearDuplicateBow, isFacePatch, maskFacePatch, matchLashTip, openHalfLids, separateCatchlight
+  clearDuplicateBow, isFacePatch, maskFacePatch, matchLashTip, openHalfLids, separateCatchlight,
+  skinCoordinates
 } from './patches.js';
 
 const vertex = `#version 300 es
 layout(location=0) in vec2 pos;
 layout(location=1) in vec2 uv;
-layout(location=2) in vec2 neutralPos;
+layout(location=2) in vec3 neutralPos;
 uniform vec4 view;
 uniform highp int mode;
 uniform float pointSize;
 out vec2 tex;
 out vec2 skin;
+out float socket;
 out vec2 stage;
 void main(){
   gl_Position = vec4(mode == 3 ? pos : (pos-view.xy)*view.zw, 0., 1.);
   gl_PointSize = pointSize;
   tex = uv;
   stage = pos;
-  skin = mode == 3 ? view.xy + pos/view.zw : neutralPos;
+  skin = mode == 3 ? view.xy + pos/view.zw : neutralPos.xy;
+  socket = neutralPos.z;
 }`;
 
 const fragment = `#version 300 es
 precision highp float;
 in vec2 tex;
 in vec2 skin;
+in float socket;
 in vec2 stage;
 uniform sampler2D art;
 uniform sampler2D eyeWhite;
@@ -67,7 +71,7 @@ void main(){
     vec2 d = abs(skin-vec2(837.,565.));
     // Follow the slanted Angry brow.
     float start = faceCut.w > 380. ? clamp(424.-.36*d.x,380.,faceCut.w) : faceCut.w;
-    float eye = smoothstep(start-10.,start-3.,skin.y)*(1.-smoothstep(464.,477.,skin.y));
+    float eye = smoothstep(start-10.,start-3.,skin.y)*smoothstep(0.,1.,socket);
     float mouth = 1.-smoothstep(.78,1.,length(d/vec2(72.,49.)));
     bool left = skin.x < 836.;
     pixel *= 1.-eye*(left ? faceCut.x : faceCut.y)-mouth*faceCut.z;
@@ -143,7 +147,7 @@ function geometry(gl,data,indices,skin) {
     gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER,skin,gl.STATIC_DRAW);
     gl.enableVertexAttribArray(2);
-    gl.vertexAttribPointer(2,2,gl.FLOAT,false,16,0);
+    gl.vertexAttribPointer(2,3,gl.FLOAT,false,16,0);
   }
   if (indices) {
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());
@@ -274,7 +278,7 @@ export class Renderer {
       indices.set(l.triangles);
       indices.set(l.lines,l.triangles.length);
       l.skin = l === face || !!l.headView || isFacePatch(l);
-      Object.assign(l,geometry(gl,l.data,indices,l.skin && (l.neutral || l.rest)));
+      Object.assign(l,geometry(gl,l.data,indices,l.skin && skinCoordinates(l)));
     }
   }
   resize() {

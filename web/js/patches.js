@@ -86,6 +86,29 @@ export function isFacePatch(layer) {
   return layer.variant && ['eye','mouth','face_expr'].includes(layer.group);
 }
 
+// The painted eyes end well before the bridge of the nose. Follow the
+// underside of each socket so a blink leaves the continuous cheek paint
+// between them alone. Store the ramp in the unused UV slot of the static
+// skin buffer. Interpolate before smoothing to keep the feather round.
+export function skinCoordinates(layer) {
+  const rest = layer.neutral || layer.rest;
+  if (layer.group !== 'face_expr') return rest;
+  const skin = rest.slice();
+  // The wide eye on Sparkle reaches five pixels lower. Keep the shorter
+  // feather under Sad's lashes so both tear trails are intact by y=477.
+  const sparkle = layer.name === 'expr_sparkle';
+  const lower = sparkle ? 469 : 464;
+  const feather = layer.name === 'expr_sad' ? 13 : sparkle ? 12 : 21;
+  for (let i=0;i<skin.length;i+=4) {
+    const d = Math.abs(skin[i]-836), y = skin[i+1];
+    const inner = 1-smooth(25,82,d);
+    const outer = smooth(147,182,d);
+    const edge = lower-43*inner-24*outer;
+    skin[i+2] = Math.min((d-9)/29,1+(edge-y)/feather);
+  }
+  return skin;
+}
+
 // The difference mattes also pick up the ears, jaw outline and neck in
 // Sad and Sparkle. Stay inside the cheeks, leaving the tear on the right
 // at (958,544) and the bottom lip of Sparkle at (839,593) intact.
@@ -101,10 +124,21 @@ function faceWeight(layer,x,y,i) {
   const bangs = d<49 && y>392 && y<460;
   const temple = d>135 && y>373 && y<530;
   const strand = bangs || temple ? smooth(8,25,layer.pixels[i+1]-layer.pixels[i+2]) : 0;
+  // Between the two eye cuts, the baked fringe has pale highlights
+  // that escape the color key. Release this gap above the blush strokes.
+  const fringe = bangs ? (1-smooth(30,46,d))*smooth(393,404,y)*(1-smooth(442,458,y)) : 0;
   // A second curl tip is painted across the right cheek, just above
   // the sweat drop. Keep the real curl on the moving hair layer.
-  const curl = smooth(945,955,x)*smooth(472,496,y)*(1-smooth(505,524,y));
-  return cheek*nose*(1-strand)*(1-curl)*(1-smooth(596,611,y))*browMask(layer,x+.5,y+.5);
+  let curl;
+  if (layer.name==='expr_shy') {
+    // Shy's hatch marks run up to the strand. Follow its inside edge
+    // from the lash to the tip or a pale notch opens up on left turns.
+    const t = Math.min(76,y-430);
+    const rim = 1003-.28*t-.0038*t*t;
+    const width = 6+18*smooth(438,464,y);
+    curl = smooth(rim-width,rim,x)*smooth(429,447,y)*(1-smooth(508,534,y));
+  } else curl = smooth(945,955,x)*smooth(472,496,y)*(1-smooth(505,524,y));
+  return cheek*nose*(1-strand)*(1-fringe)*(1-curl)*(1-smooth(596,611,y))*browMask(layer,x+.5,y+.5);
 }
 
 // Fine strands cross the outer lashes. When the fringe swings away the

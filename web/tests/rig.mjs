@@ -8,14 +8,15 @@ import { readFileSync } from 'node:fs';
 import { pixels } from './png.mjs';
 import { separateParts } from '../js/split.js';
 import {
-  clearDuplicateBow, isFacePatch, maskFacePatch, matchLashTip, openHalfLids, separateCatchlight
+  clearDuplicateBow, isFacePatch, maskFacePatch, matchLashTip, openHalfLids, separateCatchlight,
+  skinCoordinates
 } from '../js/patches.js';
 import { Rig } from '../js/rig.js';
 import { fitFace } from '../js/face-fit.js';
 import { Renderer, viewCenterY } from '../js/renderer.js';
 import { Animator, motionNames, expressionNames } from '../js/motions.js';
 import { icon } from '../js/icons.js';
-import { defaults, paintedFaces, vowels } from '../js/params.js';
+import { defaults, paintedFaces, smooth, vowels } from '../js/params.js';
 import { Springs } from '../js/physics.js';
 import { LipSync, vowel } from '../js/lipsync.js';
 
@@ -212,6 +213,7 @@ function checkFacePatches() {
     }
     assert.ok(ink>0 && kept/ink>.99,l.name+' lost lash or iris detail');
     const alpha = (x,y) => dst[4*((y-l.y)*l.w+x-l.x)+3];
+    checkCheekMask(l,alpha);
     if (l.name==='expr_sparkle') {
       for (const x of [737,933]) assert.ok(alpha(x,430)>245,'missing gold star');
       // The fringe shadow above the high brows would descend with them.
@@ -240,6 +242,54 @@ function checkFacePatches() {
 // completely hidden now that the manifest includes painted angles.
 const procedural = syntheticRig([]);
 checkFacePatches();
+
+// Sample the uploaded ramp on the actual triangles. The fragment shader
+// smooths the interpolated third component before applying each lid cut.
+function checkCheekMask(l,alpha) {
+  const rest = l.rest.slice(), skin = skinCoordinates(l);
+  assert.deepEqual(l.rest,rest,'eye mask changed texture coordinates');
+  const field = {...l,data:skin.subarray(2)};
+  const cut = (x,y) => smooth(0,1,projected(field,x,y)[0]);
+  for (const [x,y] of [[703,459],[737,461],[765,456],[906,455],[936,461],[967,458]]) {
+    near(cut(x,y),1); // no painted iris or lower lash behind a closing lid
+  }
+  if (l.name==='expr_sparkle') {
+    for (const x of [729,941]) near(cut(x,468),1);
+  }
+  if (l.name==='expr_sad') {
+    for (const [x,y] of [[709,478],[709,485],[964,478],[958,540]]) {
+      assert.ok(alpha(x,y)>150,'missing tear at '+[x,y]);
+      near(cut(x,y),0);
+    }
+  }
+  if (l.name!=='expr_shy') return;
+  assert.equal(alpha(836,433),0,'fringe baked into bridge');
+  // When turning up and left the exposed outer cheek should taper
+  // toward the curl without losing the lash above or sweat below.
+  assert.ok(alpha(990,436)>235 && alpha(942,549)>220);
+  for (const [x,y] of [[989,465],[980,480],[965,500]]) {
+    assert.ok(alpha(x,y)<20 && alpha(x-25,y)>240,'outer cheek at '+[x,y]);
+    for (let col=x-25;col<x;col++) {
+      const drop = alpha(col,y)-alpha(col+1,y);
+      assert.ok(drop>=-1 && drop<19,'hard cheek edge at '+[col,y]);
+    }
+  }
+  for (const x of [800,818,835,836,837,852,873]) {
+    for (const y of [462,468,473]) {
+      assert.ok(alpha(x,y)>240,'missing blush at '+[x,y]);
+      near(cut(x,y),0); // both sides of the nose, even for a one-sided blink
+    }
+  }
+  for (const x of [714,737,755,918,936,960]) {
+    let last = 1;
+    for (let y=459;y<=486;y++) {
+      const value = cut(x,y);
+      assert.ok(value<=last && last-value<.08,'abrupt blush edge at '+[x,y]);
+      last = value;
+    }
+    near(last,0);
+  }
+}
 
 // Sample the two textured meshes over skin during the last 6% of a
 // blink. A color check on the raw PNG would miss a flash caused by
