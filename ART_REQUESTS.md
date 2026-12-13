@@ -56,7 +56,7 @@ Delivered files are raw. Cropping, masking, registering and adding manifest entr
   - Notes: both came out milder than the 20 degrees asked for, roughly 10 to 15 degrees; measure rather than assume. The pitch-up frame has a slight asymmetry in the jaw. Use exactly like ART-02: ground truth for fitting first, keyforms second. Diagonals can be made on request.
   - Integrated 2026-12-14, 01:26 run. Both paintings supply the live pitch measurements in `web/js/pitch.js`. The nose moves 39 source pixels up and only 13 down. The shallow down view fits near +4° on the present controls.
 
-- [ ] ART-04 Deep chin dip and both downward turns
+- [~] ART-04 Deep chin dip and both downward turns
   - Why: ART-03 down moves the nose from y=509 to 522. Nod and Bow need a much deeper dip. The far jaw thins and the right lash crowds the ear when the dip is combined with yaw. There is no whole-head reference for how those locks and contours overlap.
   - Want: One deeper dip facing forward, then the same dip on each ART-02 turn. Lower the chin toward the collar, show more of the crown, carry the parting, bangs, loose hair, braid and ornaments with the skull. Keep both eyes open, the normal small smile and the shoulders level. Preserve the lace band, body, hair length and lighting.
   - Reference: Edit `src/art_in/ART-03/head_pitch_down.png` for the front and `src/art_in/ART-02/head_turn_screen_left.png` and `head_turn_screen_right.png` for the diagonals.
