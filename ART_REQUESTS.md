@@ -4,10 +4,10 @@ New artwork is made on the human side with Nano Banana 3 (an image model that ed
 
 ## How to ask
 
-Append one item under "Requests" in this form. Keep `- [ ] ART-nn` exactly, since the loop watches for it.
+Append one item under "Requests" in this form. Start the line at column 0 with `- [ ] ART-` and a number, since the loop watches for that. (The example below is indented so it is not picked up.)
 
 ```
-- [ ] ART-07 short title
+    - [ ] ART-nn short title
   - Why: what looks wrong now and what this fixes
   - Want: what the picture must show, as precisely as you can (pose, which eye, how far closed, colours to match)
   - Reference: which existing file shows the current look (for example web/assets/eyes_closed.png), and a full-frame reference to edit if not the default
