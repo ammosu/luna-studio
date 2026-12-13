@@ -1,4 +1,5 @@
 import { clamp, mix, smooth } from './params.js';
+import { facePitch, hairDrape, hairPitch, pitchField } from './pitch.js';
 import { faceProfile } from './face-fit.js';
 
 // Screen coordinates. The existing layered face occupies the center.
@@ -141,45 +142,23 @@ function hairTurn(dx,y,yaw,pitch,layer) {
   return yaw*depth;
 }
 
-// Vertical travel at full pitch, in source pixels. Depth moves the nose
-// ahead of the cheeks. The cosine term shortens both directions of the
-// turn about the ear line (1 - cos(12 degrees) is about .022).
-function pitchTravel(dx,y,pitch,layer,back,feature) {
-  const d = Math.abs(dx);
-  const shortening = .022*pitch*(y-420);
-  if (layer.group === 'hair') {
-    // The crown turns in place. Bring the fringe around with the brow,
-    // leaving the earrings at the lobes and easing out along the locks.
-    const front = 1-smooth(65,246,d);
-    // The braid, flyaway and fringe all start on the same crown.
-    const fringe = layer.front ? front : mix(front,.55*(1-smooth(35,150,d)),smooth(110,280,y));
-    const roots = mix(9,(8-shortening)*jawFollowY(dx,y),smooth(260,405,y));
-    const sweep = 39*fringe*smooth(0,315,y)*(1-smooth(440,650,y));
-    return (1-back)*(roots+sweep);
-  }
-  const socket = 47 - .0004*d*d;
-  const nose = 6*(1-smooth(0,72,d))*smooth(438,490,y)*(1-smooth(490,552,y));
-  // Keep the lower jaw on a shallow arc. A steep drop in depth across
-  // the chin compresses the far outline when pitch and roll combine.
-  const chin = 27 - 12*smooth(4,128,d);
-  const depth = mix(socket,chin,smooth(446,637,y)) + nose;
-  const temple = feature ? 0 : smooth(68,164,d)*smooth(315,460,y);
-  return mix(depth,8,temple) - shortening;
-}
-
 // Use the same projection to register a drawing and to pose it. Near the
 // temples there's less parallax than at the nose. Pins are optional local
 // corrections to the projection, in canvas pixels before neck pinning.
 export function headTurn(x,y,[hx,hy],yaw,pitch,views,layer,back=0,
-    [fallbackYaw,fallbackPitch]=proceduralTurn(yaw,pitch,views)) {
+    [fallbackYaw,fallbackPitch]=proceduralTurn(yaw,pitch,views),
+    field=fallbackPitch && pitchField(pitch)) {
   const dx = x-hx, dy = y-hy, across = clamp(dx/260,-1,1);
   const eye = layer.group === 'eye' || layer.group === 'face_expr';
   const feature = eye || layer.group === 'mouth';
   const hair = layer.group === 'hair';
   const compression = dx*(.033*yaw + .039*across);
   let ty = dy + (pitch-fallbackPitch)*((feature ? 24 : 15*(1-back)) - .028*dy);
-  if (fallbackPitch) ty += fallbackPitch*pitchTravel(dx,y,pitch,layer,back,feature);
-  if (hair) return [dx+hairTurn(dx,y,yaw,pitch,layer),ty];
+  if (fallbackPitch && field) {
+    const travel = hair ? hairPitch(field,x,y,layer,pitch) : facePitch(field,x,y,feature);
+    ty += travel*(fallbackPitch/pitch);
+  }
+  if (hair) return [dx+hairTurn(dx,y,yaw,pitch,layer)+hairDrape(x,y,layer,fallbackPitch),ty];
   const registered = (feature ? 30 : 12 + 17*(1-across*across)) - compression;
   let tx = dx + (yaw-fallbackYaw)*registered;
   if (fallbackYaw) tx += fallbackYaw*faceTurn(dx,y,yaw,eye,feature);

@@ -2019,6 +2019,79 @@ function checkTurnPaintings() {
 }
 checkTurnPaintings();
 
+// ART-03 ink samples relative to ART-02/ref_neutral.jpg. The CSV also
+// records silhouettes and occlusions for review. Only identified mesh
+// points have a layer to project. One eye spacing is 196 source pixels.
+function checkPitchPaintings() {
+  const csv = readFileSync(new URL('./head-landmarks.csv',import.meta.url),'utf8');
+  const [columns,...rows] = csv.trim().split(/\r?\n/).map(line=>line.split(','));
+  const marks = rows.filter(([,layer])=>layer!=='reference' && layer!=='contour');
+  assert.equal(marks.length,48);
+  let count=0, sum=0, worst=0;
+  for (const angleY of [-10,4]) {
+    const column = columns.indexOf(angleY<0 ? 'up_dv' : 'down_dv');
+    rig.update({...neutral,angleY},{});
+    for (const row of marks) {
+      const [,name,sx,sy] = row;
+      const x = Number(sx), y = Number(sy);
+      assert.ok(row[column],row[0]+' missing pitch reference');
+      const target = Math.round(Number(row[column])*196);
+      const dy = projectedY(layers[name],x,y)-y;
+      const error = Math.abs(dy-target);
+      assert.ok(error<3,name+' at '+[x,y,angleY]+' moved '+dy+' px');
+      sum += error;
+      worst = Math.max(error,worst);
+      count++;
+    }
+    near(projectedX(layers.hair_ribbon,1193,581),angleY<0 ? 1188 : 1190,1);
+  }
+  assert.ok(sum/count<1);
+  rig.update({...neutral,angleY:12},{});
+  assert.ok(projectedX(layers.hair_side_L,683,768)>690);
+  assert.ok(projectedX(layers.hair_braid,1064,787)<1057);
+  near(projectedY(layers.hair_back_center,365,1230),1230,.1);
+  console.log(count+' ART-03 vertical samples passed. Mean error '+(sum/count).toFixed(2)+
+    ' px, maximum '+worst.toFixed(2)+' px.');
+  rig.update(neutral,{});
+}
+checkPitchPaintings();
+
+function checkPitchFollow() {
+  const actor = new Animator(rig.armSets), sim = new Springs(rig.layers);
+  const {hair_side_L:side,hair_back_center:back} = layers;
+  let gap=0;
+  for (const event of ['Nod','Shake head','Bow','Look around']) {
+    actor.reset();
+    actor.play(event);
+    sim.reset();
+    let low=0, high=0;
+    for (let i=0;i<=84;i++) {
+      const dt = i ? 1/30 : 0;
+      const p = actor.frame(defaults,manual,null,dt);
+      rig.update(p,sim.frame(p,actor.time,dt));
+      for (const [x,y] of [[720,511],[715,560]]) {
+        const [a,b] = projected(side,x,y);
+        for (const l of [layers.hair_front_L,layers.hair_front_R,layers.hair_flyaway,layers.hair_side_R]) {
+          const [u,v] = projected(l,x,y);
+          gap = Math.max(gap,Math.hypot(u-a,v-b));
+        }
+      }
+      if (event!=='Nod') continue;
+      const live = projectedY(back,425,760);
+      rig.update(p,{});
+      const lag = live-projectedY(back,425,760);
+      low = Math.min(low,lag);
+      high = Math.max(high,lag);
+      if (i>=45) near(lag,0,.25);
+    }
+    if (event==='Nod') assert.ok(low < -4 && high > 4,'shoulder lag '+[low,high]);
+  }
+  assert.ok(gap<1.6,'repeated left curl separated by '+gap);
+  console.log('Pitch follow passed. Maximum cheek wisp separation '+gap.toFixed(2)+' px.');
+  rig.update(neutral,{});
+}
+checkPitchFollow();
+
 function checkLookAround() {
   const actor = new Animator(rig.armSets);
   actor.play('Look around');

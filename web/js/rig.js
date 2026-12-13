@@ -3,6 +3,7 @@ import { browOffsets } from './brows.js';
 import { alignEye, eyeBlend, shutLash, starReveal } from './eyes.js';
 import { blendHead, headTurn, jawFollowX, jawFollowY, neckChain, proceduralTurn, registerView } from './head.js';
 import { mesh } from './mesh.js';
+import { pitchField } from './pitch.js';
 import { poseLips } from './lips.js';
 import { clamp, mix, paintedFaces, smooth, torsoBend, torsoTurn } from './params.js';
 
@@ -40,9 +41,9 @@ function pendant(layer,x,y,offset) {
 }
 
 // The tie shares the braid's canvas-space bend despite different padding.
-function hairMotion(layer, motion, x, y, v) {
+function hairMotion(layer, motion, x, y, v, sideMotion) {
   const acc = layer.name === 'hair_acc';
-  let u = v, spread = 0;
+  let u = v, spread = 0, length = layer.h;
   if (layer.name === 'earring_R' || layer.name === 'hair_crescent') {
     return pendant(layer,x,y,motion);
   } else if (layer.name === 'hair_ribbon') {
@@ -50,21 +51,36 @@ function hairMotion(layer, motion, x, y, v) {
   } else if (layer.back) {
     u = clamp((y-320)/1400);
     spread = clamp((x-832)/510,-1,1);
+    length = 1400;
   } else if (layer.name === 'hair_braid' || acc) {
     u = clamp((y-355)/1020);
     // Keep the left earring still. Below it the whole width can follow the
     // braid, so even a hard reversal doesn't pinch the mesh at the tie.
     if (acc) u *= mix(smooth(972,1036,x),1,smooth(600,800,y));
     spread = .65;
-  } else if (layer.name.startsWith('hair_side')) {
+    length = 1364;
+  } else if (layer.name.startsWith('hair_side') || sideMotion) {
     u = clamp((y-345)/1000);
     spread = -.75; // Both crops paint the same screen-left curl.
+    length = 1353;
   }
-  const bend = u*u*(1-u)*1.6, tip = u*u*(layer.front ? 1 : u);
-  let dx = motion.bendX*bend + motion.x*tip;
-  let dy = motion.bendY*bend + motion.y*tip;
+  // Bring the delayed bend up to the shoulders. Keep the roots, lower
+  // link and tip response unchanged. The back curls are longest.
+  const shoulder = layer.back ? 2.4 : spread ? 1.6 : 0;
+  const bend = u*u*(1-u)*(1.6+shoulder*(1-smooth(.3,.8,u)));
+  const tip = u*u*(layer.front && !sideMotion ? 1 : u);
+  const link = sideMotion || motion;
+  let dx = link.bendX*bend + link.x*tip;
+  let dy = link.bendY*bend + link.y*tip;
   dx -= spread*dy*.42;
-  return [dx,dy - dx*dx/(2*(acc ? 1364 : layer.h))];
+  if (sideMotion) {
+    // The left cheek wisps repeat on the fringe and flyaway crops.
+    // Retain independent movement on the tips above the eyes.
+    const free = (1-smooth(405,505,y))*smooth(610,740,x);
+    dx = mix(dx,motion.x*v*v,free);
+    dy = mix(dy,motion.y*v*v,free);
+  }
+  return [dx,dy - dx*dx/(2*length)];
 }
 
 const still = { x:0, y:0, bendX:0, bendY:0 };
@@ -262,6 +278,7 @@ export class Rig {
     const yaw = clamp(p.angleX/12,-1,1), pitch = clamp(p.angleY/12,-1,1), roll = p.angleZ*rad;
     const views = blendHead(this.byName.face,this.headViews,yaw,pitch);
     const fallback = proceduralTurn(yaw,pitch,views);
+    const field = pitchField(pitch);
     // ART-02's nose stroke lands at x=760 / 929, well ahead of the
     // bridge. On the fitted skin these points sample x=816 / 877. Keep
     // the extra relief local to the paint so it cannot pull on the lids.
@@ -300,6 +317,7 @@ export class Rig {
       const brow = l.brows && browOffsets(l,this.visibleFaces,p.browY);
       const offset = displacement(swing[name]);
       const lock = name === 'hair_acc' ? displacement(swing.hair_braid) : offset;
+      const sideMotion = l.front && name!=='hair_front_C' && displacement(swing.hair_side_L);
       // Recenter a tracked glance as the fixed painted pupil takes over.
       const gaze = l.gaze && 1-smooth(0,.55,eyes[+(l.side==='R')].weight);
       l.gazeX = 15*p.eyeBallX*l.gaze*gaze;
@@ -368,12 +386,12 @@ export class Rig {
           const a = roll * follow;
           const c = Math.cos(a), s = Math.sin(a);
           const dx = x-hx;
-          let [tx,ty] = headTurn(x,y,this.pivots.head_neck,yaw,pitch,views,l,back,fallback);
+          let [tx,ty] = headTurn(x,y,this.pivots.head_neck,yaw,pitch,views,l,back,fallback,field);
           if (group === 'face_expr' && y>458 && Math.abs(dx)>52) {
             // The eyes use lash perspective. Lower droplets sit on the
             // curved cheek and need to recede with it on diagonal turns.
             const cheek = smooth(458,540,y)*smooth(52,108,Math.abs(dx));
-            const [cx,cy] = headTurn(x,y,this.pivots.head_neck,yaw,pitch,views,this.byName.face,0,fallback);
+            const [cx,cy] = headTurn(x,y,this.pivots.head_neck,yaw,pitch,views,this.byName.face,0,fallback,field);
             tx = mix(tx,cx,cheek);
             ty = mix(ty,cy,cheek);
           }
@@ -383,7 +401,7 @@ export class Rig {
           if (nod) ty += 27*nod*smooth(0,150,y)*(1-smooth(365,610,y));
           let xx = c*tx - s*ty, yy = s*tx + c*ty;
           if (hair) {
-            const [sx,sy] = hairMotion(l,lock,x,y,v);
+            const [sx,sy] = hairMotion(l,lock,x,y,v,sideMotion);
             xx += sx;
             yy += sy;
           }

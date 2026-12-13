@@ -140,6 +140,16 @@ Zoom in on **Normal** and flick the **Gaze** pad, then hold it still. The two up
 
 On each long lock and the ribbon, the tip responds to the movement of the bend above it. During **Shake head**, the short ribbon reverses first, then the side lock, braid and long back curls. Overlapping back hair crops share one chain, as do the two screen-left curl crops. The braid tie follows the braid on both layers. The crescent, right earring and pendant each swing from their own attachment. The front lace moves above the pinned legs.
 
+## Measured head pitch
+
+With automatic animation off, drag **Pitch** from −10° through zero to +4°. Compare the [paintings and live mesh](./_review/pitch-0126/fit.webp). When Luna looks up, the parting rises and the braid side of the crown rolls back. When she looks down, her upper lashes descend farther than her lower lids. The loop over the left cheek should stay single. Follow the tie and the [hair over the shoulders](./_review/pitch-0126/shoulders.webp) through **Nod**, then try **Shake head** with Pitch at +5° as in the [comparison](./_review/pitch-0126/play.webp).
+
+The ART-03 nose stroke moves 39 source pixels up and 13 down. I used the spacing between the pupils as a rough rotation radius to choose the two slider positions. The angles are estimates. The skin drawings still blend over the full ±12° grid. `js/pitch.js` interpolates the measured motion separately, sharing the slope through neutral and the shallow dip. The deeper +12° pose preserves the travel needed for Nod and Bow. It has no matching whole-head painting yet.
+
+The [landmark table](./tests/head-landmarks.csv) records ART-02 and ART-03 against `src/art_in/ART-02/ref_neutral.jpg`. The source coordinates `x,y` are pixels. The neutral coordinates `u,v` have origin (835,430), positive right and down, with one unit equal to 196 pixels. Each `du,dv` pair is a displacement in that same frame. Multiply by 196 and add to the neutral pixel position to recover the painted position. Blank cells mark uncertain matches.
+
+The rig tests project the named layers through their actual triangles at both pitch keys. The `reference` rows are additional visual landmarks. The `contour` rows measure the inner edge of the jaw ink at equal heights above the chin and the outer colored silhouette at fixed canvas heights. These intersections can fall on different strands in different views.
+
 ## Optional head views
 
 The [ART-02 comparison](./_review/yaw-0016/fit.webp) shows the painted references above the live layers. The two turns have different silhouettes. Watch the loose loop on the left move inward as the crescent narrows on the right. The knot follows the braid near the temple, while the lower tie stays close to the shoulder. Compare [Shake head before and after](./_review/yaw-0016/shake.webp).
