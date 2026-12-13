@@ -17,6 +17,8 @@ function resolution(layer) {
   // (about 16 x 21 source pixels). All fitted heads share the face grid.
   if (layer.group === 'head') return [28, 30];
   if (layer.name === 'neck') return [44, 22];
+  // The fitted ART-01 paint uses the same UVs as the resting bodice.
+  if (layer.name === 'torso' || layer.torsoView) return [36, 42];
   if (layer.group === 'body') return [16, 20];
   return layer.variant ? [16, 8] : [8, 8];
 }

@@ -8,6 +8,8 @@ export const vowels = ['A', 'I', 'U', 'E', 'O'];
 // The order is also used by optional faceWeights in motion files.
 export const paintedFaces = ['Angry','Shy','Sad','Troubled','Smug','Sparkle'];
 export const armLimits = { arm: 35, elbow: 42, wrist: 18 };
+// Body turn limit in degrees and travel of the two spring roots in px.
+export const torsoTurn = { limit:15, neck:26, bow:48 };
 
 // Key, display name, min, max, neutral, step, unit
 const angle = (key, label, limit = 12) => [key, label, -limit, limit, 0, .1, '°'];
@@ -26,7 +28,7 @@ export const panels = {
     ]
   },
   Body: {
-    Torso: [angle('bodyAngleX', 'Body turn', 10), angle('bodyAngleZ', 'Body lean', 8), unit('breath', 'Breath')],
+    Torso: [angle('bodyAngleX', 'Body turn', torsoTurn.limit), angle('bodyAngleZ', 'Body lean', 8), unit('breath', 'Breath')],
     Arms: [
       ['armL', 'Left arm', 0, armLimits.arm, 0, .1, '°'], ['armR', 'Right arm', 0, armLimits.arm, 0, .1, '°'],
       ['elbowL', 'Left elbow', 0, armLimits.elbow, 0, .1, '°'], ['elbowR', 'Right elbow', 0, armLimits.elbow, 0, .1, '°']

@@ -1,3 +1,5 @@
+import { torsoTurn } from './params.js';
+
 // Natural frequency (rad/s), then soft travel limits in canvas pixels.
 // Matching crops of the same painted locks share a spring and wind phase.
 const back = { w:10, x:74, y:52, long:true };
@@ -58,10 +60,12 @@ export class Springs {
   frame(p, t, dt) {
     // Root translations, positive down. A bow shortens the torso above the
     // waist, while lift carries even the hem. Yaw alone can't move the skirt.
-    const body = p.bodyAngleX*5 + p.bodyAngleZ*12;
+    const turn = p.bodyAngleX/torsoTurn.limit;
+    const hips = p.bodyAngleZ*12;
+    const body = hips + turn*torsoTurn.neck;
     const stretch = .115*p.bow - .01*p.breath;
     const root = {
-      body, head:body + p.angleX*2.2 + p.angleZ*7,
+      hips, bow:hips + turn*torsoTurn.bow, body, head:body + p.angleX*2.2 + p.angleZ*7,
       neck:800*stretch - p.lift + p.angleY*1.4,
       chest:665*stretch - p.lift, waist:-p.lift
     };
@@ -69,7 +73,8 @@ export class Springs {
     const result = {};
     for (const s of this.strands) {
       const gust = Math.sin(2*t+s.phase*.08) + .4*Math.sin(3.7*t+s.phase);
-      let x = -speed(s.root ? 'body' : 'head')/260 + .65*p.wind*gust;
+      const horizontal = s.root==='waist' ? 'hips' : s.root==='chest' ? 'bow' : 'head';
+      let x = -speed(horizontal)/260 + .65*p.wind*gust;
       if (s.length) {
         // A hanging charm seeks vertical even in a held tilt. The stud
         // moves less on a roll than the crown, and metal catches less wind.

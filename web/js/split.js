@@ -107,9 +107,32 @@ function freeHem(base,skirt) {
   }
 }
 
-export function separateParts({hair_acc,hair_ribbon,neck,lower_body,skirt_front}) {
+// The shoulder stubs in both skin layers end in a straight cut below
+// the puff. Follow the underarm crease instead when a raised sleeve
+// exposes that cut. Keep the navy bodice edge and the sleeve overlap.
+function fitShoulders(torso,neck,upperL,upperR) {
+  for (let y=935;y<1028;y++) for (let x=475;x<1193;x++) {
+    const d = Math.abs(x-834);
+    if (d<240) continue;
+    const bottom = 960+36*smooth(244,325,d);
+    const hem = 253+.33*(y-960);
+    const keep = 1-smooth(bottom-2,bottom+2,y)*smooth(hem,hem+2,d);
+    for (const l of [torso,neck]) l.pixels[index(l,x,y)+3] *= keep;
+  }
+  // Feather the pale, ruler-straight inner edge into the shoulder.
+  // Stop above the ruffle so the lace keeps its line weight.
+  for (const l of [upperL,upperR]) {
+    for (let y=l.y;y<900;y++) for (let x=l.x;x<l.x+l.w;x++) {
+      const inset = Math.abs(x-836)+.14*(y-770);
+      l.pixels[index(l,x,y)+3] *= mix(smooth(276,296,inset),1,smooth(865,900,y));
+    }
+  }
+}
+
+export function separateParts({hair_acc,hair_ribbon,neck,lower_body,skirt_front,torso,armL_upper,armR_upper}) {
   clearAccessories(hair_acc);
   clearStar(hair_ribbon);
   clearCollar(neck);
+  if (torso) fitShoulders(torso,neck,armL_upper,armR_upper);
   freeHem(lower_body,skirt_front);
 }

@@ -1391,6 +1391,30 @@
     1312,
     702
    ]
+  },
+  {
+   "name": "torso_turn_left",
+   "file": "assets/torso_turn_left.png",
+   "x": 475,
+   "y": 759,
+   "w": 718,
+   "h": 846,
+   "z": 5.5,
+   "group": "body",
+   "variant": true,
+   "torsoView": -1
+  },
+  {
+   "name": "torso_turn_right",
+   "file": "assets/torso_turn_right.png",
+   "x": 475,
+   "y": 759,
+   "w": 718,
+   "h": 846,
+   "z": 5.5,
+   "group": "body",
+   "variant": true,
+   "torsoView": 1
   }
  ],
  "pivots": {

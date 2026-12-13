@@ -1270,6 +1270,94 @@ function projected({rest:r,data:d,triangles:t},x,y) {
 const projectedX = (layer,x,y) => projected(layer,x,y)[0];
 const projectedY = (layer,x,y) => projected(layer,x,y)[1];
 
+function checkTorsoTurns() {
+  const {torso,neck,choker,chest_bow:bow,skirt_front:skirt,lower_body:legs} = layers;
+  const parts = {};
+  for (const key of ['neck','torso','hair_acc','hair_ribbon','lower_body','skirt_front','armL_upper','armR_upper']) {
+    parts[key] = {...layers[key],pixels:pixels(layers[key])};
+  }
+  separateParts(parts);
+  const at = (l,x,y) => l.pixels[4*((y-l.y)*l.w+x-l.x)+3];
+  for (const l of [parts.torso,parts.neck]) {
+    for (const x of [538,1130]) {
+      assert.equal(at(l,x,1000),0,'exposed rectangular shoulder end');
+      assert.equal(at(l,x,880),255,'shoulder lost its overlap');
+    }
+  }
+  assert.deepEqual(rig.torsoViews.map(l=>l.torsoView),[-1,1]);
+  for (const view of rig.torsoViews) {
+    assert.deepEqual(view.rest,torso.rest);
+    const rgba = pixels(view);
+    let lace=0, corset=0;
+    for (let i=3;i<rgba.length;i+=4) {
+      if (!rgba[i]) continue;
+      assert.equal(parts.torso.pixels[i],255,'unbacked turn paint');
+      const y = view.y+Math.floor(i/4/view.w);
+      assert.ok(y>880 && y<1488,'paint outside bodice');
+      if (rgba[i]>200) y<1210 ? lace++ : corset++;
+    }
+    assert.ok(lace>60000 && corset>25000,'missing fitted fabric '+[lace,corset]);
+  }
+  const actor = new Animator(rig.armSets);
+  const sim = new Springs(rig.layers);
+  let last, seam=0, collar=0, samples=0;
+  for (let a=-15;a<=15;a+=.5) {
+    const p = actor.frame({...defaults,bodyAngleX:a},manual,null,1/60);
+    assert.equal(p.bodyAngleX,a);
+    const swing = sim.frame(p,actor.time,1/60);
+    near(swing.skirt_front.x,0);
+    rig.update(p,{});
+    const point = projectedX(torso,841,1210);
+    if (last!=null) assert.ok(point>last && point-last<2.5,'lace jump');
+    last = point;
+    for (const view of rig.torsoViews) {
+      near(view.opacity[0],smooth(0,1,a*view.torsoView/15));
+      assert.deepEqual(view.data,torso.data);
+    }
+    assert.deepEqual(skirt.data,skirt.rest);
+    assert.deepEqual(legs.data,legs.rest);
+    for (const [x,y] of [[832,1500],[840,1596],[620,1460],[1040,1460]]) {
+      near(projectedX(torso,x,y),x,.01);
+    }
+    if (Math.abs(a)===15) {
+      const dir = Math.sign(a), side = 832+dir*225;
+      const draws = traceDraw(rig,p);
+      const view = rig.torsoViews.find(l=>l.torsoView===dir);
+      assert.equal(draws[draws.indexOf(torso)+1],view);
+      assert.equal(draws[draws.indexOf(bow)-1],view);
+      const shift = (layer,x,y) => dir*(projectedX(layer,x,y)-x);
+      const gem = shift(bow,843,835);
+      assert.ok(gem>44 && gem<51 && shift(torso,841,1210)>gem);
+      assert.ok(shift(torso,838,1274)>30 && shift(torso,838,1385)<7);
+      assert.ok(shift(torso,841,1090)>shift(torso,side,1090)+42);
+      assert.ok(shift(torso,side,1090)<shift(torso,1664-side,1090));
+      assert.ok(Math.abs(swing.chest_bow.x)>0 || a===-15);
+    }
+    for (const sign of [-1,1]) {
+      rig.update({...p,bodyAngleZ:8*sign,angleZ:-12*sign,angleX:a*.8,
+        angleY:12*sign,bow:sign>0?1:0,eyeOpenL:0,mouthOpen:1,breath:1}, {});
+      for (const l of [torso,bow,neck,choker,layers.face]) checkTriangles(l,'body turn',a);
+      for (const x of [766,916]) {
+        const [fx,fy] = projected(layers.face,x,630), [nx,ny] = projected(neck,x,630);
+        seam = Math.max(seam,Math.hypot(fx-nx,fy-ny));
+        collar = Math.max(collar,Math.abs(projectedX(neck,x,682)-projectedX(choker,x,682)));
+      }
+      samples++;
+    }
+  }
+  assert.ok(seam<1 && collar<3,'turn broke the collar '+[seam,collar]);
+  for (const [motion,dir] of [['Peace',1],['Idea',-1]]) {
+    actor.reset();
+    actor.play(motion);
+    rig.update(actor.frame(defaults,manual,null,.8),{});
+    assert.ok(rig.torsoViews.find(l=>l.torsoView===dir).opacity[0]>.5);
+  }
+  rig.update(neutral,{});
+  console.log(samples+' combined torso turns passed. Neck gap '+seam.toFixed(2)+
+    ' px, horizontal choker gap '+collar.toFixed(2)+' px.');
+}
+checkTorsoTurns();
+
 function checkSplitParts() {
   const delivered = JSON.parse(readFileSync(new URL('../split_parts.json',import.meta.url)));
   for (const {name,file,x,y,w,h} of delivered.parts) {

@@ -90,6 +90,7 @@ The aligned brow and upper lash fill gaps where a lock has moved away from a pai
 - **Wave** raises the screen-right hand and swings it three times.
 - **Greet** brings that hand to the chest for a gentle bow, head tilt and smile.
 - **Welcome** spreads both arms with a bounce, slight backward lean and smile.
+- **Peace** turns the bodice toward the raised V sign. **Idea** turns the other way as the pointing finger rises.
 - **Nod**, **Tilt head**, **Bow**, **Look around**, **Bounce** and **Shake head** animate the head or body over the current pose.
 
 Greet and Welcome each last 2.4 seconds. Their smiles include smiling eyes, a smiling mouth and blush. The selected expression and idle animation resume as the gesture ends.
@@ -103,17 +104,25 @@ Greet and Welcome each last 2.4 seconds. Their smiles include smiling eyes, a sm
 | Gaze and brows | `eyeBallX`, `eyeBallY`, `browY` | −1 to 1 |
 | Expression | `eyeSmile`, `cheek`, `mouthOpen` | 0 to 1 |
 | Vowel | `mouthForm` | 0 to 4 blends A, I, U, E, O in order |
-| Torso | `bodyAngleX`, `bodyAngleZ`, `breath` | ±10°, ±8°, 0 to 1 |
+| Torso | `bodyAngleX`, `bodyAngleZ`, `breath` | ±15°, ±8°, 0 to 1 |
 | Arms | `armL`, `armR`, `elbowL`, `elbowR` | Raise 0° to 35°, elbow 0° to 42° |
 | Hair and cloth | `physics`, `wind`, `stiffness` | Strength 0 to 2, wind and stiffness 0 to 1 |
 
 The rig uses layered 2D deformation. Extreme combinations can reveal painted overlaps, especially around the sleeves and accessories.
 
+### Body turns
+
+Turn off automatic motion and sweep **Body turn** through zero. The upper ruffles move farther than the shoulders. The near panel opens while the far panel narrows. Follow the pointed waist seam against the skirt, then try **Body lean**, a blink and an open mouth at each end. Recorded poses use the same angle in degrees. A recording made with the old ±10° limits now plays within the wider range.
+
+The two ART-01 cutouts were registered offline to the 718 × 846 crop at (475, 759). The lace and corset were fitted separately using matching details in the paintings. The cutouts retain the new fabric inside the original opaque outline, with the shoulder overlaps, waist tip and unmatched trim left to the base drawing. Both patches use the torso grid and render between the base and the bow. A `torsoView` of −1 selects screen left and 1 selects screen right. If a patch fails to load, the base still turns.
+
+`torsoX` in `js/rig.js` projects each point before lean and lift. The neck, head and hair share the same turn offset. The bow travels farther, and the turn tapers out before the skirt begins at y=1448. The bow and hair springs follow their respective roots. A pure torso turn leaves the skirt spring at rest.
+
 ### Hair and fabric motion
 
 Set **Strength** to 0 to compare a pose with the springs disabled. Raise **Stiffness** for a quicker response, or add **Wind** for a continuous drift. **Reset** clears the spring velocities. Try **Shake head** for the delay between the middle and tip of the braid, **Look around** for the return to rest, and **Bounce** for vertical travel in the curls, bow tails and outer skirt.
 
-The back hair crops and the two screen-left curl crops share motion where their paint overlaps. The ribbon ends move within the existing accessory mesh. The braid tie follows the braid on both layers. Only the outer skirt can swing freely because the front lace and legs share a drawing.
+The back hair crops and the two screen-left curl crops share motion where their paint overlaps. The braid tie follows the braid on both layers. The split ribbon, crescent, right earring and pendant each swing from their own attachment. The front lace moves above the pinned legs.
 
 ## Optional head views
 

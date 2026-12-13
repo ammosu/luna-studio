@@ -4,10 +4,28 @@ import { alignEye, eyeBlend, shutLash, starReveal } from './eyes.js';
 import { blendHead, headTurn, jawFollowX, jawFollowY, proceduralTurn, registerView } from './head.js';
 import { mesh } from './mesh.js';
 import { poseLips } from './lips.js';
-import { clamp, mix, paintedFaces, smooth } from './params.js';
+import { clamp, mix, paintedFaces, smooth, torsoTurn } from './params.js';
 
 const rad = Math.PI / 180;
 const sides = ['L', 'R'];
+
+// Project the chest before applying lean. ART-01's lower lace point moves
+// about 80 px and the top crossing about 60 px, but the drawings also
+// move the waist. Ease the twist out above the skirt and keep the shoulder
+// stubs shallow so the far panel narrows as the near one comes into view.
+function torsoX(dx,y,turn,kind) {
+  if (!turn || (kind!=='head' && y>=1448)) return dx;
+  // Carry the whole head from the neck, including the long locks.
+  if (kind==='head' || y<=720) return dx+torsoTurn.neck*turn;
+  // The jewel is rigid, but the far loop turns away from the viewer.
+  if (kind==='bow') return dx+turn*(torsoTurn.bow-12*smooth(30,170,Math.abs(dx))-.034*turn*dx);
+  const height = 1-smooth(1090,1448,y);
+  const center = mix(torsoTurn.neck,72,smooth(720,1010,y));
+  const side = mix(torsoTurn.neck,17,smooth(720,875,y));
+  const front = 1-smooth(35,310,Math.abs(dx));
+  const depth = mix(side,center,front);
+  return dx+turn*height*(depth-.034*turn*dx*smooth(720,920,y));
+}
 
 // Keep the ring or clasp fixed, then rotate the whole drop about it.
 // Ease the first few pixels of chain into the turn.
@@ -174,6 +192,7 @@ export class Rig {
       l.z = (this.byName.mouth.z + this.byName.eyes_half.z)/2;
     }
     this.pivots = manifest.pivots;
+    this.torsoViews = layers.filter(l => l.torsoView);
     this.headViews = [];
     for (const entry of manifest.layers) {
       if (entry.headView == null || this.headViews.some(v => v.headView === entry.headView)) continue;
@@ -199,6 +218,7 @@ export class Rig {
   }
   dropView(view) {
     this.headViews = this.headViews.filter(l => l !== view);
+    this.torsoViews = this.torsoViews.filter(l => l !== view);
     this.layers = this.layers.filter(l => l !== view);
   }
   fitArms() {
@@ -222,16 +242,16 @@ export class Rig {
     const fallback = proceduralTurn(yaw,pitch,views);
     const fitted = views.some(l=>l.profile);
     this.visibleHead = this.byName.face.opacity[0] ? [this.byName.face,...views] : views;
-    const lean = rad*p.bodyAngleZ, turn = p.bodyAngleX/10;
+    const lean = rad*p.bodyAngleZ, turn = clamp(p.bodyAngleX/torsoTurn.limit,-1,1);
     const stretch = .01*p.breath - .115*p.bow;
     const body = (x, y, kind) => {
+      const dx = torsoX(x-wx,y,turn,kind);
       const lift = kind === 'head' ? hy : y;
       y += Math.min(0, lift-wy)*stretch;
       const weight = 1 - smooth(wy, 2500, y);
       const c = Math.cos(lean*weight), s = Math.sin(lean*weight);
-      const dx = (x-wx)*(1-.017*turn*turn*weight), dy = y-wy;
-      return [wx + c*dx - s*dy + turn*weight*(31 - dy*.031),
-        wy + s*dx + c*dy - p.lift];
+      const dy = y-wy;
+      return [wx + c*dx - s*dy, wy + s*dx + c*dy - p.lift];
     };
     this.debugPoints = [body(wx,wy), body(hx,hy,'head')];
     this.visibleArms = { L: [], R: [] };
@@ -243,7 +263,7 @@ export class Rig {
     for (const l of this.layers) {
       const { data, name, group } = l;
       const rest = l.lipPose || l.neutral || l.rest;
-      if (group === 'arm' || l.profile) continue;
+      if (group === 'arm' || l.profile || l.torsoView) continue;
       // Keep the resting lip landmark current even under a fully open patch.
       if (!l.opacity[0] && !l.opacity[1] && !l.fringeInk && name!=='mouth' && !(fitted && l===this.byName.face)) continue;
       const brow = l.brows && browOffsets(l,this.visibleFaces,p.browY);
@@ -287,7 +307,7 @@ export class Rig {
             x += offset.x*tails;
             y += offset.y*tails;
           }
-          [x,y] = body(x,y);
+          [x,y] = body(x,y,name==='chest_bow' ? 'bow' : undefined);
         } else {
           x += l.gazeX;
           y += l.gazeY;
@@ -335,6 +355,12 @@ export class Rig {
         data[i] = x;
         data[i+1] = y;
       }
+    }
+    // Only the turned fabric is in these patches. Leave the original
+    // silhouette and joint overlaps opaque throughout the dissolve.
+    for (const view of this.torsoViews) {
+      view.opacity.fill(smooth(0,1,turn*view.torsoView));
+      view.data.set(this.byName.torso.data);
     }
     // Project once even in a four-way dissolve.
     for (const view of views) if (view.profile) view.data.set(this.byName.face.data);

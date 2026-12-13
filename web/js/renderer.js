@@ -290,9 +290,9 @@ export class Renderer {
           l.pixels = readPixels(image);
         } else l.texture = texture(gl,image);
       } catch (error) {
-        if (l.headView) {
+        if (l.headView || l.torsoView) {
           rig.dropView(l);
-          console.warn('Skipping optional head view',l.headView,l.file);
+          console.warn('Skipping optional view',l.file);
         } else if (l.pose) console.warn('Skipping optional arm pose',l.pose,l.file);
         else throw new Error('Could not load ' + l.file + ' (' + error.message + ')');
       }
