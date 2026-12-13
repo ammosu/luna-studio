@@ -146,7 +146,7 @@ With automatic animation off, sweep **Pitch** from −12° to +12°. Compare the
 
 The ART-03 nose stroke moves 39 source pixels up and 13 down. Its keys sit at −10° and +4°. ART-04 adds a 60 px dip at +12°. These are slider positions estimated from the drawings. The skin drawings blend over the full ±12° grid. `js/pitch.js` interpolates the measured motion separately, sharing the slope through neutral and the shallow dip. Bow uses that same crown motion as it brings the head forward.
 
-The [landmark table](./tests/head-landmarks.csv) records ART-02 through ART-04 against `src/art_in/ART-02/ref_neutral.jpg`. The source coordinates `x,y` are pixels. The neutral coordinates `u,v` have origin (835,430), positive right and down, with one unit equal to 196 pixels. Each `du,dv` pair is a displacement in that same frame. Multiply by 196 and add to the neutral pixel position to recover the painted position. Blank cells mark uncertain matches.
+The [landmark table](./tests/head-landmarks.csv) records ART-02 through ART-05 against `src/art_in/ART-02/ref_neutral.jpg`. The source coordinates `x,y` are pixels. The neutral coordinates `u,v` have origin (835,430), positive right and down, with one unit equal to 196 pixels. Each `du,dv` pair is a displacement in that same frame. Multiply by 196 and add to the neutral pixel position to recover the painted position. Blank cells mark uncertain matches.
 
 | ART-04 columns | Yaw | Pitch | Painted nose in source pixels |
 | --- | ---: | ---: | --- |
@@ -154,7 +154,11 @@ The [landmark table](./tests/head-landmarks.csv) records ART-02 through ART-04 a
 | `dip_left` | −12° | +2.8° | (760,517) |
 | `dip_right` | +4.5° | +10.3° | (868,558) |
 
-Both [full downward turns](./_review/dip-0149/diagonals.webp) still extend beyond the measurements. The rig tests project landmarks through the actual triangles, excluding the downward gaze in ART-04. The `reference` rows supply extra visual landmarks. The `contour` rows measure the inner edge of the jaw ink at equal heights above the chin and the outer colored silhouette at fixed canvas heights. These intersections can fall on different strands in different views.
+The [ART-05 paintings](./_review/turn-0214/fit.webp) start from the front dip. The `deep_left` nose is at (768,563) and `deep_right` at (959,555). The right painting turns considerably farther than the level drawing. For the two bottom corners, multiply the change from `dip` by 77/69 on the left or 92/122 on the right, then add it back to `dip`. This matches the level turns at x=760 and 929. For facial features, align the nose heights before scaling. Compare jaw intersections at equal heights above the chin. Hair stays in canvas coordinates.
+
+The rig tests project the landmarks through the rendered triangles. Gaze stays independent of the painted pupils. The `reference` rows supply extra visual landmarks. The `contour` rows measure the inner edge of the jaw ink and the outer colored silhouette at fixed canvas heights. These intersections can fall on different strands in different views.
+
+Hold **Pitch** at +12° and [sweep Yaw](./_review/turn-0214/sweep.webp), then play **Shake head**. The lashes separate slightly as the face turns away from the deep front dip. Try **Sparkle** and [close the right eye](./_review/turn-0214/spark.webp) while speaking. In a [rolled turn](./_review/turn-0214/roll.webp), follow the right stud at (1008,511). It follows the projected ear triangle while the star swings below the ring. The accessory layer supplies the jewel on the [braid tie](./_review/turn-0214/braid.webp). The braid itself supplies the full plait through the shoulder.
 
 ## Optional head views
 

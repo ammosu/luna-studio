@@ -18,7 +18,9 @@ export function jawFollowY(dx,y) {
   const t = clamp((y-596)/136);
   const edge = Math.min(t,1-t);
   const ramp = (edge<.12 ? edge*edge/.24 : edge-.06)/.88;
-  const ear = smooth(130,228,Math.abs(dx))*smooth(408,602,y)*(1-smooth(540,655,y));
+  // The ear rim rides with the lobe. Releasing the far edge all the
+  // way into the neck folds the temple when roll adds to a deep turn.
+  const ear = .54*smooth(130,195,Math.abs(dx))*smooth(408,602,y)*(1-smooth(540,655,y));
   return (t<.5 ? 1-ramp : ramp)*(1-ear);
 }
 
@@ -110,6 +112,34 @@ function faceTurn(dx,y,yaw,eye,feature) {
   return mix(cheek,jaw,smooth(start,575,y)*reach);
 }
 
+// ART-05 socket and jaw corrections at the two bottom corners. Work
+// in source coordinates after lid registration and before neck release.
+function diagonalTurn(x,y,f,eye,feature) {
+  const l = f.deepLeft, r = f.deepRight;
+  const d = Math.abs(x-835);
+  const lips = r*(6-.042*(x-838)) - l*.04*(x-838);
+  if (eye) {
+    // The near eye keeps the full wing. Constrain the far right tip
+    // to the available skin in front of the separately moving ear.
+    const wing = smooth(121,180,d);
+    const left = -16*l*wing+r*mix(13,-3,wing);
+    const right = l*mix(1,19,wing)+r*mix(8,24,wing)*(1-.72*smooth(402,462,y));
+    const socket = mix(left,right,smooth(735,895,x));
+    const arch = l*mix(-3,9,smooth(805,947,x))+r*(19-6*smooth(75,132,d));
+    const lid = mix(arch,socket,smooth(342,398,y));
+    return mix(lid,lips,smooth(455,520,y));
+  }
+  if (feature) return lips;
+  // Carry the bridge with the smile, tucking the upper ear back.
+  // Below the cheeks the two sides approach the tip independently.
+  const temple = r*smooth(925,993,x)*(13+11*smooth(374,462,y))*(1-smooth(438,575,y));
+  const bridge = 4*r*(1-smooth(45,150,d))*smooth(430,500,y);
+  const side = smooth(796,882,x);
+  const jaw = mix(4*r,-5*l-3*r,side);
+  const tip = mix(jaw,-3*l,smooth(610,642,y));
+  return temple+mix(bridge,tip,smooth(520,580,y))*(1-smooth(123,173,d));
+}
+
 function cubic(a,b,c,d,t) {
   const s = 1-t;
   return s*s*s*a + 3*s*t*(s*b+t*c) + t*t*t*d;
@@ -150,7 +180,7 @@ function fringeTurn(depth,dx,y,yaw,pitch,layer) {
 
 function hairTurn(dx,y,yaw,pitch,layer) {
   if (!yaw) return 0;
-  if (layer.name==='earring_R') return yaw*studTravel(dx,yaw);
+  if (layer.name==='earring_R') return 0; // Attached to the projected ear.
   if (layer.name==='hair_crescent' || layer.name==='hair_ribbon') {
     return yaw*clipTravel(dx,yaw);
   }
@@ -187,7 +217,7 @@ function hairTurn(dx,y,yaw,pitch,layer) {
 // corrections to the projection, in canvas pixels before neck pinning.
 export function headTurn(x,y,[hx,hy],yaw,pitch,views,layer,back=0,
     [fallbackYaw,fallbackPitch]=proceduralTurn(yaw,pitch,views),
-    field=fallbackPitch && pitchField(pitch,yaw)) {
+    field=fallbackPitch && pitchField(pitch,yaw,[fallbackYaw,fallbackPitch])) {
   const dx = x-hx, dy = y-hy, across = clamp(dx/260,-1,1);
   const eye = layer.group === 'eye' || layer.group === 'face_expr';
   const feature = eye || layer.group === 'mouth';
@@ -198,7 +228,7 @@ export function headTurn(x,y,[hx,hy],yaw,pitch,views,layer,back=0,
     const travel = hair ? hairPitch(field,x,y,layer,pitch) : facePitch(field,x,y,feature);
     ty += travel*(fallbackPitch/pitch);
   }
-  if (hair) return [dx+hairTurn(dx,y,yaw,pitch,layer)+hairDrape(x,y,layer,fallbackPitch),ty];
+  if (hair) return [dx+hairTurn(dx,y,yaw,pitch,layer)+hairDrape(x,y,layer,fallbackPitch,field),ty];
   const registered = (feature ? 30 : 12 + 17*(1-across*across)) - compression;
   let tx = dx + (yaw-fallbackYaw)*registered;
   if (fallbackYaw) tx += fallbackYaw*faceTurn(dx,y,yaw,eye,feature);
@@ -208,6 +238,9 @@ export function headTurn(x,y,[hx,hy],yaw,pitch,views,layer,back=0,
     if (fallbackPitch>0) tx -= Math.sign(dx)*13*fallbackPitch*smooth(108,198,Math.abs(dx));
     // The exposed right wing grazes the ear early in a rightward turn.
     tx -= 7*smooth(0,.32,fallbackYaw)*smooth(125,193,dx);
+  }
+  if (field && (field.deepLeft || field.deepRight)) {
+    tx += diagonalTurn(x,y,field,eye,feature);
   }
   for (const view of views) {
     for (const [cx,cy,ox,oy,r] of view.headPins) {

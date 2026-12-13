@@ -1685,6 +1685,14 @@ function checkSplitParts() {
   const at = (l,x,y) => 4*((y-l.y)*l.w+x-l.x);
   const original = acc.pixels.slice(), stockings = legs.pixels.slice();
   separateParts(parts);
+  // The upper plait used to restart at a hard horizontal edge under
+  // the earring. Only the jewel needs to ride over the braid there.
+  for (const [x,y] of [[1060,635],[1060,725],[1090,840]]) {
+    const i = at(acc,x,y)+3;
+    assert.ok(original[i]>190 && acc.pixels[i]===0,'duplicate plait at '+[x,y]);
+  }
+  const jewel = at(acc,1115,924)+3;
+  assert.ok(original[jewel]>240 && acc.pixels[jewel]===original[jewel]);
   // The same loose tip is drawn on both sides of the face in z order.
   // Only the front copy should pass over the rear curls during yaw.
   const loop = parts.hair_back_L, front = layers.hair_front_L;
@@ -2117,6 +2125,71 @@ function checkDips() {
   rig.update(neutral,{});
 }
 checkDips();
+
+// ART-05 starts from ART-04 front. Scale each turn by the painted nose
+// displacement so the much stronger right turn is comparable to ART-02.
+// Align facial heights on the nose, jaw intersections on the chin, and
+// keep hair in canvas space. The paintings deliberately look sideways.
+function checkDeepTurns() {
+  const csv = readFileSync(new URL('./head-landmarks.csv',import.meta.url),'utf8');
+  const [columns,...rows] = csv.trim().split(/\r?\n/).map(line=>line.split(','));
+  const front = columns.indexOf('dip_du');
+  const nose = rows.find(row=>row[0]==='nose');
+  const px = (row,i) => Math.round(Number(row[i])*196);
+  const errors = {face:[],hair:[],jaw:[]};
+  for (const angleX of [-12,12]) {
+    const dir = angleX<0 ? 'left' : 'right';
+    const col = columns.indexOf('deep_'+dir+'_du');
+    const scale = px(nose,columns.indexOf(dir+'_du'))/px(nose,col);
+    const lift = px(nose,front+1)-px(nose,col+1);
+    rig.update({...neutral,angleX,angleY:12},{});
+    for (const row of rows) {
+      const [mark,name,sx,sy] = row;
+      const group = /^(upper_|lower_|inner_|outer_|brow_|nose|mouth_)/.test(mark) ? 'face' :
+        /^(part|loop$|braid_|knot|moon|ribbon_tail|tie|bang_|cheek_|shoulder_R)/.test(mark) ? 'hair' :
+        name==='contour' && mark.startsWith('jaw_') ? 'jaw' : null;
+      if (!group || name==='reference' && mark!=='bang_center' || !row[col]) continue;
+      const layer = group==='jaw' ? layers.face : mark==='bang_center' ? layers.hair_front_C : layers[name];
+      const x = Number(sx), y = Number(sy);
+      const [u,v] = projected(layer,x+(mark==='nose' ? rig.noseOffset : 0),y);
+      const dx = px(row,front)+scale*(px(row,col)-px(row,front));
+      const dy = px(row,front+1)+(group==='jaw' ? 0 :
+        scale*(px(row,col+1)-px(row,front+1)+(group==='face' ? lift : 0)));
+      const error = Math.hypot(u-x-dx,v-y-dy);
+      assert.ok(error<{face:10,hair:8,jaw:4.5}[group],dir+' '+mark+' error '+error);
+      errors[group].push(error);
+    }
+  }
+  for (const [group,count,limit] of [['face',32,3.2],['hair',34,2.6],['jaw',40,1.7]]) {
+    const samples = errors[group];
+    assert.equal(samples.length,count);
+    const mean = samples.reduce((a,b)=>a+b,0)/count;
+    assert.ok(mean<limit,group+' mean diagonal error '+mean);
+    console.log(count+' ART-05 '+group+' samples passed. Mean error '+mean.toFixed(2)+' px.');
+  }
+
+  // The wing can clear the ear even as the lower lid touches it.
+  // Measure in the rolled frame and keep the sign of the separation.
+  const {face,earring_R:stud,eye_white_R:white} = layers;
+  let gap=Infinity;
+  for (const angleX of [-12,0,12]) for (const angleZ of [-12,-6,0,6,12]) {
+    for (const angleY of [-12,0,8,10,12]) {
+      rig.update({...neutral,angleX,angleY,angleZ},{earring_R:16});
+      const [x,y] = projected(face,1008,511), [u,v] = projected(stud,1008,511);
+      assert.ok(Math.hypot(x-u,y-v)<.001,'stud detached during roll');
+      if (angleX!==12 || angleY<8) continue;
+      const [a,b] = projected(face,1014,450), [c,d] = projected(face,990,497);
+      for (const point of [[987,450],[972,460]]) {
+        const [p,q] = projected(white,...point);
+        gap = Math.min(gap,((a-p)*(d-b)-(b-q)*(c-a))/Math.hypot(c-a,d-b));
+      }
+    }
+  }
+  assert.ok(gap>3,'lower lid crowded the ear by '+gap);
+  console.log('Rolled stud and lower lid passed. Minimum clearance '+gap.toFixed(2)+' px.');
+  rig.update(neutral,{});
+}
+checkDeepTurns();
 
 function checkPitchFollow() {
   const actor = new Animator(rig.armSets), sim = new Springs(rig.layers);

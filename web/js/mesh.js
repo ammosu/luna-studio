@@ -1,6 +1,35 @@
 import { fitBrows } from './brows.js';
 import { fitLips } from './lips.js';
 
+// Bind once in rest space. Interpolate displacement rather than position
+// so the resting mesh stays bit-for-bit unchanged, even on a shared edge.
+function anchor(layer,x,y) {
+  const {rest:r,data:d,triangles:t} = layer;
+  for (let i=0;i<t.length;i+=3) {
+    const a=4*t[i], b=4*t[i+1], c=4*t[i+2];
+    const bx=r[b]-r[a], by=r[b+1]-r[a+1], cx=r[c]-r[a], cy=r[c+1]-r[a+1];
+    const det=bx*cy-by*cx;
+    const u=((x-r[a])*cy-(y-r[a+1])*cx)/det;
+    const v=((y-r[a+1])*bx-(x-r[a])*by)/det;
+    if (u>=0 && v>=0 && u+v<=1) {
+      return j => (1-u-v)*(d[a+j]-r[a+j])+u*(d[b+j]-r[b+j])+v*(d[c+j]-r[c+j]);
+    }
+  }
+}
+
+export function attach(parent,child,x,y) {
+  if (!parent || !child) return;
+  const from = anchor(parent,x,y), to = anchor(child,x,y);
+  if (!from || !to) return;
+  return () => {
+    const dx = from(0)-to(0), dy = from(1)-to(1);
+    for (let i=0;i<child.data.length;i+=4) {
+      child.data[i] += dx;
+      child.data[i+1] += dy;
+    }
+  };
+}
+
 function resolution(layer) {
   if (layer.group === 'face_expr') return [48, 38];
   if (layer.name.startsWith('brow_')) return [16, 4];

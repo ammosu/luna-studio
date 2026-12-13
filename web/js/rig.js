@@ -2,7 +2,7 @@ import { armSets, fitArm, moveArms } from './arms.js';
 import { browOffsets } from './brows.js';
 import { alignEye, eyeBlend, shutLash, starReveal } from './eyes.js';
 import { blendHead, headTurn, jawFollowX, jawFollowY, neckChain, proceduralTurn, registerView } from './head.js';
-import { mesh } from './mesh.js';
+import { attach, mesh } from './mesh.js';
 import { pitchField } from './pitch.js';
 import { poseLips } from './lips.js';
 import { clamp, mix, paintedFaces, smooth, torsoBend, torsoTurn } from './params.js';
@@ -211,6 +211,8 @@ export class Rig {
     this.canvas = manifest.canvas;
     const layers = manifest.layers.filter(l => l.headView == null).map(mesh);
     this.byName = Object.fromEntries(layers.filter(l => !l.pose).map(l => [l.name, l]));
+    // The stud sits above the ring where the pendant spring starts.
+    this.attachStud = attach(this.byName.face,this.byName.earring_R,1008,511);
     // The supplied z ties the foreground hair. Place these mesh copies
     // between the base features and the existing lid and vowel overlays.
     this.faces = layers.filter(l => l.group === 'face_expr');
@@ -278,11 +280,13 @@ export class Rig {
     const yaw = clamp(p.angleX/12,-1,1), pitch = clamp(p.angleY/12,-1,1), roll = p.angleZ*rad;
     const views = blendHead(this.byName.face,this.headViews,yaw,pitch);
     const fallback = proceduralTurn(yaw,pitch,views);
-    const field = pitchField(pitch,yaw);
+    const field = pitchField(pitch,yaw,fallback);
     // ART-02's nose stroke lands at x=760 / 929, well ahead of the
     // bridge. On the fitted skin these points sample x=816 / 877. Keep
     // the extra relief local to the paint so it cannot pull on the lids.
     this.noseOffset = fallback[0]*(30.5+9.5*yaw);
+    // The deep right diagonal carries the bridge 4 px farther forward.
+    if (field) this.noseOffset -= 4*field.deepRight;
     // Sample the painted V toward the turn so the shadow falls on the
     // trailing side of the neck. On a tilt it stays under the jaw.
     this.jawShadow = [18*fallback[0]-32*Math.sin(roll), 7*fallback[1]];
@@ -431,6 +435,9 @@ export class Rig {
         data[i+1] = y;
       }
     }
+    // The ear releases into the neck during roll. The whole drop follows
+    // the released point, preserving the independent swing below the ring.
+    this.attachStud?.();
     // Only the turned fabric is in these patches. Leave the original
     // silhouette and joint overlaps opaque throughout the dissolve.
     for (const view of this.torsoViews) {

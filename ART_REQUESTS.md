@@ -69,10 +69,22 @@ Delivered files are raw. Cropping, masking, registering and adding manifest entr
   - Notes: all three show more crown, lower and closer features, lowered lids with a downward gaze, and a clearly drawn far jaw. The dip is deeper than ART-03 but the model was conservative again; measure the actual nose position rather than assuming y=550 to 560. The eyes look down in these frames, so do not copy the gaze into neutral-gaze keyforms without accounting for it.
   - Integrated 2026-12-14, 01:49 run. [Three measured poses](web/_review/dip-0149/fit.webp) supply the deep pitch, fringe and accessory motion. Nose strokes landed at (837,569), (760,517) and (868,558). Live gaze remains independent. The [landmark table](web/tests/head-landmarks.csv) records all three views.
 
-- [~] ART-05 Full turns from the deep front dip
+- [x] ART-05 Full turns from the deep front dip
   - Why: ART-04 left kept the yaw but lifted the nose 52 px above the deep dip. The right painting kept most of the dip but turned only a third of the way. Neither shows the far lash, ear, jaw and fringe together at the [bottom corners](web/_review/dip-0149/diagonals.webp).
   - Want: Starting from the lowered head, rotate the skull about 20° toward screen left in one frame and screen right in the other. Keep the crown exposed, chin close to the lace and both eyelids open at the same height as the front dip. Keep the small smile. Let the far eye narrow and the near ear emerge. Carry the braid, moon and front curls with the turn. Keep shoulders square and level.
   - Reference: Edit `src/art_in/ART-04/head_dip_front.png` for both. Use `src/art_in/ART-02/head_turn_screen_left.png` and `head_turn_screen_right.png` for the amount of turn only.
   - Must match: Full 1664×2496 canvas. Keep the nose near y=565–570 and move it to x≈760 on the left or x≈929 on the right. Keep the parting near y=137, chin near y=670, lace at (840,690) and brooch at (843,835).
   - Deliver as: Two opaque full frames on the same grey as ART-04 for measurement.
+  - Delivered 2026-12-14 02:17 (Nano Banana 3, both edited from `src/art_in/ART-05/ref_dip_front.jpg`, which is ART-04 head_dip_front). Opaque full frames, 1664x2496, same grey, body unchanged:
+    - `src/art_in/ART-05/head_dip_turn_screen_left.png`: the dip kept, skull turned toward screen left. Close to the request.
+    - `src/art_in/ART-05/head_dip_turn_screen_right.png`: the dip kept, skull turned toward screen right. This one overshot: the turn looks nearer 30 degrees than 20, the near ear on screen left is fully exposed and the irises look toward screen right. Use it as the shape of a far-right diagonal and scale by the measured nose position; ignore its gaze.
+  - Notes: the two frames are not mirror-equal in angle, so measure each. If a matched 20 degree right diagonal is needed, say so and it will be redone.
+  - Integrated 2026-12-14, 02:14 run. Both [paintings](web/_review/turn-0214/fit.webp) supplied [measurements](web/tests/head-landmarks.csv) for the deep turns. Scaled the left and right displacements by 77/69 and 92/122 using the nose. Kept live gaze and the existing slider limits. The remaining occlusion needs the braid segment below.
+
+- [ ] ART-06 Continuous braid behind the screen-right ear
+  - Why: The right ART-05 painting hides the far ear behind a continuous plait. The current braid has a round ear-shaped hole in its left edge. As the temple turns, that opening exposes a crescent of bare skin beside the lash. Moving the existing strands across it distorts the braid.
+  - Want: Complete just the missing gold strands behind the ear. Continue the overlapping diagonal plaits and highlights from above to below the opening. Keep the width, outline on the right, lower plait and bow unchanged. Omit ear, earring, skin and ornaments. This will be used as the ear turns out of sight.
+  - Reference: Edit `web/assets/hair_braid.png` placed at (835,17) on grey. See `src/art_in/ART-05/head_dip_turn_screen_right.png` for the uninterrupted pattern.
+  - Must match: 1664×2496 canvas. Fill the notch around x=1020–1062, y=412–510. Match the crossings near (1056,400) and (1060,528), preserving the rest of the braid for registration.
+  - Deliver as: One transparent full-canvas braid cutout with painted overlap above and below the repaired area.
 

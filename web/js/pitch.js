@@ -1,6 +1,6 @@
 import { clamp, mix, smooth } from './params.js';
 
-// ART-03 and ART-04 in the neutral eye frame, x right and y down.
+// ART-03 through ART-05 in the neutral eye frame, x right and y down.
 // The deep dip moves the nose 60 px but the chin only 29. Keep the
 // independent gaze control even though the painted pupils look down.
 const eyeX = 835, eyeY = 430, spacing = 196;
@@ -38,7 +38,7 @@ function arc(a,b,va,vb,t) {
   return mix(a,b,smooth(0,1,t)) + t*(1-t)*mix(va,-vb,t);
 }
 
-export function pitchField(pitch,yaw=0) {
+export function pitchField(pitch,yaw=0,[liveYaw,livePitch]=[yaw,pitch]) {
   if (!pitch) return null;
   const degrees = 12*pitch;
   const field = {};
@@ -66,6 +66,29 @@ export function pitchField(pitch,yaw=0) {
   field.plait += 2*left-3*right;
   field.ribbon += 2*left-13*right;
   field.back -= 3*right;
+
+  // ART-05 measured from the front dip. Its turns move the nose by
+  // -69 / +122 px. Scale the differences by 77/69 and 92/122 to fit
+  // the level yaw stops. Ease in beyond the shallow and partial keys.
+  const live = yaw ? Math.min(liveYaw/yaw,livePitch/pitch) : 0;
+  const turn = live*smooth(4,12,degrees)*smooth(.25,1,Math.abs(yaw));
+  const l = yaw<0 ? turn : 0, r = turn-l;
+  field.deepLeft = l;
+  field.deepRight = r;
+  field.brow -= 3*turn;
+  field.wing -= 3*l+5*r;
+  field.lips += 1.5*turn;
+  field.stud += 6*l;
+  field.part -= 4*l+10*r;
+  field.fringe -= 7*l+10*r;
+  field.edge -= 4*l+9*r;
+  field.curl -= 2*turn;
+  field.braid -= 4*l+8*r;
+  field.plait += 2*turn;
+  field.moon += 4*l-2*r;
+  field.ribbon += 4*l+13*r;
+  field.tie += 2*r-3*l;
+  field.back += 2*turn;
   return field;
 }
 
@@ -76,7 +99,11 @@ export function facePitch(f,x,y,feature) {
   // More of the lost height comes from below the pupil. The highlight
   // stays under the upper lid as the lower edge rises toward it.
   const t = clamp((v+.18)/.34);
-  const lid = mix(f.upper,f.lower,t-.76*t*(1-t));
+  // After aligning the nose heights the upper arc rises 6 px and
+  // the lower lid falls 7. Open about the gaze axis, keeping the slope
+  // constant across the different iris, white and catchlight grids.
+  const open = (f.deepLeft+f.deepRight)*clamp((y-eyeY)*.215,-6,7);
+  const lid = mix(f.upper,f.lower,t-.76*t*(1-t))+open;
   const socket = mix(lid,f.wing,smooth(.60,.96,u));
   const forehead = mix(f.brow,socket,smooth(-.45,-.18,v));
   const mid = mix(forehead,f.nose,smooth(.04,.32,v)*(1-smooth(.16,.48,u)));
@@ -100,11 +127,10 @@ export function hairPitch(f,x,y,layer,pitch) {
   const cap = mix(top,f.part,clamp((y-17)/75));
   // The first braid crossing follows the part. The eye-level crossing
   // moves less than half as far. The clip sits between these sections.
-  const plait = mix(f.braid,f.plait,smooth(142,446,y));
+  const plait = mix(f.braid,f.plait,smooth(142,446,y))
+    + 8*f.deepRight*smooth(300,416,y)*(1-smooth(416,535,y));
   const clip = mix(f.moon,f.ribbon,clamp((x-1038)/151));
-  // The lobe on the skin mesh releases partway into the neck. Carry
-  // that reduced displacement down the entire rigid drop.
-  if (layer.name==='earring_R') return .76*f.stud;
+  if (layer.name==='earring_R') return 0;
   if (layer.name==='hair_ribbon' || layer.name==='hair_crescent') return clip;
   if (layer.name==='hair_acc') {
     const upper = mix(.86*f.stud,clip,smooth(-.5,.6,u));
@@ -130,17 +156,42 @@ export function hairPitch(f,x,y,layer,pitch) {
   const cheek = mix(side,ends,smooth(.4,1.06,v)*smooth(.35,1,pitch));
   const lengths = mix(cheek,ends,Math.max(smooth(-.4,.55,u),smooth(.60,1.54,v)));
   const lock = mix(skull,lengths,smooth(-.72,.40,v)*smooth(.28,.70,d));
-  return mix(lock,rest,smooth(2.55,4.65,v));
+  const loop = smooth(605,490,x)*smooth(180,390,y)*(1-smooth(420,530,y));
+  return mix(lock,rest,smooth(2.55,4.65,v))+loop*(3*f.deepRight-11*f.deepLeft);
 }
 
 // Both painted ribbon tails angle inward. Farther down, unsupported
 // strands move toward the chest during the deeper dip and then fall
 // straight again below the shoulders. The tie and braid share this arc.
-export function hairDrape(x,y,layer,pitch) {
-  if (layer.name==='hair_ribbon') {
-    return -smooth(320,570,y)*(pitch>0 ? 8*pitch : -5*pitch);
-  }
-  if (layer.back || layer.name==='earring_R' || y<=540) return 0;
+export function hairDrape(x,y,layer,pitch,f) {
+  const left = f?.deepLeft || 0, right = f?.deepRight || 0;
   const reach = smooth(540,860,y)*(1-smooth(865,1340,y));
-  return -11*reach*smooth(.27,1,pitch)*clamp((x-eyeX)/135,-1,1);
+  const drape = -11*reach*smooth(.27,1,pitch)*clamp((x-eyeX)/135,-1,1);
+  if (layer.name==='hair_ribbon') {
+    return -5*left-7*right + smooth(320,570,y)*(24*right-(pitch>0 ? 8*pitch : -5*pitch));
+  }
+  if (layer.name==='hair_crescent') return -5*left-7*right;
+  if (layer.name==='earring_R') return 0;
+  if (layer.name==='hair_acc' && y<610) return (-5*left-7*right)*smooth(790,960,x)*(1-smooth(330,500,y));
+  if (!left && !right) return layer.back ? 0 : drape;
+  if (layer.back) {
+    // The hair behind the skull still counterturns at the neck but
+    // the painted curls have almost reached rest at the shoulders.
+    return 26*(right-left)*smooth(615,820,y)*(1-smooth(820,1750,y));
+  }
+  // The inner corner now travels farther on the deep right turn.
+  // Allow the short crossing lock to follow without hiding the lash.
+  if (right && layer.name==='hair_front_C' && x>835) {
+    return 9*right*smooth(842,878,x)*(1-smooth(878,974,x))*smooth(190,390,y);
+  }
+  // The loose lock slides over the near cheek on the right turn.
+  // Apply the same field across all five overlapping crops.
+  const wisp = smooth(588,705,x)*(1-smooth(730,825,x))*smooth(370,550,y)*(1-smooth(560,765,y));
+  const cheek = wisp*(8*left+32*right);
+  const loop = smooth(600,495,x)*smooth(210,390,y)*(1-smooth(430,620,y));
+  const root = smooth(855,947,x)*(1-smooth(947,1055,x))*smooth(92,142,y)*(1-smooth(142,270,y));
+  const plait = smooth(930,1035,x)*smooth(240,420,y)*(1-smooth(425,585,y));
+  const tie = smooth(935,1040,x)*smooth(590,790,y)*(1-smooth(935,1360,y));
+  return drape+cheek-loop*(6*left+4*right)+13*left*root-8*left*plait+tie*(17*left+9*right)
+    +14*right*smooth(970,1030,x)*smooth(315,425,y)*(1-smooth(445,565,y));
 }

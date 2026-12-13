@@ -6,12 +6,14 @@ import { mix, smooth } from './params.js';
 const index = (l,x,y) => 4*((y-l.y)*l.w+x-l.x);
 
 function clearAccessories(acc) {
-  for (let y=acc.y;y<780;y++) for (let x=acc.x;x<acc.x+acc.w;x++) {
-    // The clean braid already runs behind the moon, ribbon and right ear.
-    // Keep the little star inside the moon, the left earring and the tie.
+  for (let y=acc.y;y<acc.y+acc.h;y++) for (let x=acc.x;x<acc.x+acc.w;x++) {
+    // The braid runs all the way through the tie. A second plait on
+    // this layer used to slide across it at y=635 during diagonal turns.
+    // Retain the left earring, star in the moon and jewel on the knot.
     if (x>=1067 && x<=1099 && y>=199 && y<=236) continue;
-    if (x<730 || (y>=635 && x>950)) continue;
-    acc.pixels[index(acc,x,y)+3] = 0;
+    if (x<730) continue;
+    const jewel = y>887 && x>1075 ? 1-smooth(19,34,Math.hypot(x-1115,y-924)) : 0;
+    acc.pixels[index(acc,x,y)+3] *= jewel;
   }
 }
 
