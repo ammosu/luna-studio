@@ -3,14 +3,21 @@
 Goal: a web Live2D-style avatar from one illustration that feels as alive and polished as a hand-rigged Live2D model, comparable to the NoLang "Nemu Studio" demo.
 Status marks: `[ ]` todo, `[~]` in progress or partial, `[x]` done, `[art]` blocked on new artwork (made by the human-side pipeline with Nano Banana 3; do not fake it).
 
-## Current priorities (set by the project lead 2026-12-13, night)
-Read REFERENCE_NOTES.md first. Implement ideas from scratch in Luna's style. Copy nothing. Sections 1, 2 and 4 and the A2 bodice turns from ART-01 are integrated.
-Keep the "close first, then swap" eye behaviour and every transition fix from the earlier loops.
-1. Motion quality. The 23:21 Chromium frames show Bow dipping with closed eyes and rising before the chin levels. Nod and Shake head now have distinct beats and softer stops. Check both at playback speed and verify the [Bow and Greet handoff](web/_review/bow-2258/handoff.png) in Chromium. Next implementation priority is the far jaw.
-2. Head range. The far jaw thins on downward diagonals. Fix that, then widen toward yaw 20 / pitch 15 if the painted head views hold up. Otherwise file an art request for wider head views.
-3. Leftovers recorded in REVIEW.md include the underarm edge at full arm lift, soft Wave cuff lace near 1.4 s, far lace bunching at downward pitch with lean and the right lash crowding the ear at +12.
-4. Section 5 (depth cues) and section 3 (parameter-shaped brows) after these.
-New artwork: see ART_REQUESTS.md. Requests are filled while the loop runs.
+## Current priorities (set by the project lead 2026-12-14, after user feedback)
+The user says: turning the head left and right looks unnatural. This is the only priority until it is fixed. Spend every iteration on it.
+What the project lead sees in a Chromium yaw sweep (-12 to +12 in steps of 3, close-up):
+- The painted face turns about 20 degrees, but the skull does not turn with it. The crown, parting, fringe roots, braid, ribbon, crescent and back hair stay almost where they were, so the face seems to slide and swivel inside a fixed helmet of hair.
+- The outer hair silhouette is nearly identical at -12, 0 and +12. A turning head should show more hair on the far side behind the face and less on the near side, and the parting should travel with the turn.
+- At -12 the face also reads as rolled (tilted), not only turned: the eye line and chin are not level with the neutral view. Check the registration of the yawL view against neutral for unintended rotation.
+- The neck and choker stay centred while the chin moves sideways.
+How mature rigs of this kind do it (REFERENCE_NOTES.md sections 1 and 5; implement from scratch):
+- Every head-attached group (front hair, side hair, back hair, head accessories, ears, face) gets its own turn deformation over the same 3x3 yaw/pitch grid, not only the face. Each deformation is a smooth lattice warp (a 4x4 grid of control points is enough) plus a depth-ordered horizontal parallax: nose most, then fringe and face features, face outline less, ears and side hair slightly negative, back hair clearly negative (it moves opposite to the turn). Near-side hair compresses, far-side hair stretches out from behind the face.
+- The crown and parting follow the skull: they shift toward the turn direction by roughly the same amount as the brow line, with foreshortening (cos of yaw) across the head width.
+- No shear on the eyes from yaw x pitch. Eye plane rotation comes from roll only.
+- The neck takes about 45% of the yaw at mid-height; the choker charm shifts with it; the jaw shadow on the neck shifts opposite to the chin.
+- In motions, the eyes lead a turn by 60 to 100 ms, the head overshoots a little and settles, hair follows late.
+Method: render the yaw sweep at close-up before and after (9 steps, and the four diagonals). Judge it as a film strip: does the whole head read as one solid turning volume? Reject any change that reintroduces doubled features or breaks the blink and expression behaviour from earlier loops. If the painted yaw views cannot be made to agree with the hair, lower their yaw strength or file an art request (for example hair layers painted at the turned angles).
+Also done by the lead today: Greet is now a head tilt with one small nod, not a long bow. Keep it.
 
 ## A. Artwork (human-side pipeline, Nano Banana 3 → parts → manifest)
 - [x] A1 Head angle grid. Iteration 2 (08:54 run) fitted all eight painted views from 2026-12-13 (`src/head_raw/hv_01..08.png`, about 20° yaw / 15° pitch) to a shared moving contour and reversed the left-facing `yawRDown` skin in memory. Maximum nose error was 0.62 source px and neck separation was 0.83 px. Recheck the [four-way blends](web/_review/head-0854/blends.png) and thin jaw edge on [downward diagonals](web/_review/head-0854/diagonals.png) in Chromium.

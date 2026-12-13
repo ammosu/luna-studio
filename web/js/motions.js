@@ -39,10 +39,13 @@ const tracks = {
   },
   Greet: {
     pose: 'armR_chest', smileWeight,
-    bow: [[0,0],[.2,0],[.89,.58],[1.25,.58],[2.16,0]],
-    bodyAngleX: [[0,0],[.9,1.5],[1.25,1.5],[2.16,0]],
-    angleY: [[0,0],[.82,8],[1.28,8],[2.08,-1],[2.4,0]],
-    angleZ: [[0,0],[.65,-4],[1.53,-3],[2.4,0]]
+    // A friendly hello, not a bow: the head tips to the side and gives
+    // one small nod while the hand settles on the chest.
+    bow: [[0,0],[.25,0],[.6,.2],[.98,.05],[1.7,.05],[2.3,0]],
+    lift: [[0,0],[.22,-5],[.5,11],[.8,-2],[1.02,0]],
+    bodyAngleX: [[0,0],[.7,2],[1.7,2],[2.3,0]],
+    angleY: [[0,0],[.2,-2],[.58,6],[.98,.6],[1.7,1.2],[2.4,0]],
+    angleZ: [[0,0],[.5,-6],[1.7,-5],[2.4,0]]
   },
   Welcome: {
     pose: 'armsOpen', smileWeight,
