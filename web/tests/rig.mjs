@@ -1782,7 +1782,7 @@ function checkProceduralYaw(rig) {
         const cheek = sign*advance(face,sign<0?708:970,559);
         assert.ok(nose>lips+2 && lips>chin && chin>cheek+15,'flat jaw at '+angleX);
         assert.ok(Math.abs(advance(face,840,722))<2,'neck pulled with chin');
-        near(advance(fringe,832,431),sign*40,3);
+        near(advance(fringe,832,431),sign<0 ? -51 : 76,1);
         const left = width(layers.eye_white_L,730), right = width(layers.eye_white_R,945);
         const [far,close] = sign<0 ? [left,right] : [right,left];
         assert.ok(far>.74 && far<.86 && close>.97 && close<1.07,'eye widths '+[left,right]);
@@ -1813,10 +1813,12 @@ function checkProceduralPitch(rig) {
   const {face,mouth,hair_acc:acc,hair_front_C:fringe,hair_flyaway:crown,lash_upper_R:lash} = layers;
   const travel = (layer,x,y) => projectedY(layer,x,y)-y;
   let previous, studGap=0, maskGap=0, clearance=Infinity;
-  for (let angleY=-12;angleY<=12;angleY++) {
+  // ART-04 covers 47 px between +4 and +12. Sample half degrees to
+  // catch a jump through either pitch key as well as the deeper dip.
+  for (let angleY=-12;angleY<=12;angleY+=.5) {
     rig.update({...neutral,angleY},{});
     const nose = travel(face,837,508);
-    if (previous!=null) assert.ok(nose>previous && nose-previous<5,'pitch jump at '+angleY);
+    if (previous!=null) assert.ok(nose>previous && nose-previous<(angleY<=4 ? 2.5 : 3.3),'pitch jump at '+angleY);
     previous = nose;
     if (Math.abs(angleY)===12) {
       const sign = Math.sign(angleY);
@@ -1949,12 +1951,19 @@ function checkSkullTurn() {
     rig.update({...neutral,angleY},{});
     const level = [[layers.eye_white_L,736,430],[layers.eye_white_R,932,430],[face,839,642]];
     const heights = level.map(args=>projectedY(...args));
-    let previous;
-    for (let angleX=-12;angleX<=12;angleX++) {
+    let previous, previousTip;
+    for (let angleX=-12;angleX<=12;angleX+=.5) {
       rig.update({...neutral,angleX,angleY},{});
       const part = shift(bangs,838,92);
       if (previous!=null) assert.ok(part>previous && part-previous<4,'jump at the part');
       previous = part;
+      const tip = shift(bangs,832,422);
+      if (previousTip!=null) assert.ok(tip>previousTip && tip-previousTip<5.5,'fringe reversal');
+      previousTip = tip;
+      // The crossing wisp used to pass the inner corner by 11 px
+      // between the partial dip and the full right turn.
+      const gapX = projectedX(layers.lash_upper_R,886,425)-projectedX(bangs,878,443);
+      assert.ok(gapX>3,'fringe crowded the inner lash at '+[angleX,angleY]);
       for (const crop of [cap,braid,layers.hair_front_L]) {
         rootGap = Math.max(rootGap,gap(bangs,crop,838,92));
       }
@@ -1964,8 +1973,10 @@ function checkSkullTurn() {
       if (Math.abs(angleX)!==12) continue;
       const sign = Math.sign(angleX);
       const nose = sign*shift(face,837,509);
-      assert.ok(sign*part>37 && sign*part<nose && sign*shift(cap,838,17)>32);
-      assert.ok(Math.abs(part-shift(bangs,835,424))<4,'part slipped off the fringe');
+      near(part,sign<0 ? -33 : 55,1);
+      assert.ok(sign*part<nose && sign*shift(cap,838,17)>32);
+      // The painted tips project 18 / 21 px beyond the moving part.
+      near(shift(bangs,835,424)-part,sign<0 ? -18 : 21,1);
       assert.ok(sign*shift(moon,1072,246)>8 && sign*shift(ribbon,1105,280)>8);
       for (const x of [510,1175]) assert.ok(sign*shift(cap,x,615)<-20,'back hair followed the nose');
       const chin = sign*shift(face,839,642), charm = sign*shift(choker,842,746);
@@ -1974,7 +1985,7 @@ function checkSkullTurn() {
     }
   }
   assert.ok(rootGap<1.5 && drift<.01,'skull registration '+[rootGap,drift]);
-  console.log('125 yaw poses passed. Maximum part separation '+rootGap.toFixed(2)+
+  console.log('245 yaw poses passed. Maximum part separation '+rootGap.toFixed(2)+
     ' px, vertical eye and chin drift '+drift.toFixed(3)+' px.');
   rig.update(neutral,{});
 }
@@ -2055,6 +2066,57 @@ function checkPitchPaintings() {
   rig.update(neutral,{});
 }
 checkPitchPaintings();
+
+// ART-04 did not produce three equal tilts. Register the nose stroke
+// and chin before comparing the moving fringe, face and accessories.
+function checkDips() {
+  const csv = readFileSync(new URL('./head-landmarks.csv',import.meta.url),'utf8');
+  const [columns,...rows] = csv.trim().split(/\r?\n/).map(line=>line.split(','));
+  let count=0, sum=0, worst=0, jaw=0, edges=0;
+  for (const [view,angleX,angleY] of [
+    ['left',-12,0],['right',12,0],
+    ['dip',0,12],['dip_left',-12,2.8],['dip_right',4.5,10.3]
+  ]) {
+    rig.update({...neutral,angleX,angleY},{});
+    const col = columns.indexOf(view+'_du');
+    assert.ok(col>=0);
+    for (const row of rows) {
+      const [mark,name,sx,sy] = row;
+      const x = Number(sx), y = Number(sy);
+      const contour = name==='contour' && mark.startsWith('jaw_');
+      // The ink slides along the cheek. Measure its intersections with
+      // rows above the chin, not arbitrary texture points on the edge.
+      if (!contour && (name==='contour' || mark.startsWith('jaw_'))) continue;
+      if (name==='reference' && mark!=='bang_center') continue;
+      if (mark.startsWith('pupil_') || !row[col+1]) continue; // Independent gaze or occluded.
+      const layer = contour ? layers.face : mark==='bang_center' ? layers.hair_front_C : layers[name];
+      const [u,v] = projected(layer,x+(mark==='nose' ? rig.noseOffset : 0),y);
+      const dx = u-x-Math.round(Number(row[col])*196);
+      const dy = v-y-Math.round(Number(row[col+1])*196);
+      if (contour) {
+        jaw = Math.max(jaw,Math.hypot(dx,dy));
+        edges++;
+      } else if (angleY) {
+        const error = Math.abs(dy);
+        assert.ok(error<5,view+' '+mark+' vertical error '+error);
+        sum += error;
+        worst = Math.max(worst,error);
+        count++;
+      }
+      if (['part','bang_center','nose','chin'].includes(mark)) {
+        assert.ok(row[col] && Math.abs(dx)<4,view+' '+mark+' horizontal error '+dx);
+      }
+    }
+  }
+  assert.equal(edges,100);
+  assert.ok(jaw<5.5,'jaw contour error '+jaw);
+  assert.equal(count,124);
+  assert.ok(sum/count<1.6,'dip fit '+sum/count);
+  console.log(count+' ART-04 vertical samples passed. Mean error '+(sum/count).toFixed(2)+
+    ' px, maximum '+worst.toFixed(2)+' px. Maximum jaw error over '+edges+' samples '+jaw.toFixed(2)+' px.');
+  rig.update(neutral,{});
+}
+checkDips();
 
 function checkPitchFollow() {
   const actor = new Animator(rig.armSets), sim = new Springs(rig.layers);

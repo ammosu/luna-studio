@@ -56,10 +56,23 @@ Delivered files are raw. Cropping, masking, registering and adding manifest entr
   - Notes: both came out milder than the 20 degrees asked for, roughly 10 to 15 degrees; measure rather than assume. The pitch-up frame has a slight asymmetry in the jaw. Use exactly like ART-02: ground truth for fitting first, keyforms second. Diagonals can be made on request.
   - Integrated 2026-12-14, 01:26 run. Both paintings supply the live pitch measurements in `web/js/pitch.js`. The nose moves 39 source pixels up and only 13 down. The shallow down view fits near +4° on the present controls.
 
-- [~] ART-04 Deep chin dip and both downward turns
+- [x] ART-04 Deep chin dip and both downward turns
   - Why: ART-03 down moves the nose from y=509 to 522. Nod and Bow need a much deeper dip. The far jaw thins and the right lash crowds the ear when the dip is combined with yaw. There is no whole-head reference for how those locks and contours overlap.
   - Want: One deeper dip facing forward, then the same dip on each ART-02 turn. Lower the chin toward the collar, show more of the crown, carry the parting, bangs, loose hair, braid and ornaments with the skull. Keep both eyes open, the normal small smile and the shoulders level. Preserve the lace band, body, hair length and lighting.
   - Reference: Edit `src/art_in/ART-03/head_pitch_down.png` for the front and `src/art_in/ART-02/head_turn_screen_left.png` and `head_turn_screen_right.png` for the diagonals.
   - Must match: 1664×2496 canvas. Hold the chest brooch near (843,835) and collar near (840,690). Aim for the nose near y=550–560, at x about 837, 760 and 929 respectively. Keep the chin just above the lace and let the eye on the far side narrow naturally.
   - Deliver as: Three opaque full frames on the same grey as ART-03, for measurement.
+  - Delivered 2026-12-14 01:54 (Nano Banana 3). Three opaque full frames, 1664x2496, same grey, body unchanged:
+    - `src/art_in/ART-04/head_dip_front.png`: deep dip facing forward, edited from ART-03 down.
+    - `src/art_in/ART-04/head_dip_screen_left.png`: the same dip on the ART-02 screen-left turn.
+    - `src/art_in/ART-04/head_dip_screen_right.png`: the same dip on the ART-02 screen-right turn.
+  - Notes: all three show more crown, lower and closer features, lowered lids with a downward gaze, and a clearly drawn far jaw. The dip is deeper than ART-03 but the model was conservative again; measure the actual nose position rather than assuming y=550 to 560. The eyes look down in these frames, so do not copy the gaze into neutral-gaze keyforms without accounting for it.
+  - Integrated 2026-12-14, 01:49 run. [Three measured poses](web/_review/dip-0149/fit.webp) supply the deep pitch, fringe and accessory motion. Nose strokes landed at (837,569), (760,517) and (868,558). Live gaze remains independent. The [landmark table](web/tests/head-landmarks.csv) records all three views.
+
+- [ ] ART-05 Full turns from the deep front dip
+  - Why: ART-04 left kept the yaw but lifted the nose 52 px above the deep dip. The right painting kept most of the dip but turned only a third of the way. Neither shows the far lash, ear, jaw and fringe together at the [bottom corners](web/_review/dip-0149/diagonals.webp).
+  - Want: Starting from the lowered head, rotate the skull about 20° toward screen left in one frame and screen right in the other. Keep the crown exposed, chin close to the lace and both eyelids open at the same height as the front dip. Keep the small smile. Let the far eye narrow and the near ear emerge. Carry the braid, moon and front curls with the turn. Keep shoulders square and level.
+  - Reference: Edit `src/art_in/ART-04/head_dip_front.png` for both. Use `src/art_in/ART-02/head_turn_screen_left.png` and `head_turn_screen_right.png` for the amount of turn only.
+  - Must match: Full 1664×2496 canvas. Keep the nose near y=565–570 and move it to x≈760 on the left or x≈929 on the right. Keep the parting near y=137, chin near y=670, lace at (840,690) and brooch at (843,835).
+  - Deliver as: Two opaque full frames on the same grey as ART-04 for measurement.
 

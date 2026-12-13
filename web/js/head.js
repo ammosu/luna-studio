@@ -12,8 +12,15 @@ const grid = new Map([
 // Release the sides into the neck before the chin. Spread the bend over
 // the cheek as well, so the ink doesn't turn a corner just above the lace.
 export const jawFollowX = (dx,y) => 1-smooth(590,729,y+Math.min(18,.18*Math.abs(dx-7)));
-export const jawFollowY = (dx,y) => (1-smooth(592,731,y+Math.min(28,.31*Math.abs(dx-7))))*
-  (1-smooth(130,228,Math.abs(dx))*smooth(408,602,y));
+export function jawFollowY(dx,y) {
+  // A nearly linear release spreads compression across the full neck.
+  // Ease the two ends over 16 px so roll has no hinge at the jaw.
+  const t = clamp((y-596)/136);
+  const edge = Math.min(t,1-t);
+  const ramp = (edge<.12 ? edge*edge/.24 : edge-.06)/.88;
+  const ear = smooth(130,228,Math.abs(dx))*smooth(408,602,y)*(1-smooth(540,655,y));
+  return (t<.5 ? 1-ramp : ramp)*(1-ear);
+}
 
 // From the collarbones to the jaw, through a middle joint at 45%.
 // These are source rows, shared by both painted necks and the lace.
@@ -90,9 +97,17 @@ function faceTurn(dx,y,yaw,eye,feature) {
   // Roll the far ear behind the cheek above its attachment.
   const fold = far*smooth(164,237,d)*(.22+.78*lift);
   const nose = 7*(1-smooth(10,76,d))*smooth(450,490,y)*(1-smooth(510,550,y));
-  const center = 49.5+(12+2*yaw)*smooth(548,640,y)*(1-smooth(0,128,d));
   const rim = temple-29*fold;
-  return mix(center,rim,smooth(0,180,d)) + nose;
+  const cheek = mix(49.5,rim,smooth(0,180,d)) + nose;
+  // ART-02 jaw rows, with the neck's share of the turn removed. The
+  // last 32 px swing almost as far again as the cheek above them.
+  // Past the ink, hold the depth of the local jaw edge. Letting the
+  // entire neck follow the tip would bulge both sides above the lace.
+  const row = Math.min(642,y,Math.max(598,646-.55*d));
+  const jaw = 33+5*yaw+.21*(row-575)+.58*Math.max(0,row-606);
+  const reach = 1-smooth(80,205,d)*(1-smooth(550,638,y));
+  const start = 515-27*smooth(55,130,d);
+  return mix(cheek,jaw,smooth(start,575,y)*reach);
 }
 
 function cubic(a,b,c,d,t) {
@@ -106,9 +121,33 @@ function clipTravel(dx,yaw) {
   return 15-2*yaw-(.18+.12*yaw)*(dx-274);
 }
 
-// Fit all overlapping locks to one crown. ART-02's part moves -34 / +55
-// and the left temple lock moves -31 / +60. Keep the center lock closer
-// to its roots than the paintings so it clears both live inner corners.
+// ART-02 places the part at -33 / +55 and the tips at -51 / +76.
+// The center of the fringe projects farther forward than the crown.
+// At the partial right dip it is already 40 px across. Ease that extra
+// travel out before reaching the level turn's endpoints.
+function fringeTurn(depth,dx,y,yaw,pitch,layer) {
+  const front = layer.name==='hair_front_C';
+  const root = smooth(17,92,y);
+  const tip = smooth(92,238,y);
+  const arc = smooth(.32,.86,pitch)*smooth(0,.44,yaw)*(1-yaw*yaw);
+  const part = 41.6+11*yaw+26*arc;
+  const center = 61.1+12.5*yaw+40*arc;
+  const lock = mix(part,center,tip);
+  if (front && dx>0) {
+    // ART-04 right moves the center 40 px but the crossing wisp
+    // only 27. Tuck it in as the far eye narrows beneath it.
+    const tuck = smooth(0,48,dx)*(1-smooth(48,164,dx));
+    const wisp = lock-tip*tuck*(14*smooth(0,1,yaw)+34*arc);
+    const edge = mix(part,40.6-3*yaw,tip);
+    return mix(depth,mix(wisp,edge,smooth(18,180,dx)),root);
+  }
+  // Cap and braid share the parting. The cheek wisps continue the
+  // curve on the left while the long lower locks fall away from it.
+  const width = dx<0 ? 222 : 184;
+  const side = 1-smooth(42,width,Math.abs(dx));
+  return mix(depth,lock,root*side*(1-smooth(426,605,y)));
+}
+
 function hairTurn(dx,y,yaw,pitch,layer) {
   if (!yaw) return 0;
   if (layer.name==='earring_R') return yaw*studTravel(dx,yaw);
@@ -126,6 +165,7 @@ function hairTurn(dx,y,yaw,pitch,layer) {
   // but hardly moves in the other. Ease that asymmetry out at the part.
   const side = left ? 17*yaw : -10+4*yaw;
   depth += side*smooth(0,230,Math.abs(dx))*smooth(0,300,y);
+  if (y<605 && Math.abs(dx)<222) depth = fringeTurn(depth,dx,y,yaw,pitch,layer);
   if (layer.back) {
     const behind = smooth(left ? 475 : 190,625,y)*smooth(120,285,Math.abs(dx));
     depth = mix(depth,-30,behind)*(1-.85*smooth(780,1780,y));
@@ -147,7 +187,7 @@ function hairTurn(dx,y,yaw,pitch,layer) {
 // corrections to the projection, in canvas pixels before neck pinning.
 export function headTurn(x,y,[hx,hy],yaw,pitch,views,layer,back=0,
     [fallbackYaw,fallbackPitch]=proceduralTurn(yaw,pitch,views),
-    field=fallbackPitch && pitchField(pitch)) {
+    field=fallbackPitch && pitchField(pitch,yaw)) {
   const dx = x-hx, dy = y-hy, across = clamp(dx/260,-1,1);
   const eye = layer.group === 'eye' || layer.group === 'face_expr';
   const feature = eye || layer.group === 'mouth';
@@ -193,7 +233,12 @@ export function registerView(layer,face,pivot) {
   layer.axes = axes;
   layer.profile = faceProfile(layer,face);
   if (layer.profile) {
-    layer.neutral = face.rest;
+    // fitFace resamples the texture onto the neutral face. Use exactly
+    // its topology too, including the extra rows around the chin.
+    layer.rest = layer.neutral = face.rest;
+    layer.data = face.data.slice();
+    layer.lines = face.lines;
+    layer.triangles = face.triangles;
     return true;
   }
   layer.opacity = [1,1];

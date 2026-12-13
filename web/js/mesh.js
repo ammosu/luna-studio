@@ -27,13 +27,34 @@ function resolution(layer) {
 }
 
 export function mesh(layer) {
-  const [cols, rows] = resolution(layer);
+  const [cols, divisions] = resolution(layer);
+  let heights = Array.from({length:divisions+1},(_,j)=>j/divisions);
+  if (layer.name==='face' || layer.name==='neck') {
+    // The jaw changes direction over the last few pixels. Share the
+    // measured rows through that turn and down to the collar.
+    heights = heights.filter(t=>t===0 || t===1 || layer.y+t*layer.h<580 || layer.y+t*layer.h>719);
+    for (const y of [590,600,606,610,620,625,630,635,638,640,642,654,666,678,690,702,714]) {
+      const v = (y-layer.y)/layer.h;
+      if (v>0 && v<1) heights.push(v);
+    }
+    heights.sort((a,b)=>a-b);
+  }
+  // Give overlapping hair crops a shared row at the two slope changes
+  // on the crown. Otherwise their triangles cut across the parting.
+  if (layer.group==='hair' && layer.y<92) {
+    for (const y of [17,92]) {
+      const v = (y-layer.y)/layer.h;
+      if (v>0 && v<1 && heights.every(t=>Math.abs(t-v)*layer.h>1)) heights.push(v);
+    }
+    heights.sort((a,b)=>a-b);
+  }
+  const rows = heights.length-1;
   const data = new Float32Array((cols+1)*(rows+1)*4);
   const triangles = [], lines = [];
   for (let j = 0; j <= rows; j++) {
     for (let i = 0; i <= cols; i++) {
       const a = j*(cols+1)+i, b = a+1, c = a+cols+1, d = c+1;
-      const u = i/cols, v = j/rows;
+      const u = i/cols, v = heights[j];
       data.set([layer.x + u*layer.w, layer.y + v*layer.h, u, v], a*4);
       if (i < cols && j < rows) triangles.push(a, c, b, b, c, d);
       if (i < cols) lines.push(a, b);

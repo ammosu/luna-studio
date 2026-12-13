@@ -278,7 +278,7 @@ export class Rig {
     const yaw = clamp(p.angleX/12,-1,1), pitch = clamp(p.angleY/12,-1,1), roll = p.angleZ*rad;
     const views = blendHead(this.byName.face,this.headViews,yaw,pitch);
     const fallback = proceduralTurn(yaw,pitch,views);
-    const field = pitchField(pitch);
+    const field = pitchField(pitch,yaw);
     // ART-02's nose stroke lands at x=760 / 929, well ahead of the
     // bridge. On the fitted skin these points sample x=816 / 877. Keep
     // the extra relief local to the paint so it cannot pull on the lids.
@@ -290,7 +290,6 @@ export class Rig {
     this.visibleHead = this.byName.face.opacity[0] ? [this.byName.face,...views] : views;
     const lean = rad*p.bodyAngleZ, turn = clamp(p.bodyAngleX/torsoTurn.limit,-1,1);
     const {depth,approach,drop} = torsoBend(p);
-    const nod = depth*Math.max(0,pitch);
     const body = (x, y, kind) => {
       let dx = torsoX(x-wx,y,turn,kind);
       if (depth) dx *= 1+.045*depth*(1-smooth(800,1448,y));
@@ -395,11 +394,13 @@ export class Rig {
             tx = mix(tx,cx,cheek);
             ty = mix(ty,cy,cheek);
           }
-          // A bowed head exposes more of the crown. Roll the parting
-          // forward with the brow plane, then taper into the existing
-          // jaw projection before it meets the neck.
-          if (nod) ty += 27*nod*smooth(0,150,y)*(1-smooth(365,610,y));
           let xx = c*tx - s*ty, yy = s*tx + c*ty;
+          if (!hair && y>510 && s) {
+            // Beyond the jaw edge the neck bends instead of rolling
+            // around the full width of the head. Cheek details and
+            // speech overlays must sample the same arc as the skin.
+            yy -= s*(tx-65*Math.tanh(tx/65))*smooth(510,624,y);
+          }
           if (hair) {
             const [sx,sy] = hairMotion(l,lock,x,y,v,sideMotion);
             xx += sx;

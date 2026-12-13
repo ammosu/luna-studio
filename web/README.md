@@ -142,13 +142,19 @@ On each long lock and the ribbon, the tip responds to the movement of the bend a
 
 ## Measured head pitch
 
-With automatic animation off, drag **Pitch** from −10° through zero to +4°. Compare the [paintings and live mesh](./_review/pitch-0126/fit.webp). When Luna looks up, the parting rises and the braid side of the crown rolls back. When she looks down, her upper lashes descend farther than her lower lids. The loop over the left cheek should stay single. Follow the tie and the [hair over the shoulders](./_review/pitch-0126/shoulders.webp) through **Nod**, then try **Shake head** with Pitch at +5° as in the [comparison](./_review/pitch-0126/play.webp).
+With automatic animation off, sweep **Pitch** from −12° to +12°. Compare the [pitch sweep](./_review/dip-0149/pitch.webp) with the [ART-03](./_review/pitch-0126/fit.webp) and [ART-04](./_review/dip-0149/fit.webp) paintings. On a deep dip, the parting rolls forward, the upper lashes descend farther than the lower lids and the chin approaches the lace. **Gaze** still moves the pupils independently. Try [Nod and Shake head](./_review/dip-0149/play.webp) with Pitch at 0° and +5° respectively.
 
-The ART-03 nose stroke moves 39 source pixels up and 13 down. I used the spacing between the pupils as a rough rotation radius to choose the two slider positions. The angles are estimates. The skin drawings still blend over the full ±12° grid. `js/pitch.js` interpolates the measured motion separately, sharing the slope through neutral and the shallow dip. The deeper +12° pose preserves the travel needed for Nod and Bow. It has no matching whole-head painting yet.
+The ART-03 nose stroke moves 39 source pixels up and 13 down. Its keys sit at −10° and +4°. ART-04 adds a 60 px dip at +12°. These are slider positions estimated from the drawings. The skin drawings blend over the full ±12° grid. `js/pitch.js` interpolates the measured motion separately, sharing the slope through neutral and the shallow dip. Bow uses that same crown motion as it brings the head forward.
 
-The [landmark table](./tests/head-landmarks.csv) records ART-02 and ART-03 against `src/art_in/ART-02/ref_neutral.jpg`. The source coordinates `x,y` are pixels. The neutral coordinates `u,v` have origin (835,430), positive right and down, with one unit equal to 196 pixels. Each `du,dv` pair is a displacement in that same frame. Multiply by 196 and add to the neutral pixel position to recover the painted position. Blank cells mark uncertain matches.
+The [landmark table](./tests/head-landmarks.csv) records ART-02 through ART-04 against `src/art_in/ART-02/ref_neutral.jpg`. The source coordinates `x,y` are pixels. The neutral coordinates `u,v` have origin (835,430), positive right and down, with one unit equal to 196 pixels. Each `du,dv` pair is a displacement in that same frame. Multiply by 196 and add to the neutral pixel position to recover the painted position. Blank cells mark uncertain matches.
 
-The rig tests project the named layers through their actual triangles at both pitch keys. The `reference` rows are additional visual landmarks. The `contour` rows measure the inner edge of the jaw ink at equal heights above the chin and the outer colored silhouette at fixed canvas heights. These intersections can fall on different strands in different views.
+| ART-04 columns | Yaw | Pitch | Painted nose in source pixels |
+| --- | ---: | ---: | --- |
+| `dip` | 0° | +12° | (837,569) |
+| `dip_left` | −12° | +2.8° | (760,517) |
+| `dip_right` | +4.5° | +10.3° | (868,558) |
+
+Both [full downward turns](./_review/dip-0149/diagonals.webp) still extend beyond the measurements. The rig tests project landmarks through the actual triangles, excluding the downward gaze in ART-04. The `reference` rows supply extra visual landmarks. The `contour` rows measure the inner edge of the jaw ink at equal heights above the chin and the outer colored silhouette at fixed canvas heights. These intersections can fall on different strands in different views.
 
 ## Optional head views
 
@@ -156,7 +162,7 @@ The [ART-02 comparison](./_review/yaw-0016/fit.webp) shows the painted reference
 
 The two paintings supply measurements only. The eyes, brows and mouth still use their own meshes. The skin shader moves the nose stroke and highlight farther than the bridge and shifts the opening in the expression paint with them. In a level turn, the stroke is near x=760 on the left and x=929 on the right. Check **Shy** for continuous blush, then **Sparkle** for [a single lash through closure](./_review/yaw-0016/blink.webp).
 
-With automatic motion off, drag **Yaw** slowly through zero. Follow the parting above the center bang, then watch the curls behind the shoulders move the opposite way. In `js/head.js`, `hairTurn` samples a 4×4 Bézier surface in source coordinates so the overlapping crown and braid crops turn together. The longer locks ease away from this surface below the ears. Compare the [yaw sweep](./_review/yaw-0016/after.webp) and [four diagonals](./_review/yaw-0016/diagonals.webp).
+With automatic motion off, drag **Yaw** slowly through zero. Follow the parting above the center bang, then watch the curls behind the shoulders move the opposite way. In `js/head.js`, `hairTurn` samples a 4×4 Bézier surface in source coordinates. The overlapping crown and braid crops share a mesh row at the parting. In the [yaw sweep](./_review/dip-0149/yaw.webp), the tips of the center bang travel 18 px farther left and 21 px farther right than the parting. The [jaw and neck](./_review/dip-0149/jaw.webp) share rows as close as two pixels apart near the tip of the chin.
 
 Luna blends eight painted angles with the center face. At load time, `js/face-fit.js` maps each drawing's skin onto the center face using rows of measured landmarks from forehead to chin. The two cheeks scale independently around the nose. The right-down source faces left, so the loader reads its skin in reverse. The drawings share one moving jaw, both ears and the neck overlap. The live mesh supplies perspective for the face, eyes, brows, mouth and fringe.
 

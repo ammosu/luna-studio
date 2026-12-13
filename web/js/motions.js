@@ -82,7 +82,7 @@ const tracks = {
   Nod: {
     // Lift the chin a little before the accent. The shoulders follow
     // late, then the smaller answer unwinds through a soft overshoot.
-    angleY: beats([[0,0],[.085,-1.15],[.305,11],[.58,-1.5],[.77,5.4],[1.055,-.52],[1.24,0]]),
+    angleY: beats([[0,0],[.085,-1.15],[.305,11],[.58,-1.5],[.77,6.1],[1.055,-.52],[1.24,0]]),
     bow: beats([[0,0],[.12,0],[.355,.105],[.5,0],[.825,.048],[1.12,0]]),
     angleZ: beats([[0,0],[.37,-1.25],[.65,.42],[.855,-.44],[1.18,0]])
   },
