@@ -239,6 +239,12 @@ const procedural = syntheticRig([]);
 checkFacePatches();
 
 function checkHalfLids(half, masked) {
+  // The lash descends below a diagonal strand. At that point its
+  // original hair cutout would show bare skin through the dark line.
+  for (const [x,y] of [[690,410],[689,412],[687,413]]) {
+    const i = 4*((y-half.y)*half.w+x-half.x);
+    assert.ok(masked[i+3]>200 && masked[i]<155 && masked[i+1]<=masked[i+2],'split half-lid lash');
+  }
   const cut = masked.slice();
   openHalfLids({...half,pixels:cut});
   let blue = 0, remaining = 0;
@@ -1454,6 +1460,7 @@ function traceDraw(model,pose) {
   const clearPlane = [0,0,0,0];
   let handoff = clearPlane;
   let cut = clearPlane, expectedSum;
+  let starCenters, starSweep;
   const arms = Object.values(model.visibleArms).filter(sets=>sets.length>1);
   const pending = arms.flat();
   const parts = [];
@@ -1470,10 +1477,19 @@ function traceDraw(model,pose) {
     uniform4f(key,...args){
       if (key==='handoff') handoff=args;
       if (key==='faceCut') cut=args;
+      if (key==='starCenters') starCenters=args;
+      if (key==='starSweep') starSweep=args;
     },
     uniform2fv(_,value){ opacity=value[0]; },
     drawElements(){
       assert.deepEqual(cut,bound.cut ?? clearPlane,'expression mask leaked into '+bound.name);
+      if (bound.cut) {
+        if (model.stars) {
+          const sign = bound===model.byName.expr_sparkle ? 1 : -1;
+          assert.deepEqual(starCenters,model.stars.centers);
+          assert.deepEqual(starSweep,[...model.stars.weights.map(w=>w*sign),...model.stars.radii]);
+        } else assert.deepEqual(starSweep,clearPlane,'stale star reveal');
+      }
       if (bound.group==='face_expr' && model.visibleFaces.length>1) {
         assert.equal(target,'sum');
         assert.ok(additive);
@@ -1515,7 +1531,8 @@ function traceDraw(model,pose) {
   };
   const renderer = Object.assign(Object.create(Renderer.prototype),{
     gl,rig:model,targets:['sum','arm'].map(buffer=>({buffer,image:buffer})),
-    u:{handoff:'handoff',faceCut:'faceCut'},background:{},canvas:{width:960,height:1120},resize(){}
+    u:{handoff:'handoff',faceCut:'faceCut',starCenters:'starCenters',starSweep:'starSweep'},
+    background:{},canvas:{width:960,height:1120},resize(){}
   });
   renderer.resetCamera();
   globalThis.window = {devicePixelRatio:1};
@@ -1598,6 +1615,103 @@ function checkPaintedExpressions() {
 }
 checkPaintedExpressions();
 
+// Independent ink measurements along the two open lashes. Compare the
+// projected triangles, including the live drawing under a partial face.
+const lashSamples = [700.5,725.5,750.5,760.5,910.5,920.5,945.5,960.5,970.5];
+const lashInk = {
+  live:          [403.2,398.7,402.2,408,407.4,402.2,398.4,400.6,402.8],
+  expr_angry:    [406.9,406.7,411.1,416.2,415.1,410.4,405.9,407.4,406.9],
+  expr_shy:      [414.4,411.9,415.7,418.4,416.9,413.4,411.3,412.8,414.2],
+  expr_sad:      [408.1,404.2,406.8,412.8,411.4,406.3,403,406,406.9],
+  expr_troubled: [407.6,403.5,406.4,411.9,410.5,405.8,401.8,405.2,405.8],
+  expr_smug:     [413.9,413.5,416.4,420.5,419.6,415.7,412.6,413.5,413],
+  expr_sparkle:  [398.6,394,396.5,403,402.5,396.9,392.5,394.1,397]
+};
+function checkLashes(frame) {
+  let worst = 0;
+  for (const [side,key] of ['L','R'].entries()) {
+    const live = layers['lash_upper_'+key];
+    const painted = rig.visibleFaces.filter(l=>l.opacity[0]*(1-l.cut[side])>0);
+    if (!painted.length) continue;
+    assert.equal(layers.eyes_smile.opacity[side]+layers.eyes_closed.opacity[side],0);
+    if (!side) assert.equal(layers.eyeL_wink.opacity[0],0);
+    if (live.opacity[0]) painted.push(live);
+    for (const [i,x] of lashSamples.entries()) {
+      if (+(x>836)!==side) continue;
+      const points = [];
+      for (const l of painted) {
+        const [u,v] = projected(l,x,lashInk[l===live ? 'live' : l.name][i]);
+        for (const [a,b] of points) {
+          const gap = Math.hypot(u-a,v-b);
+          assert.ok(gap<2,l.name+' lash split by '+gap+' px at '+x+' on frame '+frame);
+          worst = Math.max(worst,gap);
+        }
+        points.push([u,v]);
+      }
+    }
+  }
+  return worst;
+}
+
+function checkEyeHandoff() {
+  // Even a low-weight face used to leave a second eye above the
+  // opening Smile or Wink. A blink must affect just the requested eye.
+  for (const w of [.01,.18,.37,.5,.9,1]) for (const open of [0,.06,.16,.5,.74]) {
+    const p = {...neutral,eyeOpenL:open,faceWeights:[w/2,0,0,0,0,w/2]};
+    rig.update(p,{});
+    for (const l of rig.visibleFaces) assert.deepEqual(l.cut.slice(0,2),[1,0]);
+    assert.deepEqual(rig.stars.weights,[0,w/2]);
+    if (open===.06) {
+      const half = layers.eyes_half;
+      const gap = projectedY(half,735,457)-projectedY(half,735,419);
+      assert.ok(gap>0 && gap<1,'slit between shut lashes '+gap);
+    }
+  }
+  const actor = new Animator();
+  for (const name of ['Smile','Wink']) {
+    actor.select(name);
+    actor.frame(defaults,manual,null,.25);
+    actor.select('Angry');
+    for (const dt of [.099,.033]) {
+      rig.update(actor.frame(defaults,manual,null,dt),{});
+      assert.deepEqual(layers.expr_angry.cut.slice(0,2),[1,+(name==='Smile')]);
+    }
+  }
+
+  // Follow the star centers through a diagonal head turn and an
+  // interrupted three-way blend. The center exchanges ink before the
+  // rim. Each pass receives the same circle, with opposite signs.
+  const star = layers.expr_sparkle;
+  let last = -Infinity;
+  for (const w of [.05,.2,.35,.5,.65,.8,.95]) {
+    const p = {...neutral,angleX:12,angleY:-12,angleZ:-12,
+      faceWeights:[0,0,(1-w)/2,0,(1-w)/2,w]};
+    rig.update(p,{});
+    traceDraw(rig,p);
+    const {weights,radii,centers} = rig.stars;
+    assert.deepEqual(weights,[w,w]);
+    assert.ok(radii[0]>last && radii[0]===radii[1]);
+    if (w<=.2) assert.ok(radii[0]<-5);
+    if (w>=.5) assert.ok(radii[0]>12,'pupil survives inside star');
+    if (w>=.8) assert.ok(radii[0]>39);
+    last = radii[0];
+    const points = [...projected(star,737,431),...projected(star,937,430)];
+    points.forEach((v,i)=>near(centers[i],v));
+  }
+  for (const open of [.76,.8,.84,.88,.92,1]) {
+    const p = {...neutral,eyeOpenL:open,eyeBallX:-1,eyeBallY:1,faceWeights:[0,0,0,0,0,1]};
+    rig.update(p,{});
+    checkLashes(open);
+    for (const l of rig.layers) if (l.eye && l.opacity.some(Boolean)) checkTriangles(l,'star blink',open);
+    if (open===1) assert.equal(rig.stars,null);
+    else {
+      near(rig.stars.weights[0],1-star.cut[0]);
+      assert.equal(rig.stars.weights[1],1);
+    }
+  }
+}
+checkEyeHandoff();
+
 // Independent ink centroids from the PNGs, sampled between the bangs.
 // Project through the actual mesh triangles on both sides of the face.
 const browSamples = [738.5,744.5,750.5,905.5,915.5,923.5];
@@ -1657,10 +1771,11 @@ function checkFaceTransitions() {
   const patches = Object.keys(marks).map(name=>layers[name]);
   const actor = new Animator(rig.armSets,()=>.5);
   actor.chatter = false;
-  let worst = 0, browGap = 0, frames = 0;
+  let worst = 0, browGap = 0, lashGap = 0, frames = 0;
   function check(p) {
     rig.update(p,{});
     browGap = Math.max(browGap,checkBrows(frames));
+    lashGap = Math.max(lashGap,checkLashes(frames));
     let outline, paint = 0, cover = 0;
     for (const l of patches) {
       if (!l.opacity[0]) continue;
@@ -1721,7 +1836,7 @@ function checkFaceTransitions() {
     }
   }
   console.log(frames+' face frames passed. Maximum sampled gap '+worst.toFixed(2)+
-    ' px at the lips and '+browGap.toFixed(2)+' px at the brows.');
+    ' px at the lips, '+browGap.toFixed(2)+' px at the brows and '+lashGap.toFixed(2)+' px at the lashes.');
 }
 checkFaceTransitions();
 

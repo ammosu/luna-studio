@@ -182,5 +182,6 @@ export function maskFacePatch(layer, {face, eye_white_L:left, eye_white_R:right}
       : layer.group === 'face_expr' ? faceWeight(layer,x,y,i) : 1;
     pixels[i+3] *= clear*weight;
   }
-  if (layer.group === 'face_expr') bridgeLashes(layer);
+  // Closing the half-lid pulls its lash out from behind the same strands.
+  if (layer.group === 'face_expr' || layer.name === 'eyes_half') bridgeLashes(layer);
 }

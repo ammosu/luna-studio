@@ -14,10 +14,12 @@ uniform highp int mode;
 uniform float pointSize;
 out vec2 tex;
 out vec2 skin;
+out vec2 stage;
 void main(){
   gl_Position = vec4(mode == 3 ? pos : (pos-view.xy)*view.zw, 0., 1.);
   gl_PointSize = pointSize;
   tex = uv;
+  stage = pos;
   skin = mode == 3 ? view.xy + pos/view.zw : neutralPos;
 }`;
 
@@ -25,12 +27,15 @@ const fragment = `#version 300 es
 precision highp float;
 in vec2 tex;
 in vec2 skin;
+in vec2 stage;
 uniform sampler2D art;
 uniform sampler2D eyeWhite;
 uniform vec4 maskRect;
 uniform float maskWeight;
 uniform bool mouthPatch;
 uniform vec4 faceCut;
+uniform vec4 starCenters;
+uniform vec4 starSweep;
 uniform vec2 opacity;
 uniform vec4 handoff;
 uniform float blush;
@@ -60,11 +65,24 @@ void main(){
     // Neutral canvas coordinates stay registered as the mesh turns and
     // the lids descend. Feather clear of the brows and cheek droplets.
     vec2 d = abs(skin-vec2(837.,565.));
-    // Follow the slanted Angry brow, matching paintedLid in rig.js.
+    // Follow the slanted Angry brow.
     float start = faceCut.w > 380. ? clamp(424.-.36*d.x,380.,faceCut.w) : faceCut.w;
     float eye = smoothstep(start-10.,start-3.,skin.y)*(1.-smoothstep(464.,477.,skin.y));
     float mouth = 1.-smoothstep(.78,1.,length(d/vec2(72.,49.)));
-    pixel *= 1.-eye*(skin.x < 836. ? faceCut.x : faceCut.y)-mouth*faceCut.z;
+    bool left = skin.x < 836.;
+    pixel *= 1.-eye*(left ? faceCut.x : faceCut.y)-mouth*faceCut.z;
+    // Exchange the pupil first, then reveal the points of the star.
+    // In the additive face pass, redistribute the remaining coverage
+    // proportionally across all other expressions, including live eyes.
+    float share = left ? starSweep.x : starSweep.y;
+    float w = abs(share);
+    if (w > 0. && w < 1.) {
+      float r = distance(stage,left ? starCenters.xy : starCenters.zw);
+      float radius = left ? starSweep.z : starSweep.w;
+      float reveal = 1.-smoothstep(radius-5.,radius+5.,r);
+      float gain = share > 0. ? reveal/w : (1.-reveal)/(1.-w);
+      pixel *= mix(gain,1.,smoothstep(24.,34.,r));
+    }
   }
   // Keep the feathered vowel cut-ins inside the moving jawline.
   if (mouthPatch) {
@@ -173,7 +191,8 @@ export class Renderer {
     if (!gl) throw new Error('WebGL 2 is unavailable. Enable hardware acceleration or try another browser.');
     const prog = program(gl);
     this.u = {};
-    for (const key of ['view','mode','opacity','handoff','maskRect','maskWeight','mouthPatch','faceCut','pointSize','blush','eyeWhite']) {
+    for (const key of ['view','mode','opacity','handoff','maskRect','maskWeight','mouthPatch','faceCut',
+      'starCenters','starSweep','pointSize','blush','eyeWhite']) {
       this.u[key] = gl.getUniformLocation(prog,key);
     }
     gl.uniform1i(this.u.eyeWhite,1);
@@ -393,6 +412,8 @@ export class Renderer {
   }
   drawLayers(p,debug = false) {
     const {gl,rig,u} = this;
+    if (rig.stars) gl.uniform4f(u.starCenters,...rig.stars.centers);
+    else gl.uniform4f(u.starSweep,0,0,0,0);
     // Keep the painted resting lashes intact. Engage the alpha mask over
     // the first source pixel of gaze travel, including for the highlights.
     gl.uniform1f(u.maskWeight,Math.min(1,Math.hypot(p.eyeBallX*15,p.eyeBallY*9)));
@@ -403,7 +424,14 @@ export class Renderer {
       gl.bindTexture(gl.TEXTURE_2D,l.texture);
       gl.uniform2fv(u.opacity,opacity);
       gl.uniform1i(u.mouthPatch,Number(l.variant && l.group === 'mouth'));
-      if (l.cut) gl.uniform4f(u.faceCut,...l.cut);
+      if (l.cut) {
+        gl.uniform4f(u.faceCut,...l.cut);
+        if (rig.stars) {
+          const sign = l===rig.byName.expr_sparkle ? 1 : -1;
+          const [left,right] = rig.stars.weights;
+          gl.uniform4f(u.starSweep,sign*left,sign*right,...rig.stars.radii);
+        }
+      }
       gl.uniform1f(u.blush,l.skin ? p.cheek : 0);
       if (l.mask) {
         const m = l.mask;

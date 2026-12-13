@@ -1,5 +1,6 @@
 import { armSets, fitArm, moveArms } from './arms.js';
 import { browOffsets } from './brows.js';
+import { alignEye, eyeBlend, starReveal } from './eyes.js';
 import { blendHead, headTurn, jawFollowX, jawFollowY, proceduralTurn, registerView } from './head.js';
 import { mesh } from './mesh.js';
 import { poseLips } from './lips.js';
@@ -81,13 +82,20 @@ function eyePoint(layer,x,y,p) {
   if (open >= 1) return [x,y+(y-439)*(open-1)*.71];
   const closing = 1-smooth(.06,.5,open);
   const wide = smooth(.5,1,open);
+  // Bring both edges of the half-lid aperture to the curve of the
+  // incoming closed, smiling or winking lash before exchanging ink.
+  // The white, iris and highlights must close on this same curve.
+  const shut = 1-smooth(.08,.3,open);
+  const arc = Math.min(1,((x-(side==='L' ? 730 : 941))/52)**2);
+  const wink = side==='L' ? p.wink : 0;
+  const happy = mix(429,434.5,smooth(.35,.6,wink))+14*arc;
+  const seam = 5+mix(445-4*arc,happy,smooth(.25,.6,Math.max(wink,p.eyeSmile)));
   if (!half && !layer.name.startsWith('lash_upper_')) {
     // Fit the live eye under the descending lid. The white, iris and
     // highlights need the same transform to keep the shader mask aligned.
     y += (y-439)*(Math.max(open,.5)-1)*.22 + 4*(1-wide);
-    // Below 30% the closed drawing fades in over the live eye. Flatten the
-    // eye to a sliver first, or the blue iris tints the half-opaque lid.
-    return [x,y+(445-y)*(.6+.39*(1-smooth(.06,.3,open)))*closing];
+    // Flatten the iris to a sliver before the lids meet.
+    return [x,y+(mix(445,seam,shut)-y)*(.6+.39*(1-smooth(.06,.3,open)))*closing];
   }
   const distance = Math.abs(x-(side==='L' ? 738 : 935));
   const spread = 1-.6*smooth(20,70,distance);
@@ -97,7 +105,11 @@ function eyePoint(layer,x,y,p) {
   const wing = smooth(995,1009,x);
   const top = mix(13*spread*(1-smooth(399,458,y)),7,wing);
   if (!half) return [x-5*wing*(1-wide),y+top*(1-wide)];
-  const drop = clamp(445-y,-15,30)*mix(.86,.75,wing);
+  // Leave a subpixel gap to keep triangles upright. Keep the repaired
+  // wing at its pin while the aperture above the iris collapses.
+  const slide = clamp(445-y,-15,30)*mix(.86,.75,wing);
+  const meet = seam-clamp(y,416+9*arc,462);
+  const drop = mix(slide,.985*meet,(1-wing)*shut);
   return [x+wing*(5*wide-9*closing),y-top*wide+drop*closing];
 }
 
@@ -113,18 +125,6 @@ function composite(weights) {
   return weights;
 }
 
-// Each painted eye has its own pupil and highlights (including Sparkle's
-// stars). Close that drawing toward the lash before revealing eyes_closed.
-// Leave the brows and lower cheeks in place.
-function paintedLid(x,y,p,start) {
-  const open = lidOpen(p,x < 836 ? 'L' : 'R');
-  if (open>=1) return y;
-  // The low end of the Angry brow is at the inner corner only.
-  if (start>380) start = clamp(424-.36*Math.abs(x-837),380,start);
-  const lid = smooth(start-6,start+7,y)*(1-smooth(458,490,y))*smooth(24,58,Math.abs(x-836));
-  return y + (443-y)*lid*.4*(1-smooth(.55,1,open));
-}
-
 function setOpacity(layers, p, faces) {
   let paint = 0, strongest = 0;
   for (const l of faces) {
@@ -134,17 +134,13 @@ function setOpacity(layers, p, faces) {
     strongest = Math.max(strongest,w);
   }
   paint = clamp(paint);
-  const base = 1-smooth(.6,1,paint);
-  const cut = [0,0];
+  const eyes = [];
   for (const [index,side] of sides.entries()) {
     const open = lidOpen(p,side), wink = side === 'L' ? p.wink : 0;
     const eye = eyelids(open, p.eyeSmile, wink, p['eyeOpen'+side]);
-    // A painted eye cannot close cleanly: stretching it smears the lashes
-    // and fringe above. As it starts to close, hand it to the live lids,
-    // which sit in the same place, and let those finish the blink.
-    const hand = paint*(1-smooth(.6,.9,open));
-    cut[index] = smooth(.2,.9,hand);
-    const own = mix(base,1,smooth(0,.7,hand));
+    const blend = eyeBlend(faces,paint,index,open);
+    eyes.push(blend);
+    const own = blend.live;
     // Each face has holes in different places under the fringe. Let the
     // registered live brow show through those gaps during a crossfade.
     layers['brow_'+side].opacity.fill(1-smooth(.6,1,strongest));
@@ -160,7 +156,8 @@ function setOpacity(layers, p, faces) {
     // The half-lid aperture occludes the single reflection with the pupil.
     layers['iris_hl_'+side].opacity.fill(visible);
     composite(eye);
-    eye[0] *= lash;
+    // This overlay draws above the face patches, unlike the open lash.
+    eye[0] *= lash*(1-blend.weight);
     for (let i=1; i<4; i++) eye[i] *= own;
     ['eyes_half','eyes_closed','eyes_smile'].forEach((name, i) => {
       layers[name].opacity[side === 'L' ? 0 : 1] = eye[i];
@@ -168,7 +165,8 @@ function setOpacity(layers, p, faces) {
     if (side === 'L') layers.eyeL_wink.opacity.fill(eye[3]);
   }
   poseLips(layers,faces,p);
-  for (const l of faces) if (l.opacity[0]) l.cut = [cut[0],cut[1],l.mouthCut,l.lidStart];
+  for (const l of faces) if (l.opacity[0]) l.cut = [eyes[0].cut,eyes[1].cut,l.mouthCut,l.lidStart];
+  return eyes;
 }
 
 export class Rig {
@@ -224,7 +222,7 @@ export class Rig {
     });
   }
   update(p, swing) {
-    setOpacity(this.byName, p, this.faces);
+    const eyes = setOpacity(this.byName, p, this.faces);
     this.visibleFaces = this.faces.filter(l => l.opacity[0]);
     const [wx, wy] = this.pivots.body_waist, [hx, hy] = this.pivots.head_neck;
     const yaw = clamp(p.angleX/12,-1,1), pitch = clamp(p.angleY/12,-1,1), roll = p.angleZ*rad;
@@ -259,13 +257,15 @@ export class Rig {
       const brow = l.brows && browOffsets(l,this.visibleFaces,p.browY);
       const offset = displacement(swing[name]);
       const lock = name === 'hair_acc' ? displacement(swing.hair_braid) : offset;
-      l.gazeX = 15*p.eyeBallX*l.gaze;
-      l.gazeY = 9*p.eyeBallY*l.gaze;
+      // Recenter a tracked glance as the fixed painted pupil takes over.
+      const gaze = l.gaze && 1-smooth(0,.55,eyes[+(l.side==='R')].weight);
+      l.gazeX = 15*p.eyeBallX*l.gaze*gaze;
+      l.gazeY = 9*p.eyeBallY*l.gaze*gaze;
       if (l.name.startsWith('iris_hl_') && p.eyeBallY>0) {
         // As the iris drops, the catchlight reaches its curved top edge
         // sooner on diagonal glances. Ease out the relative travel there.
         const room = mix(2.6,.35,p.eyeBallX**2);
-        const drop = 9*p.eyeBallY;
+        const drop = 9*p.eyeBallY*gaze;
         l.gazeY = drop - room*Math.tanh((drop-l.gazeY)/room);
       }
       for (let i = 0; i < data.length; i += 4) {
@@ -300,7 +300,9 @@ export class Rig {
           x += l.gazeX;
           y += l.gazeY;
           if (l.eye) [x,y] = eyePoint(l,x,y,p);
-          if (group === 'face_expr') y = paintedLid(x,y,p,l.lidStart);
+          if (l.eye || (group==='face_expr' && (!l.brows || i/4>=l.brows.offsets.length))) {
+            [x,y] = alignEye(l,x,y,eyes[+(x>=836)]);
+          }
           // Evaluate the blink in source space before lowering the brow.
           if (brow && i/4<brow.length) y += brow[i/4];
 
@@ -343,5 +345,6 @@ export class Rig {
     }
     // Project once even in a four-way dissolve.
     for (const view of views) if (view.profile) view.data.set(this.byName.face.data);
+    this.stars = starReveal(this.byName.expr_sparkle);
   }
 }
