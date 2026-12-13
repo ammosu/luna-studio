@@ -81,7 +81,7 @@ Delivered files are raw. Cropping, masking, registering and adding manifest entr
   - Notes: the two frames are not mirror-equal in angle, so measure each. If a matched 20 degree right diagonal is needed, say so and it will be redone.
   - Integrated 2026-12-14, 02:14 run. Both [paintings](web/_review/turn-0214/fit.webp) supplied [measurements](web/tests/head-landmarks.csv) for the deep turns. Scaled the left and right displacements by 77/69 and 92/122 using the nose. Kept live gaze and the existing slider limits. The remaining occlusion needs the braid segment below.
 
-- [ ] ART-06 Continuous braid behind the screen-right ear
+- [~] ART-06 Continuous braid behind the screen-right ear
   - Why: The right ART-05 painting hides the far ear behind a continuous plait. The current braid has a round ear-shaped hole in its left edge. As the temple turns, that opening exposes a crescent of bare skin beside the lash. Moving the existing strands across it distorts the braid.
   - Want: Complete just the missing gold strands behind the ear. Continue the overlapping diagonal plaits and highlights from above to below the opening. Keep the width, outline on the right, lower plait and bow unchanged. Omit ear, earring, skin and ornaments. This will be used as the ear turns out of sight.
   - Reference: Edit `web/assets/hair_braid.png` placed at (835,17) on grey. See `src/art_in/ART-05/head_dip_turn_screen_right.png` for the uninterrupted pattern.
