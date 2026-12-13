@@ -58,16 +58,17 @@ for (const prefix of ['angle','eyeBall']) {
 // Trace the actual rig and renderer against an in-memory WebGL target.
 export function checkPortraits(rig) {
   const draws = [], copies = [];
-  let layer, view;
+  let layer, view, target;
+  const masks = [];
   const canvas = {};
   const gl = {
-    viewport(...rect) { draws.push({rect,layers:[]}); },
+    viewport(...rect) { (target==='fringe' ? masks : draws).push({rect,layers:[]}); },
     uniform4f(key,...args) { if (key === 'view') view = args; },
     bindVertexArray(vao) { layer = vao; },
     uniform1i(){}, uniform1f(){}, uniform2f(){}, uniform2fv(){}, activeTexture(){},
-    bindFramebuffer(){}, clear(){}, blendFunc(){}, drawArrays(){},
+    bindFramebuffer(_,value){ target=value; }, clear(){}, blendFunc(){}, drawArrays(){},
     bindTexture(){}, bindBuffer(){}, bufferSubData(){},
-    drawElements() { draws.at(-1).layers.push(layer); }
+    drawElements() { (target==='fringe' ? masks : draws).at(-1).layers.push(layer); }
   };
   globalThis.document = {
     createElement(tag) {
@@ -82,7 +83,8 @@ export function checkPortraits(rig) {
   try {
     // Sleepy's pitch can blend the center and a painted head view.
     const renderer = Object.assign(Object.create(Renderer.prototype),{
-      canvas,rig,gl,u:{view:'view'},background:{},targets:[{image:{},buffer:{}}]
+      canvas,rig,gl,u:{view:'view'},background:{},targets:[{image:{},buffer:{}}],
+      fringe:{image:{},buffer:'fringe'}
     });
     const poses = portraitPoses();
     const faces = renderer.portraits(poses);
@@ -101,6 +103,8 @@ export function checkPortraits(rig) {
     assert.deepEqual(expressionNames,Object.keys(expected));
     expressionNames.forEach((name,i) => {
       const size = canvas.height;
+      assert.deepEqual(masks[i].rect,[0,0,256,256]);
+      assert.deepEqual(masks[i].layers,['hair_front_L','hair_front_R','hair_front_C']);
       assert.deepEqual(draws[i].rect,[i*size,0,size,size]);
       assert.deepEqual(copies[i],[...draws[i].rect,0,0,size,size]);
       assert.ok(draws[i].layers.includes('face'));

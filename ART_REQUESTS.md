@@ -27,3 +27,10 @@ Delivered files are raw. Cropping, masking, registering and adding manifest entr
 
 ## Requests
 
+- [ ] ART-01 A2 bodice turns toward screen left and screen right
+  - Why: At both body turn limits the lace, corset and shoulders slide together. The viewer needs to see more of the near side panel and the far ruffles turning away.
+  - Want: Two gentle torso twists from the same upright pose, about 15° toward screen left and 15° toward screen right. Keep the hips facing forward. Turn the neckline, ruffle folds and crisscross lacing together, with less twist toward the waist. Preserve the three tiers of lavender lace, silver piping, stars and embroidery. Paint the complete bodice behind the hair and bow.
+  - Reference: Use the neutral full frame for scale and lighting. For the edit, place web/assets/torso.png at (475,759) on the 1664×2496 canvas in place of the dressed upper body so the hidden fabric and shoulder stubs stay visible.
+  - Must match: Source torso spans x=475–1192, y=759–1604. Hold the waist anchor at (832,1500) and the lower pointed seam near (840,1596). Keep the shoulder stubs long enough to overlap the sleeves near (560,880) and (1110,880). Keep the neck opening centered under the head. Leave generous painted overlap with the skirt.
+  - Deliver as: Two transparent full-canvas torso cutouts matching the contents of torso.png, one per direction. Omit hair, head, neck, choker, chest bow, sleeves and skirt. They move separately.
+

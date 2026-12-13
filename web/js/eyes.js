@@ -55,7 +55,9 @@ export function eyeBlend(faces,paint,index,held,smile=0,wink=0) {
   const reveal = smooth(.74,.94,open);
   const weight = paint*reveal;
   let shape = null;
-  if (weight && !faces.some(l => l.opacity[0]*reveal===1)) {
+  // Even a fully painted eye needs the isolated lash posed behind the
+  // bangs. Its wing is missing from the masked expression crop.
+  if (weight) {
     shape = new Float32Array(14);
     for (const l of faces) {
       const source = profiles[l.name]?.[index];
@@ -73,6 +75,7 @@ export function alignEye(layer,x,y,blend) {
   const {shape,index,open,weight} = blend;
   if (!shape || y<330 || y>500) return [x,y];
   const painted = layer.group==='face_expr';
+  if (painted && layer.opacity[0]===1 && weight===1) return [x,y];
   const source = painted && profiles[layer.name]?.[index];
   const u = clamp((x-(index ? 890 : 670))/10,0,11);
   const k = Math.min(10,Math.floor(u));

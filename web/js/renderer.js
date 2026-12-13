@@ -6,11 +6,15 @@ import {
   skinCoordinates
 } from './patches.js';
 
+// Modes 0–3 draw the normal layers, debug geometry and pose composites.
+const maskPass = 4, skinPass = 5, browPass = 6, lashPass = 7;
+
 const vertex = `#version 300 es
 layout(location=0) in vec2 pos;
 layout(location=1) in vec2 uv;
 layout(location=2) in vec3 neutralPos;
 uniform vec4 view;
+uniform vec4 fringe;
 uniform highp int mode;
 uniform float pointSize;
 out vec2 tex;
@@ -19,6 +23,7 @@ out float socket;
 out vec2 stage;
 void main(){
   gl_Position = vec4(mode == 3 ? pos : (pos-view.xy)*view.zw, 0., 1.);
+  if (mode == ${maskPass}) gl_Position.xy = (pos-fringe.xy)/256.;
   gl_PointSize = pointSize;
   tex = uv;
   stage = pos;
@@ -34,6 +39,8 @@ in float socket;
 in vec2 stage;
 uniform sampler2D art;
 uniform sampler2D eyeWhite;
+uniform sampler2D bangs;
+uniform vec4 fringe;
 uniform vec4 maskRect;
 uniform float maskWeight;
 uniform bool mouthPatch;
@@ -45,6 +52,16 @@ uniform vec4 handoff;
 uniform float blush;
 uniform highp int mode;
 out vec4 color;
+// The mask spans 512 source pixels at every camera zoom. A small tent
+// filter softens the cast edge without blurring the hair or the ink.
+float shadow(vec2 uv){
+  float a = 0.;
+  for (int i=-1;i<=1;i++) for (int j=-1;j<=1;j++) {
+    float w = (i==0 ? 2. : 1.)*(j==0 ? 2. : 1.);
+    a += w*texture(bangs,uv+vec2(i,j)*(3./512.)).a;
+  }
+  return a/16.;
+}
 void main(){
   if (mode == 3) {
     // In a composite, skin holds the stage coordinates of this pixel.
@@ -65,6 +82,26 @@ void main(){
     return;
   }
   vec4 pixel = texture(art,tex);
+  if (mode == ${maskPass}) {
+    color = pixel;
+    return;
+  }
+  vec2 hairUV = .5+(stage-fringe.xy)/512.;
+  if (mode == ${browPass} || mode == ${lashPass}) {
+    // The open lash crop also contains the crease and lower lashes.
+    // Keep only dark upper ink. Never redraw the white or pupil.
+    float ink = mode == ${browPass} ? 1. : (1.-smoothstep(.55,.72,tex.y))*
+      (1.-smoothstep(.40,.68,pixel.r/max(.001,pixel.a)));
+    // Under a face patch fade the live drawing to just its ink in
+    // one pass. Two half-opacity draws would leave a gap in the line.
+    if (opacity.x > 0.) {
+      if (mode == ${browPass}) pixel.rgb *= 1.-opacity.x*vec3(.13,.19,.12);
+      color = pixel * mix(1.,ink,opacity.x);
+    } else {
+      color = pixel * ink * opacity.y * texture(bangs,hairUV).a;
+    }
+    return;
+  }
   if (faceCut.w > 0.) {
     // Neutral canvas coordinates stay registered as the mesh turns and
     // the lids descend. Feather clear of the brows and cheek droplets.
@@ -100,6 +137,12 @@ void main(){
     vec2 dp = vec2(abs(skin.x-836.)-122.,skin.y-502.) / vec2(79.,44.);
     pixel.rgb = mix(pixel.rgb,vec3(1.,.26,.42)*pixel.a,
                     .48*blush*(1.-smoothstep(.06,1.,length(dp))));
+  }
+  if (mode == ${skinPass}) {
+    // Multiply the premultiplied skin itself. The jaw alpha clips the
+    // shadow before any head keyforms are added together.
+    float shade = shadow(hairUV-fringe.zw/512.)*(1.-smoothstep(454.,540.,skin.y));
+    pixel.rgb *= 1.-vec3(.085,.105,.044)*shade;
   }
   color = pixel * mix(opacity.x,opacity.y,smoothstep(.455,.545,tex.x));
 }`;
@@ -196,7 +239,7 @@ export class Renderer {
     const prog = program(gl);
     this.u = {};
     for (const key of ['view','mode','opacity','handoff','maskRect','maskWeight','mouthPatch','faceCut',
-      'starCenters','starSweep','pointSize','blush','eyeWhite']) {
+      'starCenters','starSweep','pointSize','blush','eyeWhite','bangs','fringe']) {
       this.u[key] = gl.getUniformLocation(prog,key);
     }
     gl.uniform1i(this.u.eyeWhite,1);
@@ -354,8 +397,7 @@ export class Renderer {
     gl.uniform4f(u.view,836,462,2/454,-2/454);
     poses.forEach((pose,i) => {
       rig.update(pose,{});
-      gl.viewport(i*size,0,size,size);
-      this.drawLayers(pose);
+      this.drawLayers(pose,false,[i*size,0,size,size]);
     });
     // A neutral frame skips hidden meshes, including Sleepy's tilted
     // half-lids and the optional pitched head view.
@@ -414,18 +456,56 @@ export class Renderer {
     gl.uniform4f(u.view,center-this.pan[0],centerY-this.pan[1],2*scale/w,-2*scale/h);
     this.drawLayers(p,debug);
   }
-  drawLayers(p,debug = false) {
+  drawMesh(l) {
+    const {gl} = this;
+    gl.bindVertexArray(l.vao);
+    gl.bindTexture(gl.TEXTURE_2D,l.texture);
+    gl.drawElements(gl.TRIANGLES,l.triangles.length,gl.UNSIGNED_SHORT,0);
+  }
+  // Rasterize the three moving locks once. Their overlap must cast just
+  // one shadow, including where the two left-hand crops repeat a curl.
+  fringeMask(p,viewport) {
+    const {gl,u,rig} = this;
+    if (!this.fringe) {
+      this.fringe = blendTarget(gl,256,256);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+    }
+    // The face grid has a center vertex in every fitted head. Anchoring
+    // here also keeps the shadow still when only the brows move.
+    const {data} = rig.visibleHead[0];
+    const center = data.length/2-2;
+    gl.uniform4f(u.fringe,data[center],data[center+1],-.5*p.angleX,11+.35*p.angleY);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,this.fringe.buffer);
+    gl.viewport(0,0,256,256);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.uniform1i(u.mode,maskPass);
+    for (const l of rig.layers) if (l.name.startsWith('hair_front_')) this.drawMesh(l);
+    gl.uniform1i(u.mode,0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    gl.viewport(...viewport);
+    gl.activeTexture(gl.TEXTURE2);
+    gl.bindTexture(gl.TEXTURE_2D,this.fringe.image);
+    gl.uniform1i(u.bangs,2);
+    gl.activeTexture(gl.TEXTURE0);
+  }
+  drawLayers(p,debug = false,viewport = [0,0,this.canvas.width,this.canvas.height]) {
     const {gl,rig,u} = this;
+    // Upload each posed mesh once, even when it also supplies a mask
+    // or ink. Fully painted faces still use the hidden feature meshes.
+    for (const l of rig.layers) {
+      if (!l.opacity[0] && !l.opacity[1] && !l.fringeInk) continue;
+      gl.bindBuffer(gl.ARRAY_BUFFER,l.buffer);
+      gl.bufferSubData(gl.ARRAY_BUFFER,0,l.data);
+    }
+    this.fringeMask(p,viewport);
     if (rig.stars) gl.uniform4f(u.starCenters,...rig.stars.centers);
     else gl.uniform4f(u.starSweep,0,0,0,0);
     // Keep the painted resting lashes intact. Engage the alpha mask over
     // the first source pixel of gaze travel, including for the highlights.
     gl.uniform1f(u.maskWeight,Math.min(1,Math.hypot(p.eyeBallX*15,p.eyeBallY*9)));
     const drawLayer = (l, opacity = l.opacity) => {
-      gl.bindVertexArray(l.vao);
-      gl.bindBuffer(gl.ARRAY_BUFFER,l.buffer);
-      gl.bufferSubData(gl.ARRAY_BUFFER,0,l.data);
-      gl.bindTexture(gl.TEXTURE_2D,l.texture);
       gl.uniform2fv(u.opacity,opacity);
       gl.uniform1i(u.mouthPatch,Number(l.variant && l.group === 'mouth'));
       if (l.cut) {
@@ -444,10 +524,22 @@ export class Renderer {
         gl.activeTexture(gl.TEXTURE0);
         gl.uniform4f(u.maskRect,(l.x+l.gazeX-m.x)/m.w,(l.y+l.gazeY-m.y)/m.h,l.w/m.w,l.h/m.h);
       } else gl.uniform4f(u.maskRect,0,0,0,0);
-      gl.drawElements(gl.TRIANGLES,l.triangles.length,gl.UNSIGNED_SHORT,0);
+      if (l.group==='head') gl.uniform1i(u.mode,skinPass);
+      this.drawMesh(l);
+      if (l.group==='head') gl.uniform1i(u.mode,0);
       if (l.cut) gl.uniform4f(u.faceCut,0,0,0,0);
     };
+    const ink = (l,fill,over) => {
+      gl.uniform1i(u.mode,l.brows ? browPass : lashPass);
+      gl.uniform2f(u.opacity,fill,over);
+      this.drawMesh(l);
+      gl.uniform1i(u.mode,0);
+    };
     for (const l of rig.layers) {
+      if (l.fillInk) {
+        ink(l,l.fillInk,0);
+        continue;
+      }
       if (!l.opacity[0] && !l.opacity[1]) continue;
       if ((l === rig.byName.face || l.headView) && rig.visibleHead.length > 1) {
         if (l === rig.visibleHead[0]) this.blend(rig.visibleHead,drawLayer);
@@ -460,6 +552,9 @@ export class Renderer {
         if (l === sets[0].layers[0]) this.blend(sets,drawLayer);
       } else drawLayer(l);
     }
+    for (const l of rig.layers) if (l.fringeInk) ink(l,0,l.fringeInk);
+    // Stop sampling the mask before rendering into it again.
+    gl.uniform1i(u.bangs,0);
     if (!debug) return;
     gl.uniform1i(u.mode,1);
     for (const l of rig.layers) {

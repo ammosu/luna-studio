@@ -37,7 +37,12 @@ const curves = {
 function sample(curve,x) {
   const right = x>830;
   const points = curve[right ? 1 : 0];
-  const u = clamp((x-(right ? 870 : 680))/10,0,points.length-1);
+  const col = (x-(right ? 870 : 680))/10;
+  // Continue the outer tangent through the tapered tail under the hair.
+  // A flat extension puts a sharp elbow in Angry just past the last pin.
+  if (!right && col<0) return mix(points[0],points[1],Math.max(-2,col));
+  if (right && col>10) return mix(points[10],points[11],Math.min(3,col-10));
+  const u = clamp(col,0,points.length-1);
   return mix(points[Math.floor(u)],points[Math.ceil(u)],u%1);
 }
 

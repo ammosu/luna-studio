@@ -79,6 +79,12 @@ To check a blink during an expression change, set **Left eye** to 0 and switch f
 
 With automatic motion off, zoom in and switch from **Surprised** to **Angry**, then **Sad**. Follow the line between the bangs as the inner ends rise. Try **Sparkle** to **Angry** with one eye closed, then interrupt the change with **Normal**. The brow should travel as a single line, independently of the blink and mouth.
 
+### Fringe and facial detail
+
+The renderer combines the three moving front locks into one 256 × 256 opacity mask centered on the head. The mask spans 512 source pixels at every zoom level. An offset, softened sample shades the skin of each head view before the eyes are drawn. The offset follows yaw and pitch.
+
+The aligned brow and upper lash fill gaps where a lock has moved away from a painted expression. After drawing the hair, the renderer uses the same mask to show the brows at up to 68% opacity and dark upper lashes at up to 28% over the strands. Each lash fades out by half closure. To check it, raise **Brow height** in **Normal**, sweep **Face direction** left and right, then select **Angry** and lower just **Left eye**. The brow should stay continuous while the wing disappears with its lid.
+
 ## Motions
 
 - **Wave** raises the screen-right hand and swings it three times.

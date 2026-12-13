@@ -1640,6 +1640,9 @@ checkHeadViews();
 // opacity before its weight is added to the same target used for head views.
 function traceDraw(model,pose) {
   let target=null, additive=false, opacity, bound, image, sum=0;
+  let mode=0, unit=0, sampler=0, mask, viewport, over;
+  const locks = [], fills = [], overlays = [];
+  const uploads = new Set();
   const clearPlane = [0,0,0,0];
   let handoff = clearPlane;
   let cut = clearPlane, expectedSum;
@@ -1650,14 +1653,33 @@ function traceDraw(model,pose) {
   const draws = [];
   for (const l of model.layers) l.vao = l;
   const gl = {
-    ONE:1, ONE_MINUS_SRC_ALPHA:2,
+    ONE:1, ONE_MINUS_SRC_ALPHA:2, TEXTURE0:0, TEXTURE1:1, TEXTURE2:2,
+    viewport(...rect){ viewport=rect; },
     bindFramebuffer(_,buffer){ target=buffer; },
     blendFunc(src,dst){ assert.equal(src,1); additive=dst===1; },
     clear(){ if (target==='arm') parts.length=0; else sum=0; },
-    bindTexture(_,texture){ image=texture; }, bindVertexArray(vao){ bound=vao; },
-    activeTexture(){}, bindBuffer(){}, bufferSubData(){},
-    uniform1i(){}, uniform1f(){}, uniform2f(_,x){ opacity=x; },
+    bindTexture(_,texture){
+      if (unit===0) image=texture;
+      if (unit===2) mask=texture;
+    },
+    bindVertexArray(vao){ bound=vao; },
+    activeTexture(n){ unit=n; }, bindBuffer(){},
+    bufferSubData(_,offset,data){
+      assert.ok(!uploads.has(data),'mesh uploaded twice');
+      uploads.add(data);
+    },
+    uniform1i(key,n){
+      if (key==='mode') mode=n;
+      if (key==='bangs') sampler=n;
+    },
+    uniform1f(){}, uniform2f(_,x,y){ opacity=x; over=y; },
     uniform4f(key,...args){
+      if (key==='fringe') {
+        const {data} = model.visibleHead[0];
+        assert.deepEqual(args.slice(0,2),[data[data.length/2-2],data[data.length/2-1]]);
+        near(args[2],-.5*pose.angleX);
+        near(args[3],11+.35*pose.angleY);
+      }
       if (key==='handoff') handoff=args;
       if (key==='faceCut') cut=args;
       if (key==='starCenters') starCenters=args;
@@ -1665,7 +1687,36 @@ function traceDraw(model,pose) {
     },
     uniform2fv(_,value){ opacity=value[0]; },
     drawElements(){
+      assert.ok(uploads.has(bound.data),'stale vertices for '+bound.name);
       assert.deepEqual(cut,bound.cut ?? clearPlane,'expression mask leaked into '+bound.name);
+      assert.equal(unit,0);
+      if (mode===4) {
+        assert.equal(target,'fringe');
+        assert.ok(!additive && !sampler);
+        assert.deepEqual(viewport,[0,0,256,256]);
+        locks.push(bound.name);
+        return;
+      }
+      assert.deepEqual(viewport,[0,0,960,1120]);
+      assert.equal(mask,'fringe');
+      assert.equal(sampler,2);
+      if (mode===6 || mode===7) {
+        assert.ok(!target && !additive);
+        assert.match(bound.name,mode===6 ? /^brow_[LR]$/ : /^lash_upper_[LR]$/);
+        if (over) {
+          assert.equal(opacity,0);
+          near(over,bound.fringeInk);
+          assert.equal(draws.at(-1),model.byName.hair_flyaway);
+          overlays.push(bound);
+        } else {
+          assert.ok(model.visibleFaces.length && !draws.includes(model.visibleFaces[0]));
+          near(opacity,bound.fillInk);
+          near(opacity+bound.opacity[0],1);
+          fills.push(bound);
+        }
+        return;
+      }
+      assert.equal(mode,bound.group==='head' ? 5 : 0,'shadow on '+bound.name);
       if (bound.cut) {
         if (model.stars) {
           const sign = bound===model.byName.expr_sparkle ? 1 : -1;
@@ -1714,7 +1765,9 @@ function traceDraw(model,pose) {
   };
   const renderer = Object.assign(Object.create(Renderer.prototype),{
     gl,rig:model,targets:['sum','arm'].map(buffer=>({buffer,image:buffer})),
-    u:{handoff:'handoff',faceCut:'faceCut',starCenters:'starCenters',starSweep:'starSweep'},
+    fringe:{image:'fringe',buffer:'fringe'},
+    u:{handoff:'handoff',faceCut:'faceCut',starCenters:'starCenters',starSweep:'starSweep',
+      mode:'mode',bangs:'bangs',fringe:'fringe'},
     background:{},canvas:{width:960,height:1120},resize(){}
   });
   renderer.resetCamera();
@@ -1726,6 +1779,10 @@ function traceDraw(model,pose) {
     delete globalThis.window;
   }
   assert.equal(pending.length,0);
+  assert.equal(sampler,0,'fringe feedback on next frame');
+  assert.deepEqual(locks,['hair_front_L','hair_front_R','hair_front_C']);
+  assert.deepEqual(fills,model.layers.filter(l=>l.fillInk));
+  assert.deepEqual(overlays,model.layers.filter(l=>l.fringeInk));
   assert.equal(draws.filter(l=>l==='composite').length,
     arms.length+Number(model.visibleHead.length>1)+Number(model.visibleFaces.length>1));
   return draws;
@@ -1818,7 +1875,7 @@ function checkLashes(frame) {
     if (!painted.length) continue;
     assert.equal(layers.eyes_smile.opacity[side]+layers.eyes_closed.opacity[side],0);
     if (!side) assert.equal(layers.eyeL_wink.opacity[0],0);
-    if (live.opacity[0]) painted.push(live);
+    if (live.opacity[0] || live.fringeInk) painted.push(live);
     for (const [i,x] of lashSamples.entries()) {
       if (+(x>836)!==side) continue;
       const points = [];
@@ -1958,14 +2015,14 @@ const browInk = {
 function checkBrows(frame) {
   let worst = 0;
   for (const live of [layers.brow_L,layers.brow_R]) {
-    if (live.opacity[0]) checkTriangles(live,'brow transition',frame);
+    if (live.opacity[0] || live.fringeInk) checkTriangles(live,'brow transition',frame);
     if (rig.visibleFaces.length>1) assert.ok(live.opacity[0]>0,'missing brow behind the fringe');
   }
   for (const [i,x] of browSamples.entries()) {
     const live = i<3 ? layers.brow_L : layers.brow_R;
     const points = [];
     for (const layer of [live,...rig.visibleFaces]) {
-      if (!layer.opacity[0]) continue;
+      if (!layer.opacity[0] && !layer.fringeInk) continue;
       const y = browInk[layer===live ? 'live' : layer.name][i];
       const [u,v] = projected(layer,x,y);
       for (const [a,b] of points) {
@@ -1979,6 +2036,40 @@ function checkBrows(frame) {
   }
   return worst;
 }
+
+// Full paint hides the normal brow and lash layers. Their meshes still
+// have to follow the expression on both sides of every moving strand.
+function checkFringe() {
+  let frames=0, browGap=0, lashGap=0;
+  for (const face of rig.faces) for (const angleX of [-12,0,12]) for (const angleY of [-12,0,12]) {
+    const faceWeights = paintedFaces.map((_,i)=>+(i===face.faceIndex));
+    for (const eyeOpenL of [0,.06,.5,.75,.85,.94,1]) {
+      const pose = {...neutral,angleX,angleY,angleZ:-angleX,bodyAngleZ:angleY*2/3,
+        eyeOpenL,eyeOpenR:1,faceWeights,mouthOpen:1};
+      rig.update(pose,{hair_front_C:12,hair_front_L:-16});
+      for (const brow of [layers.brow_L,layers.brow_R]) {
+        near(brow.fringeInk,.68);
+        near(brow.fillInk,1);
+        near(brow.opacity[0],0);
+      }
+      const {lash_upper_L:left,lash_upper_R:right} = layers;
+      near(right.fringeInk,.28);
+      near(right.fillInk,1);
+      near(left.fringeInk,.28*smooth(.5,1,eyeOpenL));
+      if (eyeOpenL<=.74) near(left.fillInk,0);
+      if (eyeOpenL>=.94) near(left.fillInk,1);
+      if (left.fringeInk) checkTriangles(left,'left wing',frames);
+      checkTriangles(right,'right wing',frames);
+      if (eyeOpenL===0 || eyeOpenL===1) traceDraw(rig,pose);
+      browGap=Math.max(browGap,checkBrows(frames));
+      lashGap=Math.max(lashGap,checkLashes(frames));
+      frames++;
+    }
+  }
+  console.log(frames+' painted fringe poses passed. Maximum gap '+browGap.toFixed(2)+
+    ' px at the brows and '+lashGap.toFixed(2)+' px at the lashes.');
+}
+checkFringe();
 
 function checkFaceTransitions() {
   // Independently sampled left corner, center of each rim, right corner.

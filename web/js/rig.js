@@ -127,9 +127,9 @@ function setOpacity(layers, p, faces) {
     const {open,lids:eye} = blend;
     eyes.push(blend);
     const own = blend.live;
-    // Each face has holes in different places under the fringe. Let the
-    // registered live brow show through those gaps during a crossfade.
-    layers['brow_'+side].opacity.fill(1-smooth(.6,1,strongest));
+    const brow = layers['brow_'+side];
+    brow.opacity.fill(1-smooth(.6,1,strongest));
+    brow.fillInk = 1-brow.opacity[0];
     const covered = eye.reduce((a,b) => a+b, 0);
     // Keep the dark base until the new line is almost opaque, or the
     // skin flashes through. Hide the flattened iris as the lids meet.
@@ -137,7 +137,12 @@ function setOpacity(layers, p, faces) {
     const visible = lash*smooth(.08,.16,open);
     layers['eye_white_'+side].opacity.fill(visible);
     layers['iris_'+side].opacity.fill(visible);
-    layers['lash_upper_'+side].opacity.fill(own*(1 - smooth(.65, 1, covered)));
+    const upper = layers['lash_upper_'+side];
+    upper.opacity.fill(own*(1-smooth(.65,1,covered)));
+    // As the painted face takes over, keep only the registered upper
+    // ink beneath its hair cutouts. Retire the wing with its own lid.
+    upper.fillInk = 1-own;
+    upper.fringeInk = .28*smooth(.5,1,open);
     // The half-lid aperture occludes the single reflection with the pupil.
     layers['iris_hl_'+side].opacity.fill(visible);
     composite(eye);
@@ -189,6 +194,7 @@ export class Rig {
       l.front = l.name.startsWith('hair_front') || l.name === 'hair_flyaway';
       l.eye = l.name === 'eyes_half' || (l.group === 'eye' && !l.variant && !l.brows);
       l.shut = ['eyes_closed','eyes_smile','eyeL_wink'].includes(l.name);
+      if (l.brows?.live) l.fringeInk = .68;
     }
   }
   dropView(view) {
@@ -239,7 +245,7 @@ export class Rig {
       const rest = l.lipPose || l.neutral || l.rest;
       if (group === 'arm' || l.profile) continue;
       // Keep the resting lip landmark current even under a fully open patch.
-      if (!l.opacity[0] && !l.opacity[1] && name!=='mouth' && !(fitted && l===this.byName.face)) continue;
+      if (!l.opacity[0] && !l.opacity[1] && !l.fringeInk && name!=='mouth' && !(fitted && l===this.byName.face)) continue;
       const brow = l.brows && browOffsets(l,this.visibleFaces,p.browY);
       const offset = displacement(swing[name]);
       const lock = name === 'hair_acc' ? displacement(swing.hair_braid) : offset;
