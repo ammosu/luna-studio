@@ -150,7 +150,9 @@ To add a pose, append three `group: "arm"` entries per affected side to `manifes
 
 Pose entries can reuse the base layer names. They inherit the original arm draw order. To override a motion's pose, use `animator.play('Nod', 'armR_chest')`. During the 240 ms transition, the rig swings the resting forearm and hand toward the center of the painted hand pixels. It shortens the projected reach through the turn and blends the drawings as the palms meet. The movement reverses on exit. A missing or incomplete set leaves that side on the default art. Without raised wave art, Wave raises the shoulder 11° and bends the elbow up to 19° from rest.
 
-For Luna's Wave, Greet and Welcome transitions, `js/handoff.js` aligns the cuff jewels and gathers the fingers before the palm opens. The compositor switches finger silhouettes while the sleeves blend. Jewel coordinates use full-canvas pixels. The hand profiles measure distance from the jewel toward the fingertips and mirror the screen-left arm. Other hand files keep the ordinary arm blend.
+For Luna's Wave, Greet, Welcome, Peace, Idea and Cheer transitions, `js/handoff.js` aligns the cuff jewels and gathers the fingers before the palm opens. The compositor switches finger silhouettes while the sleeves blend. Jewel coordinates use full-canvas pixels. The hand profiles measure distance from the jewel toward the fingertips and mirror the screen-left arm. Other hand files keep the ordinary arm blend.
+
+Peace, Idea and both Cheer hands have a separate wrist pivot because their painted overlap includes lace. The elbow lifts under the shoulder ruffle as the hand turns. The compositor angles the cut outward to switch the bow with the hand while keeping the shoulder in the sleeve blend. To check the turn, compare 183 and 184 ms from the start, then the same times before the end. Watch both fists and the fabric below the screen-right ribbon as the wrist bends.
 
 ### Adding keyforms
 

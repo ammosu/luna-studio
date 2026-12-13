@@ -636,8 +636,9 @@ function checkPoseEdges() {
   actor.frame(defaults,manual,null,0);
   actor.play('Welcome');
   for (let i=0;i<30;i++) rig.update(actor.frame(defaults,manual,null,.02),{});
-  const gestures = ['armsOpen','armR_chest','armR_wave','armR_wave_in','armR_wave_out'];
-  for (const {pose,layers:parts} of rig.armSets.filter(s=>s.pose)) {
+  const gestures = ['armsOpen','armR_chest','armR_wave','armR_wave_in','armR_wave_out',
+    'armR_peace','armR_point','armsCheer'];
+  for (const {pose,layers:parts,turnHand} of rig.armSets.filter(s=>s.pose)) {
     const [upper,fore,hand] = parts;
     if (!gestures.includes(pose)) {
       assert.deepEqual(hand.pixels,pixels(hand),pose+' hand changed');
@@ -649,6 +650,9 @@ function checkPoseEdges() {
     // change either copy of a shared elbow or wrist pixel.
     const changed = new Set();
     for (const [k,l] of parts.entries()) {
+      // Peace and Cheer also redistribute the repeated shoulder puff
+      // in fitElbow. Isolate transfers to the hand for these folded arms.
+      if (turnHand?.wrist && l!==hand) continue;
       const src = original[k];
       for (let i=0;i<src.length;i++) {
         if (src[i]===l.pixels[i]) continue;
@@ -674,14 +678,16 @@ function checkPoseEdges() {
     // solid finger paint with its forearm, so check only the missing rim.
     let restored = 0;
     for (let y=hand.y;y<hand.y+hand.h;y++) for (let x=hand.x;x<hand.x+hand.w;x++) {
-      const finger = pose==='armsOpen' ? y>1745 : pose==='armR_chest' ? x<1005 && y<1040 : y<884;
+      const finger = pose==='armsOpen' ? y>1745 : pose==='armR_chest' ? x<1005 && y<1040 :
+        pose==='armsCheer' ? y<935 && (x<413 || x>1250) :
+        pose==='armR_peace' ? y<880 && x>1250 : y<884;
       if (!finger || read(hand,original[2],x,y)) continue;
       const edge = read(upper,original[0],x,y) || read(fore,original[1],x,y);
       if (!edge) continue;
       assert.deepEqual(read(hand,hand.pixels,x,y),edge,hand.name+' detached finger edge');
       restored++;
     }
-    assert.ok(restored>400,hand.name+' missing edge samples');
+    assert.ok(restored>(pose==='armsCheer' ? 250 : 400),hand.name+' missing edge samples');
     if (pose!=='armsOpen') continue;
 
     // At peak extension the old upper-arm outline trails the fingers.
@@ -806,7 +812,8 @@ function checkMotion(name, animator, restingArms) {
   assert.deepEqual(animator.frame(defaults,manual,null,0),neutral);
 }
 for (const name of motionNames) checkMotion(name,animator,true);
-for (const name of ['Wave','Greet','Welcome']) checkMotion(name,new Animator(rig.armSets),false);
+const gestures = ['Wave','Greet','Welcome','Peace','Idea','Cheer'];
+for (const name of gestures) checkMotion(name,new Animator(rig.armSets),false);
 
 function near(actual, expected, tolerance = 1e-6) {
   assert.ok(Math.abs(actual-expected)<tolerance, actual+' expected '+expected);
@@ -1108,6 +1115,78 @@ function checkHandTurns() {
   assert.ok(rig.armSets.every(set=>!set.handoff));
 }
 checkHandTurns();
+
+// Follow the jewel, bare wrist and leading fingertip (knuckle for Cheer)
+// on the actual painted meshes. Cheer carries both bows on the hands.
+function checkFoldedHands() {
+  const rest = {
+    R:[[1,1410,1673],[2,1444,1904],[2,1530,2263]],
+    L:[[1,254,1673],[2,220,1904],[2,133,2263]]
+  };
+  const turns = [
+    ['Peace','R',[[1,1335,1109],[2,1328,890],[2,1375,543]]],
+    ['Idea','R', [[1,1362,1185],[2,1356,955],[2,1448,600]]],
+    ['Cheer','R',[[2,1321,1146],[2,1300,948],[2,1317,715]]],
+    ['Cheer','L',[[2,344,1146],[2,364,948],[2,347,715]]]
+  ];
+  let samples = 0;
+  const gaps = [0,0,0];
+  for (const [name,side,marks] of turns) {
+    const actor = new Animator(rig.armSets);
+    actor.play(name);
+    const end = Math.round(actor.duration*1000);
+    const times = [165,170,175,178,180,182,183,184,185,190,198,205,215];
+    for (const ms of [...times,...times.map(t=>end-t).reverse()]) {
+      const p = actor.frame(defaults,manual,null,ms/1000-actor.time);
+      rig.update(p,{});
+      traceDraw(rig,p);
+      const sets = rig.visibleArms[side];
+      assert.equal(sets.length,2);
+      const raised = Math.min(ms,end-ms)>=184;
+      const points = sets.map(set=>{
+        const [ax,ay,b,visible] = set.handoff;
+        assert.deepEqual(set.handoff.slice(0,3),sets[0].handoff.slice(0,3));
+        assert.equal(visible,Number(Boolean(set.pose)===raised));
+        return (set.pose ? marks : rest[side]).map(([bone,x,y],i)=>{
+          const layer = set.layers[bone];
+          assert.ok(layer.pixels[4*((y-layer.y)*layer.w+x-layer.x)+3]>128,layer.name+' missing mark '+i);
+          const [u,v] = projected(layer,x,y);
+          assert.ok(ax*u+ay*v+b>=155,layer.name+' inside sleeve dissolve at '+ms);
+          return [u,v];
+        });
+      });
+      points[0].forEach(([x,y],i)=>{
+        gaps[i] = Math.max(gaps[i],Math.hypot(x-points[1][i][0],y-points[1][i][1]));
+      });
+      samples++;
+    }
+    const [pose] = Object.keys(actor.poses);
+    for (const wrist of [-18,18]) for (const weight of [.68,.76,.84,.9,.96,1]) {
+      rig.update({...neutral,['arm'+side]:35,['elbow'+side]:42,['wrist'+side]:wrist,poses:{[pose]:weight}},{});
+      for (const set of rig.visibleArms[side]) {
+        for (const layer of set.layers) checkTriangles(layer,name,weight);
+        if (!set.pose || name!=='Cheer' || side!=='R') continue;
+        // The rectangular cut below the ribbon crosses both meshes.
+        // Both sides must sample the same fabric, even at full bend.
+        const [,fore,hand] = set.layers;
+        for (const [x,y] of [[1201,1100],[1202,1200],[1240,1249],[1360,1248]]) {
+          const sample = l=>{
+            const k = 4*((y-l.y)*l.w+x-l.x);
+            assert.ok(l.pixels[k+3]>=240);
+            return l.pixels.slice(k,k+3);
+          };
+          assert.deepEqual(sample(fore),sample(hand));
+          const [u,v] = projected(hand,x,y);
+          const [a,b] = projected(fore,x,y);
+          assert.ok(Math.hypot(u-a,v-b)<.01);
+        }
+      }
+    }
+  }
+  console.log(samples+' folded hand samples, maximum jewel / wrist / tip gaps '+gaps.map(v=>v.toFixed(2)).join(' / ')+' px.');
+  assert.ok(gaps[0]<4 && gaps[1]<7 && gaps[2]<15);
+}
+checkFoldedHands();
 
 // Exercise the fitted manifest poses over a held expression.
 for (const name of ['Greet','Welcome']) {

@@ -1,6 +1,6 @@
 import { clamp, mix, smooth, armLimits } from './params.js';
 import { alignWaveHands, fitWaveHand, waveTurn } from './wave.js';
-import { turnHand } from './handoff.js';
+import { fitTurnHand, turnHand, wristTurn } from './handoff.js';
 
 const parts = ['upper', 'fore', 'hand'];
 const rad = Math.PI / 180;
@@ -45,7 +45,7 @@ function solid(l, x, y) {
 // cell. Missed edge fragments default to the upper arm, even at the tips
 // of the fingers. Restore these to their moving mesh before texture upload.
 function restorePoseEdges([upper,fore,hand]) {
-  const base = upper.file?.match(/^assets\/(arm[LR]_open|armR_chest|armR_wave(?:_in|_out)?)_upper\.png$/)?.[1];
+  const base = upper.file?.match(/^assets\/(arm[LR]_(?:open|cheer)|armR_(?:chest|point|peace|wave(?:_in|_out)?))_upper\.png$/)?.[1];
   if (!base || fore.file !== 'assets/'+base+'_fore.png' || hand.file !== 'assets/'+base+'_hand.png') return;
 
   function transfer(from, to, x, y) {
@@ -95,6 +95,20 @@ function restorePoseEdges([upper,fore,hand]) {
       }
       if (owner && owner!==upper) transfer(upper,owner,x,y);
     }
+  }
+}
+
+// The screen-right Cheer cuff ends in a rectangular cut through the
+// puff. Bilinear filtering makes both sides translucent at the join.
+// Continue the same fabric under the pinned edge for the lower mip levels.
+function overlapCheerCuff(fore,hand) {
+  if (hand.file!=='assets/armR_cheer_hand.png' || hand.x!==1197 || hand.y!==702) return;
+  for (let y=960;y<1250;y++) for (let x=1201;x<hand.x+hand.w;x++) {
+    const d = Math.min(x-1201,1249-y);
+    if (d>=8 || !inside(fore,x,y) || alpha(fore,x,y) || alpha(hand,x,y)<240) continue;
+    const i = pixel(hand,x,y), j = pixel(fore,x,y);
+    fore.pixels.set(hand.pixels.subarray(i,i+3),j);
+    fore.pixels[j+3] = hand.pixels[i+3]*(1-smooth(2,8,d));
   }
 }
 
@@ -221,6 +235,11 @@ export function fitArm(set, torso, hint) {
   if (set.pose) {
     restorePoseEdges(set.layers);
     set.waveHand = fitWaveHand(fore,hand);
+    set.turnHand = fitTurnHand(fore,hand);
+    if (set.turnHand?.wrist) {
+      set.joints[2] = set.turnHand.wrist;
+      overlapCheerCuff(fore,hand);
+    }
   }
   set.layers.forEach((l, bone) => {
     const [x,y] = set.joints[bone];
@@ -230,6 +249,8 @@ export function fitArm(set, torso, hint) {
       const u = l.rest[i]-x, v = l.rest[i+1]-y, r = Math.hypot(u,v);
       if (set.waveHand && l===hand) {
         l.weights[i/4] = waveTurn(l.rest[i]-l.x,l.rest[i+1]-l.y);
+      } else if (set.turnHand?.wrist && l===hand) {
+        l.weights[i/4] = wristTurn(set,l.rest[i],l.rest[i+1]);
       } else if (cuff && l===hand) {
         // Pin the overlap to the cuff across its full width. Ease into
         // the wrist turn along the arm, returning to rigid motion by
@@ -242,7 +263,7 @@ export function fitArm(set, torso, hint) {
   return true;
 }
 
-function moveArm(set, p, body, lean, fold = 0, chest = 0) {
+function moveArm(set, p, body, lean, fold = 0, chest = 0, lift = 0) {
   const { side, joints, layers } = set;
   const sign = side === 'L' ? rad : -rad;
   const angles = ['arm','elbow','wrist'].map(key => {
@@ -251,7 +272,8 @@ function moveArm(set, p, body, lean, fold = 0, chest = 0) {
   });
   // The folded drawings tuck the elbow higher. Greet also curls the
   // fingers inward across the bow while the cuff points up.
-  angles[0] += 3*rad*fold;
+  const tuck = 3*sign*lift;
+  angles[0] += 3*rad*fold - tuck;
   angles[1] += 12*rad*chest;
   angles[2] -= 36*rad*chest;
   // Inherit the body's translation at the shoulder and its lean, never its
@@ -263,7 +285,7 @@ function moveArm(set, p, body, lean, fold = 0, chest = 0) {
     set.points.push([px,py]);
     const [x,y] = joints[bone];
     const { rest, data, weights } = layers[bone];
-    const height = bone===0 ? 1-.2*fold : bone===2 ? 1-.36*chest : 1;
+    const height = bone===0 ? 1-.2*(fold+lift) : bone===2 ? 1-.36*chest : 1;
     const parent = angle;
     if (bone===2) set.foreAngle = parent;
     if (bone===2 && set.waveHand) {
@@ -273,10 +295,15 @@ function moveArm(set, p, body, lean, fold = 0, chest = 0) {
     angle += angles[bone];
     const c = Math.cos(angle), s = Math.sin(angle);
     for (let i=0;i<rest.length;i+=4) {
-      const dx = rest[i]-x, dy = (rest[i+1]-y)*height;
+      const dx = rest[i]-x, v = rest[i+1]-y;
+      // Shorten and turn the puff below the ruffle. The shoulder itself
+      // stays registered to the torso as the elbow comes up on either side.
+      const shoulder = bone===0 && lift ? 1-smooth(0,420,v) : 0;
+      const dy = v*(height+.2*lift*shoulder);
       const w = weights[i/4];
-      const a = parent + angles[bone]*w;
-      const cos = w === 1 ? c : Math.cos(a), sin = w === 1 ? s : Math.sin(a);
+      const a = parent + (angles[bone]+tuck*shoulder)*w;
+      const rigid = w===1 && !shoulder;
+      const cos = rigid ? c : Math.cos(a), sin = rigid ? s : Math.sin(a);
       data[i] = px + cos*dx - sin*dy;
       data[i+1] = py + sin*dx + cos*dy;
     }
@@ -360,14 +387,15 @@ export function moveArms(sets, p, body, lean, debug) {
     const slow = .6, end = .85;
     const t = total < slow ? 2*total/(slow+end) : 1-Math.max(0,end-total)**2/(end*end-slow*slow);
     const lock = smooth(.5,.8,dominant?.weight || 0);
-    let chest = 0, wave = 0;
+    let chest = 0, wave = 0, lift = 0;
     for (const [key,group] of groups) {
       const influence = mix(group.weight/total,Number(group===dominant),lock);
       group.influence = influence;
       if (key==='armR_chest') chest = influence*t;
       if (key==='armR_wave') wave = influence*t;
+      lift += (group.sets[0].turnHand?.profile.fold || 0)*influence*t;
     }
-    moveArm(rest,p,body,lean,wave+chest,chest);
+    moveArm(rest,p,body,lean,wave+chest,chest,lift);
     if (total) reach(rest,groups,t,p.upperArc);
     if (dominant) turnHand(rest,dominant);
   }
