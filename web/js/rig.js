@@ -272,10 +272,11 @@ export class Rig {
     const fitted = views.some(l=>l.profile);
     this.visibleHead = this.byName.face.opacity[0] ? [this.byName.face,...views] : views;
     const lean = rad*p.bodyAngleZ, turn = clamp(p.bodyAngleX/torsoTurn.limit,-1,1);
-    const {approach,drop} = torsoBend(p);
+    const {depth,approach,drop} = torsoBend(p);
+    const nod = depth*Math.max(0,pitch);
     const body = (x, y, kind) => {
       let dx = torsoX(x-wx,y,turn,kind);
-      if (approach) dx *= 1+approach*(1-smooth(800,1448,y));
+      if (depth) dx *= 1+.045*depth*(1-smooth(800,1448,y));
       y += drop(y,x-wx,wy);
       const weight = 1 - smooth(wy, 2500, y);
       const c = Math.cos(lean*weight), s = Math.sin(lean*weight);
@@ -287,7 +288,7 @@ export class Rig {
     this.visibleArms = { L: [], R: [] };
     for (const side of sides) {
       const sets = this.armSets.filter(set => set.side === side);
-      this.visibleArms[side] = moveArms(sets,p,body,lean,this.debugPoints);
+      this.visibleArms[side] = moveArms(sets,p,body,lean,this.debugPoints,depth);
     }
 
     for (const l of this.layers) {
@@ -376,6 +377,10 @@ export class Rig {
             tx = mix(tx,cx,cheek);
             ty = mix(ty,cy,cheek);
           }
+          // A bowed head exposes more of the crown. Roll the parting
+          // forward with the brow plane, then taper into the existing
+          // jaw projection before it meets the neck.
+          if (nod) ty += 27*nod*smooth(0,150,y)*(1-smooth(365,610,y));
           let xx = c*tx - s*ty, yy = s*tx + c*ty;
           if (hair) {
             const [sx,sy] = hairMotion(l,lock,x,y,v);

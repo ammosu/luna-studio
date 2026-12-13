@@ -93,7 +93,7 @@ The aligned brow and upper lash fill gaps where a lock has moved away from a pai
 - **Greet** brings that hand to the chest for a gentle bow, head tilt and smile.
 - **Welcome** spreads both arms with a bounce, slight backward lean and smile.
 - **Peace** turns the bodice toward the raised V sign. **Idea** turns the other way as the pointing finger rises.
-- **Bow** lasts 2.08 seconds. Luna glances down before dipping from the waist, closes her eyes and lets her hands fall inward. The chest leads the rise and the eyes reopen before the chin levels. The braid settles after the torso. A held wink stays shut on its own side.
+- **Bow** lasts 2.08 seconds. Luna glances down, closes her eyes and tips forward from the waist. The crown and shoulders come closer as the sleeves shorten in perspective and the hands swing inward. The chest leads the rise and the eyes reopen before the chin levels. The braid settles after the torso. A held wink stays shut on its own side.
 - **Nod** lasts 1.24 seconds. Luna lifts her chin slightly, dips twice and settles. The shoulders follow each dip by about 50 ms. The second dip is about half as deep as the first.
 - **Shake head** lasts 1.56 seconds. The first wide sweep gives way to shorter turns. The chin traces a shallow arc and the head tilts a little after each change of direction.
 - **Look around** leads each turn with the eyes by 80 ms. The head reaches each side, eases back a little and returns through a small rebound. Watch the braid tie settle after the chin in the [playback comparison](./_review/yaw-2351/look.webp).
@@ -101,7 +101,7 @@ The aligned brow and upper lash fill gaps where a lock has moved away from a pai
 
 Greet and Welcome each last 2.4 seconds. Their smiles include smiling eyes, a smiling mouth and blush. The selected expression and idle animation resume as the gesture ends.
 
-To check Bow, disable automatic animation and watch the chest jewel against the pointed waist seam. Try **Sparkle** to see the painted eyes return, then interrupt **Bow** with **Greet** while the eyes are shut. The lashes should curve into a smile without exposing the irises. Compare the [motion](./_review/bow-2258/comparison.webp) and [closed eyes](./_review/bow-2258/handoff.png).
+To check Bow, disable automatic animation and watch the chest jewel against the pointed waist seam. The fingers should arc inward beside the skirt while the waist stays planted. Compare the [full motion](./_review/bow-0041/play.webp) and [150 ms samples](./_review/bow-0041/strip.webp). Try **Sparkle** to see the painted eyes return, then interrupt **Bow** with **Greet** while the eyes are shut. The [lashes](./_review/bow-2258/handoff.png) should curve into a smile without exposing the irises.
 
 For [Nod](./_review/head-beats-2321/nod.webp) and [Shake head](./_review/head-beats-2321/shake.webp), try **Normal** first. The pupils move slightly against the turn to keep Luna looking toward you. Painted expressions retain their own gaze. Try **Sleepy** or set **Yaw** to +7° and repeat. The gesture uses the remaining range in the direction of the turn and returns to the held pose.
 

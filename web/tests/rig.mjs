@@ -523,7 +523,7 @@ function checkGreetBow() {
 }
 checkGreetBow();
 
-function checkArms() {
+function checkArms(forward=0) {
   assert.equal(rig.debugPoints.length,8);
   for (const {side,layers:parts,joints} of rig.armSets.filter(s => !s.pose)) {
     const start = side === 'L' ? 2 : 5;
@@ -534,18 +534,26 @@ function checkArms() {
       const [px,py] = rig.debugPoints[start+bone];
       // Test distances to two distinct vertices, including transverse spans.
       const anchors = [0,rest.length-4];
+      // In a forward swing, test rigidity in the projected sleeve
+      // plane. The fingers below the wrist retain the palm's scale.
+      const expected = forward ? rest.slice() : rest;
+      if (forward) for (let i=0;i<rest.length;i+=4) {
+        expected[i] = cx+(rest[i]-cx)*(1+.045*forward);
+        expected[i+1] = cy+(rest[i+1]-cy)*(1-.065*forward)
+          + .11*forward*Math.max(0,rest[i+1]-joints[2][1]);
+      }
       // The resting wrist now blends over the full width of the cuff.
       const rigid = bone===2 ? 95 : 50;
       for (const a of anchors) {
         assert.ok(Math.hypot(rest[a]-cx,rest[a+1]-cy)>rigid);
         for (let i=0;i<rest.length;i+=4) {
-          const radius = Math.hypot(rest[i]-cx,rest[i+1]-cy);
+          const radius = Math.hypot(expected[i]-cx,expected[i+1]-cy);
           // Even in the bend, vertices must rotate without stretching.
           assert.ok(Math.abs(radius-Math.hypot(data[i]-px,data[i+1]-py))<.001,
             layer.name+' slipped off pivot');
-          if (radius<rigid) continue;
+          if (Math.hypot(rest[i]-cx,rest[i+1]-cy)<rigid) continue;
           const length = d => Math.hypot(d[i]-d[a],d[i+1]-d[a+1]);
-          assert.ok(Math.abs(length(rest)-length(data))<.001,layer.name+' changed length');
+          assert.ok(Math.abs(length(expected)-length(data))<.001,layer.name+' changed length');
         }
       }
       // Both painted layers must cover the joint. Check the combined alpha
@@ -572,10 +580,10 @@ for (const {joints:[shoulder,elbow,wrist],layers:[upper,fore,hand]} of rig.armSe
   // No second ruffle rotating about the elbow.
   assert.ok(!fore.pixels.subarray(0,(1300-fore.y)*fore.w*4).some((a,i)=>i%4===3 && a>127));
 }
-for (const arm of [0,17,35]) for (const elbow of [0,10,21,32,42]) {
+for (const bow of [.2,1]) for (const arm of [0,17,35]) for (const elbow of [0,10,21,32,42]) {
   rig.update({...neutral,armL:arm,armR:arm,elbowL:elbow,elbowR:elbow,wristL:7,wristR:-7,
-    breath:1,bodyAngleX:10,bodyAngleZ:-8,bow:1,lift:70},{});
-  checkArms();
+    breath:1,bodyAngleX:10,bodyAngleZ:-8,bow,lift:70},{});
+  checkArms(smooth(.2,1.96,bow)*(1-smooth(0,18,arm+elbow)));
 }
 
 function checkCuffs() {
@@ -1471,13 +1479,37 @@ function checkBow() {
     if (i===120) {
       // The collar and jewel retain their height as the lower corset
       // foreshortens. Both sleeves move in, but the hips stay planted.
-      assert.ok(dip>155 && dip<180);
-      assert.ok(projectedY(gem,843,880)-projectedY(gem,843,792)>78);
+      assert.ok(dip>72 && dip<83);
+      assert.ok(projectedY(gem,843,880)-projectedY(gem,843,792)>84);
+      const neckDrop = rig.debugPoints[1][1]-700;
+      assert.ok(neckDrop>80 && neckDrop<96);
+      const noseDrop = projectedY(layers.face,840,500)-500;
+      assert.ok(noseDrop>125 && noseDrop<155);
+      assert.equal(p.angleY,12);
+      const cap = layers.hair_back_center;
+      const crown = projectedY(cap,838,92)-projectedY(cap,838,17);
+      // The 75 px strip above the part gains about 30 px as the
+      // painted pitch and the forward lean combine.
+      assert.ok(crown>100 && crown<110,'crown exposure '+crown);
+      near(projectedY(layers.hair_front_C,838,92),projectedY(cap,838,92),1);
+      const span = projectedX(cap,1000,110)-projectedX(cap,664,110);
+      assert.ok(span>336*1.05 && span<336*1.08,'head approach '+span);
+      assert.ok(swing.hair_braid.x < -30 && swing.hair_side_L.x > 25);
+      assert.ok(swing.hair_ribbon.x < -9);
+      checkArms(smooth(.2,1.96,p.bow));
       assert.ok(projectedY(torso,832,1190)-1190<dip*.56);
       for (const side of ['L','R']) {
         const set = rig.visibleArms[side][0];
         const inward = (set.points[2][0]-set.joints[2][0])*(side==='L'?1:-1);
         assert.ok(inward>50 && inward<120);
+        const [shoulder,elbow] = set.points;
+        const [root,joint] = set.joints;
+        const reach = (elbow[1]-shoulder[1])/(joint[1]-root[1]);
+        assert.ok(reach>.93 && reach<.97);
+        assert.ok((shoulder[0]-root[0])*(side==='L'?-1:1)>8);
+        assert.ok(shoulder[1]-root[1]>60 && shoulder[1]-root[1]<80);
+        const palmDrop = set.center[1]-set.palm[1];
+        assert.ok(palmDrop>35 && palmDrop<60);
       }
     }
     if (i===168) assert.ok(p.eyeOpenL>.98 && p.eyeBallY<0 && p.angleY>6);

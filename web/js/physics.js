@@ -4,7 +4,7 @@ import { clamp, smooth, torsoBend, torsoTurn } from './params.js';
 // Natural frequency (rad/s), then soft travel limits in canvas pixels.
 // Matching crops of the same painted locks share a spring and wind phase.
 const back = { w:12, x:74, y:52, parent:18, damping:.63 };
-const side = { w:17, x:54, y:37, parent:26, damping:.58 };
+const side = { w:17, x:54, y:37, parent:26, damping:.58, inward:.72 };
 const reflection = { w:31, x:3.6, y:2.5, eye:'light' };
 const profiles = {
   iris_hl_L:reflection, iris_hl_R:reflection,
@@ -12,8 +12,8 @@ const profiles = {
   lash_upper_R:{ w:68, x:0, y:3, eye:'R' },
   hair_back_center:back, hair_back_L:back, hair_back_R:back,
   hair_side_L:side, hair_side_R:side,
-  hair_braid:{ w:14, x:62, y:32, parent:21, damping:.61 },
-  hair_ribbon:{ w:19, x:28, y:14, parent:30, damping:.44 },
+  hair_braid:{ w:14, x:62, y:32, parent:21, damping:.61, inward:-.75 },
+  hair_ribbon:{ w:19, x:28, y:14, parent:30, damping:.44, inward:-.52 },
   hair_crescent:{ w:22, x:15, y:0, length:65, headWeight:.9 },
   earring_R:{ w:15, x:22, y:0, length:87, headWeight:.48 },
   choker:{ w:24, x:8, y:0, length:41, headWeight:0, root:'chest' },
@@ -59,7 +59,7 @@ function chain(s,rate,dt,x,y) {
   }
 }
 
-function strandMotion(s,p,t,speed,dt,rate) {
+function strandMotion(s,p,t,speed,dt,rate,depth) {
   const gust = Math.sin(2*t+s.phase*.08) + .4*Math.sin(3.7*t+s.phase);
   const horizontal = s.root==='waist' ? 'hips' : s.root==='chest' ? 'bow' : 'head';
   let x = -speed(horizontal)/260 + .65*p.wind*gust;
@@ -70,6 +70,10 @@ function strandMotion(s,p,t,speed,dt,rate) {
     const velocity = speed('body') + (speed('head')-speed('body'))*s.headWeight;
     x = tilt*Math.PI/180*s.length/s.x - velocity/320 + .09*p.wind*gust;
   }
+  // The loose locks fall toward the chest as the shoulders approach.
+  // Drive the existing links so the tips trail the rise. Both side
+  // crops contain the same screen-left lock and share one direction.
+  if (s.inward) x += depth*s.inward;
   const y = -speed(s.root ?? 'neck')/450;
   if (s.parent) return chain(s,rate,dt,x,y);
   advance(s.tip,s.w*rate,dt,x,y);
@@ -135,22 +139,24 @@ export class Springs {
     const turn = p.bodyAngleX/torsoTurn.limit;
     const hips = p.bodyAngleZ*12;
     const body = hips + turn*torsoTurn.neck;
-    const {approach,drop} = torsoBend(p);
+    const {depth,approach,drop} = torsoBend(p);
     const neck = drop(700) - p.lift;
     const root = {
       hips, bow:hips + turn*torsoTurn.bow, body, head:body + p.angleX*2.2 + p.angleZ*7,
       eyeX:body + p.angleX*3.5 + p.angleZ*3, eyeY:neck - 260*approach + p.angleY*2.5,
       gazeX:p.eyeBallX, gazeY:p.eyeBallY,
       L:lidOpening(p.eyeOpenL,p.eyeSmile+(p.wink ?? 0)), R:lidOpening(p.eyeOpenR,p.eyeSmile),
-      neck:neck + p.angleY*1.4,
-      chest:drop(835) - p.lift, waist:-p.lift
+      // Include the forward component of travel in the hanging strands'
+      // impulse. The eyes above use only the projected screen position.
+      neck:neck + p.angleY*1.4 + 60*depth,
+      chest:drop(835) - p.lift + 40*depth, waist:-p.lift
     };
     const speed = key => this.last && dt ? (root[key]-this.last[key])/dt : 0;
     const result = {};
     const rate = .62 + p.stiffness*.76;
     for (const s of this.strands) {
       if (s.eye) eyeMotion(s,root,this.last,speed,dt,rate);
-      else if (dt) strandMotion(s,p,t,speed,dt,rate);
+      else if (dt) strandMotion(s,p,t,speed,dt,rate,depth);
       const offset = {
         x:p.physics*s.x*Math.tanh(s.tip.x), y:p.physics*s.y*Math.tanh(s.tip.y),
         bendX:p.physics*s.x*Math.tanh(s.bend?.x ?? 0),

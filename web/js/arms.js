@@ -263,7 +263,7 @@ export function fitArm(set, torso, hint) {
   return true;
 }
 
-function moveArm(set, p, body, lean, fold = 0, chest = 0, lift = 0) {
+function moveArm(set, p, body, lean, depth, fold = 0, chest = 0, lift = 0) {
   const { side, joints, layers } = set;
   const sign = side === 'L' ? rad : -rad;
   const angles = ['arm','elbow','wrist'].map(key => {
@@ -272,11 +272,17 @@ function moveArm(set, p, body, lean, fold = 0, chest = 0, lift = 0) {
   });
   // During a deep bow the relaxed arms hang closer to the skirt. Let
   // the forearms follow a little later and yield to an active gesture.
-  if (!set.pose && p.bow>1) {
-    const free = sign*(1-smooth(0,18,p['arm'+side]+p['elbow'+side]));
-    angles[0] -= 4.25*free*smooth(1,1.9,p.bow);
-    angles[1] -= 3.5*free*smooth(1.2,2,p.bow);
-  }
+  const raised = (angles[0]+angles[1])/sign;
+  const forward = depth*(1-smooth(0,18,raised));
+  angles[0] -= 4*sign*forward;
+  angles[1] -= 4.5*sign*forward*depth;
+  // The sleeve points toward the viewer, the palm hangs down. Project
+  // both copies of the cuff in the same source coordinates, including
+  // the part of the forearm painting that extends past the wrist.
+  const width = 1+.045*forward;
+  const shorten = .065*forward;
+  const wristY = joints[2][1];
+  const palm = y => forward ? (.045*forward+shorten)*Math.max(0,y-wristY) : 0;
   // The folded drawings tuck the elbow higher. Greet also curls the
   // fingers inward across the bow while the cuff points up.
   const tuck = 3*sign*lift;
@@ -292,7 +298,7 @@ function moveArm(set, p, body, lean, fold = 0, chest = 0, lift = 0) {
     set.points.push([px,py]);
     const [x,y] = joints[bone];
     const { rest, data, weights } = layers[bone];
-    const height = bone===0 ? 1-.2*(fold+lift) : bone===2 ? 1-.36*chest : 1;
+    const height = (bone===0 ? 1-.2*(fold+lift) : bone===2 ? 1-.36*chest : 1) - shorten;
     const parent = angle;
     if (bone===2) set.foreAngle = parent;
     if (bone===2 && set.waveHand) {
@@ -302,11 +308,11 @@ function moveArm(set, p, body, lean, fold = 0, chest = 0, lift = 0) {
     angle += angles[bone];
     const c = Math.cos(angle), s = Math.sin(angle);
     for (let i=0;i<rest.length;i+=4) {
-      const dx = rest[i]-x, v = rest[i+1]-y;
+      const dx = (rest[i]-x)*width, v = rest[i+1]-y;
       // Shorten and turn the puff below the ruffle. The shoulder itself
       // stays registered to the torso as the elbow comes up on either side.
       const shoulder = bone===0 && lift ? 1-smooth(0,420,v) : 0;
-      const dy = v*(height+.2*lift*shoulder);
+      const dy = v*(height+.2*lift*shoulder) + palm(rest[i+1]);
       const w = weights[i/4];
       const a = parent + (angles[bone]+tuck*shoulder)*w;
       const rigid = w===1 && !shoulder;
@@ -315,7 +321,7 @@ function moveArm(set, p, body, lean, fold = 0, chest = 0, lift = 0) {
       data[i+1] = py + sin*dx + cos*dy;
     }
     const next = joints[bone+1] || set.palm;
-    const dx = next[0]-x, dy = (next[1]-y)*height;
+    const dx = (next[0]-x)*width, dy = (next[1]-y)*height + palm(next[1]);
     px += c*dx - s*dy;
     py += s*dx + c*dy;
   }
@@ -357,7 +363,7 @@ function reach(set, groups, t, upperArc) {
   swing(set.center,0);
 }
 
-export function moveArms(sets, p, body, lean, debug) {
+export function moveArms(sets, p, body, lean, debug, depth = 0) {
   const rest = sets.find(set => !set.pose);
   const groups = new Map();
   let total = 0;
@@ -366,7 +372,7 @@ export function moveArms(sets, p, body, lean, debug) {
     const weight = set.pose ? p.poses?.[set.pose] || 0 : 0;
     set.weight = weight;
     if (!weight) continue;
-    moveArm(set,p,body,lean);
+    moveArm(set,p,body,lean,0);
     // Wave's three drawings share one reach and one fingertip trajectory.
     const key = set.pose.replace(/^armR_wave_(in|out)$/, 'armR_wave');
     if (!groups.has(key)) groups.set(key,{weight:0, sets:[], x:0, y:0});
@@ -402,7 +408,7 @@ export function moveArms(sets, p, body, lean, debug) {
       if (key==='armR_wave') wave = influence*t;
       lift += (group.sets[0].turnHand?.profile.fold || 0)*influence*t;
     }
-    moveArm(rest,p,body,lean,wave+chest,chest,lift);
+    moveArm(rest,p,body,lean,depth*(1-t),wave+chest,chest,lift);
     if (total) reach(rest,groups,t,p.upperArc);
     if (dominant) turnHand(rest,dominant);
   }
