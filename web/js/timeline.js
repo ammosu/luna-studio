@@ -13,7 +13,7 @@ const object = x => x !== null && typeof x === 'object' && !Array.isArray(x);
 const within = (x,lo,hi) => Number.isFinite(x) && x >= lo-1e-9 && x <= hi+1e-9;
 const sum = values => values.reduce((a,b) => a+b,0);
 const weight = x => Number.isFinite(x) && x >= 0 && x <= 1+1e-9;
-const poseKeys = new Set([...channels.map(([key]) => key),'poses','upperArc','vowelWeights','faceWeights']);
+const poseKeys = new Set([...channels.map(([key]) => key),'poses','upperArc','vowelWeights','formWeights','faceWeights']);
 
 // Record the inputs of Rig.update. Re-running the animator would pick new
 // blink times and lose both the spring history and the mic's vowel mixture.
@@ -45,6 +45,7 @@ export class Timeline {
     }
     const snapshot = { ...pose, poses:{...pose.poses} };
     if (pose.vowelWeights) snapshot.vowelWeights = [...pose.vowelWeights];
+    if (pose.formWeights) snapshot.formWeights = [...pose.formWeights];
     if (pose.faceWeights) snapshot.faceWeights = [...pose.faceWeights];
     this.pending.push({ms,pose:snapshot,offsets});
     if (ms === maxMs || this.pending.length === maxFrames) {
@@ -96,11 +97,14 @@ export class Timeline {
     if (a.faceWeights || b.faceWeights) {
       p.faceWeights = paintedFaces.map((_,i) => mix(a.faceWeights?.[i] ?? 0,b.faceWeights?.[i] ?? 0,u));
     }
-    if (a.vowelWeights || b.vowelWeights) {
-      const weights = pose => pose.vowelWeights ??
+    const speech = a.vowelWeights || b.vowelWeights;
+    if (speech || a.formWeights || b.formWeights || a.mouthForm!==b.mouthForm) {
+      const weights = pose => pose.vowelWeights ?? pose.formWeights ??
         vowels.map((_,i) => Math.max(0,1-Math.abs(i-pose.mouthForm)));
       const end = weights(b);
-      p.vowelWeights = weights(a).map((w,i) => mix(w,end[i],u));
+      // A silent endpoint has no say in which preset vowel opens next.
+      const t = speech || !p.mouthOpen ? u : u*b.mouthOpen/p.mouthOpen;
+      p[speech ? 'vowelWeights' : 'formWeights'] = weights(a).map((w,i) => mix(w,end[i],t));
     }
     return p;
   }
@@ -150,7 +154,8 @@ export class Timeline {
     const f = p.faceWeights;
     if (f !== undefined && !(Array.isArray(f) && f.length === paintedFaces.length &&
         f.every(weight) && weight(sum(f)))) return false;
-    const w = p.vowelWeights;
+    if (p.formWeights!==undefined && p.vowelWeights!==undefined) return false;
+    const w = p.formWeights === undefined ? p.vowelWeights : p.formWeights;
     return w === undefined || (Array.isArray(w) && w.length === vowels.length &&
       w.every(weight) && within(sum(w),1,1));
   }

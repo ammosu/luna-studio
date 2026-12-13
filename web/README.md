@@ -33,7 +33,9 @@ The motion file stores the animated pose including blinks, arm transitions, lip 
 
 Recording stops after 18,000 preview frames (about five minutes at 60 fps) or ten minutes, whichever comes first. Imports are limited to 48 MiB. Luna reads and writes files locally.
 
-The `luna-motion` JSON format has `version: 1` and a `frames` array. Each frame contains elapsed `ms` starting at zero, a resolved `pose` with arm weights in `poses` and optional A, I, U, E, O `vowelWeights`, and spring `offsets` in source pixels. Optional `pose.faceWeights` holds six nonnegative weights in Angry, Shy, Sad, Troubled, Smug, Sparkle order. The sum can be at most one. Omission means all six are zero. Each spring stores `[x, y, bendX, bendY]` under the first layer sharing it. Replay uses the recorded timestamps and interpolates between samples.
+The `luna-motion` JSON format has `version: 1` and a `frames` array. Each frame contains elapsed `ms` starting at zero, a resolved `pose` with arm weights in `poses`, and spring `offsets` in source pixels. Optional `pose.faceWeights` holds six nonnegative weights in Angry, Shy, Sad, Troubled, Smug, Sparkle order. The sum can be at most one. Omission means all six are zero. Each spring stores `[x, y, bendX, bendY]` under the first layer sharing it. Replay uses the recorded timestamps and interpolates between samples.
+
+A pose can optionally store one vowel mix in A, I, U, E, O order. Its five nonnegative weights must sum to one. `pose.vowelWeights` gives live speech control through silent rests. `pose.formWeights` preserves a direct blend between preset vowels, allowing a painted expression to share the mouth during an interruption. Without either field, `mouthForm` selects adjacent vowels.
 
 ## Lip-sync and audio recording
 
@@ -44,6 +46,12 @@ The `luna-motion` JSON format has `version: 1` and a `frames` array. Each frame 
 The segmented meter shows the input level from −60 to 0 dBFS before the noise gate. The loudness envelope controls mouth opening. Relative energy in six frequency bands estimates the vowel. Use a clear solo voice since music and background noise can trigger mouth movement.
 
 During playback or live mic input, audio controls the mouth even during silent passages in **Happy talk** or **Greet**. Eyes, blush and gestures still follow the selected pose. Pausing, finishing or removing the file, or switching off the mic, restores the manual or preset mouth. Speech blends the two vowel drawings directly, aligning their lip edges in the rig. The manual slider still follows A, I, U, E, O in order.
+
+### Mouth transitions
+
+`js/lips.js` registers the resting lips, smile, five vowels and six painted mouths at 17 positions from corner to corner. Each profile gives canvas x limits and the y coordinates of the upper and lower edges. Closed drawings use a single line. The mesh brings the edges together before exchanging the line and open-mouth artwork. The highlight below the lower lip follows the jaw. U and O draw the corners inward early.
+
+To inspect this at close range, turn off automatic motion and alternate **Normal**, **Smile** and **Surprised**. The lip line should stay clear of the tongue, and the O should open directly. Switch from **Angry** to **Sad**, then **Sparkle**. Check the corners during the change and try **Greet** over **Sad**. The rig tests sample all expression pairs and motions at 33 ms intervals.
 
 ## Idle motion
 

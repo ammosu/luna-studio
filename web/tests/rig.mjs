@@ -1591,6 +1591,95 @@ function checkPaintedExpressions() {
   console.log('Passed six painted expressions, diagonal blinks, speech, interrupted fades and Greet recovery.');
 }
 checkPaintedExpressions();
+
+function checkLipTransitions() {
+  // Independently sampled left corner, center of each rim, right corner.
+  // Sample the rendered triangles so a missed mesh pin or a different
+  // jaw projection on a painted face shows up as a second outline.
+  const marks = {
+    mouth:[805,558,838.5,563.5,566.5,872,558],
+    mouth_A:[798,554,838,541,595,878,553],
+    mouth_I:[797,557,838,549,581,879,557],
+    mouth_U:[828,565,837,556,573,846,566],
+    mouth_E:[798,557,837.5,548,589,877,558],
+    mouth_O:[812,568,837.5,545,589,863,568],
+    mouth_smile:[793,550,838,540,591,883,550],
+    expr_angry:[810,566,838,558.5,561.5,866,566],
+    expr_shy:[798,566,838.5,561.5,564.5,879,566],
+    expr_sad:[803,564,838.5,559.5,562.5,874,564],
+    expr_smug:[799,556,841.5,561.5,564.5,884,551],
+    expr_troubled:[795,559,838.5,556,574,882,558],
+    expr_sparkle:[792,545,838,534,593,884,545]
+  };
+  const patches = Object.keys(marks).map(name=>layers[name]);
+  const actor = new Animator(rig.armSets,()=>.5);
+  actor.chatter = false;
+  let worst = 0, frames = 0;
+  function check(p) {
+    rig.update(p,{});
+    let outline, paint = 0, cover = 0;
+    for (const l of patches) {
+      if (!l.opacity[0]) continue;
+      checkTriangles(l,'lip transition',frames);
+      const alpha = l.opacity[0]*(1-(l.cut?.[2] ?? 0));
+      assert.ok(alpha>=0 && alpha<=1.000001,l.name+' invalid lip opacity');
+      if (l.cut) paint += alpha;
+      else cover += (1-cover)*alpha;
+      if (alpha<.001) continue;
+      const [x,y,c,t,b,u,v] = marks[l.name];
+      const points = [[x,y],[c,t],[c,b],[u,v]].map(([a,b])=>projected(l,a,b));
+      outline ??= points;
+      points.forEach(([a,b],i) => {
+        const gap = Math.hypot(a-outline[i][0],b-outline[i][1]);
+        worst = Math.max(worst,gap);
+        assert.ok(gap<2,l.name+' detached by '+gap+' at frame '+frames);
+      });
+    }
+    assert.ok(paint<=1.000001);
+    near(paint+(1-paint)*cover,1);
+    frames++;
+    const [[x,y],[cx,top],[dx,bottom],[u,v]] = outline;
+    const height = Math.hypot(cx-dx,top-bottom);
+    if (height>6) assert.equal(layers.mouth.opacity[0],0,'rest line across the tongue');
+    return [Math.hypot(x-u,y-v),height];
+  }
+  const step = dt => actor.frame(defaults,manual,null,dt);
+  for (const from of expressionNames) for (const to of expressionNames) {
+    if (from===to) continue;
+    actor.select(from);
+    step(.25);
+    actor.select(to);
+    for (let i=0;i<=8;i++) {
+      check(step(i ? .033 : 0));
+      for (const v of ['I','U','E']) assert.equal(layers['mouth_'+v].opacity[0],0,from+' to '+to);
+    }
+  }
+  for (const name of motionNames) {
+    actor.select('Sad');
+    step(.25);
+    actor.play(name);
+    while (actor.motion) check(step(.033));
+  }
+  // Open from a closed line, including the exchange at tiny apertures,
+  // then exercise the narrowest patch against the widest on a tilted jaw.
+  for (const mouthForm of vowels.keys()) {
+    let last = 0;
+    for (const mouthOpen of [0,.04,.08,.12,.2,.35,.5,.75,1]) {
+      const [width,height] = check({...neutral,mouthForm,mouthOpen});
+      assert.ok(height>=last-.01 && height-last<15,'lip aperture jumped');
+      if (mouthOpen===.5 && mouthForm===2) assert.ok(width<32,'U did not round');
+      last=height;
+    }
+  }
+  for (const angleX of [-12,12]) for (const angleY of [-12,12]) {
+    for (const w of [.005,.07,.5,.95,.995]) {
+      check({...neutral,angleX,angleY,angleZ:12,mouthForm:2,mouthOpen:w,faceWeights:[0,0,0,0,0,1-w]});
+    }
+  }
+  console.log(frames+' lip frames passed. Maximum sampled landmark gap '+worst.toFixed(2)+' px.');
+}
+checkLipTransitions();
+
 // Measure the actual shoulder turn from two vertices outside the seam.
 function rotation({rest,data}) {
   const n = rest.length-4;

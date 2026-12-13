@@ -1,13 +1,13 @@
-import { clamp, controls, mix, paintedFaces, smooth } from './params.js';
+import { clamp, controls, mix, paintedFaces, smooth, vowels } from './params.js';
 import { IdleMotion } from './idle.js';
 
 const expressions = {
   Normal: {},
   Smile: { eyeSmile: 1, smile: 1, cheek: .8 },
   Wink: { wink: 1, smile: 1 },
-  Surprised: { mouthForm: 4, mouthOpen: 1, eyeOpenL: 1.2, eyeOpenR: 1.2, browY: 1 },
+  Surprised: { eyeOpenL: 1.2, eyeOpenR: 1.2, browY: 1 },
   Sleepy: { eyeOpenL: .5, eyeOpenR: .5, sleepy: 1 },
-  'Happy talk': { eyeSmile: 1, mouthOpen: 1, mouthForm: 0, cheek: .35 },
+  'Happy talk': { eyeSmile: 1, cheek: .35 },
   ...Object.fromEntries(paintedFaces.map(name => [name,{}]))
 };
 
@@ -121,6 +121,30 @@ function samplePoses(keys, t, weight, poses) {
   add(from, 1);
 }
 
+// A vowel index is a slider position, not a path between drawings.
+// Resolve each contribution before blending. A closed mouth contributes
+// no vowel, so an O opens directly from rest even on the default A slider.
+function presetMouth(p,weights,time,chatter) {
+  const talk = weights['Happy talk'], surprised = weights.Surprised;
+  if (!talk && !surprised) return;
+  let syllable = talk, form = 0;
+  if (talk && chatter) {
+    const beat = time*5.2, k = Math.floor(beat), u = beat-k;
+    const noise = n => { const v = Math.sin(n*127.1+311.7)*43758.5453; return v-Math.floor(v); };
+    const rest = noise(k) < .16 || noise(Math.floor(k/6)+51) < .1;
+    syllable *= rest ? 0 : (.38+.62*noise(k+17))*Math.sin(Math.PI*u)**.7;
+    form = Math.floor(noise(k+31)*4.999);
+  }
+  const manual = p.mouthOpen*clamp(1-talk-surprised);
+  p.mouthOpen = manual+surprised+syllable;
+  if (!p.mouthOpen) return;
+  const forms = vowels.map((v,i) => (manual*Math.max(0,1-Math.abs(i-p.mouthForm))+
+    (v==='O' ? surprised : 0)+(i===form ? syllable : 0))/p.mouthOpen);
+  p.mouthForm = forms.reduce((sum,w,i) => sum+w*i,0);
+  // Unlike speech, a preset blend leaves the remaining share to painted lips.
+  if (forms.some((w,i) => w && Math.abs(i-p.mouthForm)>=1)) p.formWeights = forms;
+}
+
 function trackFace(p,face,normal) {
   const w = face.weight;
   for (const key of ['angleX','angleY','angleZ','eyeBallX','eyeBallY']) {
@@ -139,7 +163,8 @@ function trackFace(p,face,normal) {
   // vowelWeights cuts a hole through painted lips, even during silence.
   if (!p.faceWeights) {
     p.vowelWeights = face.vowelWeights.map((v,i) =>
-      mix(Math.max(0,1-Math.abs(i-p.mouthForm)),v,free));
+      mix(p.formWeights?.[i] ?? Math.max(0,1-Math.abs(i-p.mouthForm)),v,free));
+    delete p.formWeights;
     p.mouthForm = p.vowelWeights.reduce((sum,v,i) => sum+i*v,0);
   }
 }
@@ -213,6 +238,7 @@ export class Animator {
       p.faceWeights = paintedFaces.map(name => this.weights[name]);
     }
     const t = this.time;
+    if (!audio) presetMouth(p,this.weights,t,this.chatter!==false);
     // Live tracking suspends competing inputs without changing the toggles.
     if (face) auto = {...auto,idle:false,follow:false,blink:false};
     this.idle.frame(p,auto,this.motion,t,dt);
@@ -250,17 +276,6 @@ export class Animator {
         } else p[key] += value;
       }
       if (elapsed >= this.duration) this.motion = null;
-    }
-    const talk = this.weights['Happy talk'] || 0;
-    if (talk && !audio && this.chatter !== false) {
-      // Without sound, Happy talk chatters: about five syllables a second
-      // with a random vowel each and a short rest now and then.
-      const beat = t*5.2, k = Math.floor(beat), u = beat-k;
-      const noise = n => { const v = Math.sin(n*127.1+311.7)*43758.5453; return v-Math.floor(v); };
-      const rest = noise(k) < .16 || noise(Math.floor(k/6)+51) < .1;
-      const open = rest ? 0 : (.38+.62*noise(k+17))*Math.sin(Math.PI*u)**.7;
-      p.mouthOpen = mix(p.mouthOpen,open,talk);
-      p.mouthForm = mix(p.mouthForm,Math.floor(noise(k+31)*4.999),talk);
     }
     if (audio) {
       // The smile patch includes an open mouth. Speech needs the whole

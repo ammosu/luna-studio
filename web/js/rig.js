@@ -1,7 +1,8 @@
 import { armSets, fitArm, moveArms } from './arms.js';
 import { blendHead, headTurn, jawFollowX, jawFollowY, proceduralTurn, registerView } from './head.js';
 import { mesh } from './mesh.js';
-import { clamp, mix, paintedFaces, smooth, vowels } from './params.js';
+import { poseLips } from './lips.js';
+import { clamp, mix, paintedFaces, smooth } from './params.js';
 
 const rad = Math.PI / 180;
 const sides = ['L', 'R'];
@@ -100,7 +101,7 @@ function eyePoint(layer,x,y,p) {
 }
 
 // Convert desired mix weights into back-to-front source-over opacities.
-// This prevents the base eyes/mouth leaking through between two opaque patches.
+// This prevents the base eyes leaking through between two opaque patches.
 function composite(weights) {
   let remaining = 1;
   for (let i = weights.length - 1; i >= 0; i--) {
@@ -109,16 +110,6 @@ function composite(weights) {
     remaining -= w;
   }
   return weights;
-}
-
-// Measured lip bounds in the five 190 x 145 vowel patches, in slider
-// order. Match both lips and corners during speech without moving the
-// outside of the patch, where it feathers into the face.
-const lips = [[54,134,38,92],[53,135,46,78],[85,101,54,69],[55,133,45,86],[68,119,41,86]];
-function alignLip(x,lo,hi,end,a,b) {
-  if (x < lo) return x*a/lo;
-  if (x > hi) return end-(end-x)*(end-b)/(end-hi);
-  return mix(a,b,(x-lo)/(hi-lo));
 }
 
 // Each painted eye has its own pupil and highlights (including Sparkle's
@@ -142,11 +133,7 @@ function setOpacity(layers, p, faces) {
   }
   paint = clamp(paint);
   const base = 1-smooth(.6,1,paint);
-  // Active speech owns the mouth through silent rests too. Other cutouts
-  // uncover the matching eyelid or vowel above the painted expression.
-  const mouthCut = p.vowelWeights ? 1 : smooth(.15,.85,Math.max(p.mouthOpen,p.smile));
   const cut = [0,0];
-  layers.mouth.opacity.fill(p.vowelWeights ? 1 : base);
   for (const [index,side] of sides.entries()) {
     const open = lidOpen(p,side), wink = side === 'L' ? p.wink : 0;
     const eye = eyelids(open, p.eyeSmile, wink, p['eyeOpen'+side]);
@@ -176,12 +163,8 @@ function setOpacity(layers, p, faces) {
     });
     if (side === 'L') layers.eyeL_wink.opacity.fill(eye[3]);
   }
-  const weights = vowels.map((_, i) => p.mouthOpen*(1-p.smile)*
-    (p.vowelWeights?.[i] ?? Math.max(0, 1-Math.abs(i-p.mouthForm))));
-  weights.push(p.smile);
-  composite(weights);
-  [...vowels, 'smile'].forEach((name, i) => layers['mouth_'+name].opacity.fill(weights[i]));
-  for (const l of faces) if (l.opacity[0]) l.cut = [cut[0],cut[1],mouthCut,l.lidStart];
+  poseLips(layers,faces,p);
+  for (const l of faces) if (l.opacity[0]) l.cut = [cut[0],cut[1],l.mouthCut,l.lidStart];
 }
 
 export class Rig {
@@ -219,9 +202,6 @@ export class Rig {
       l.front = l.name.startsWith('hair_front') || l.name === 'hair_flyaway';
       l.brow = l.name.startsWith('brow');
       l.eye = l.name === 'eyes_half' || (l.group === 'eye' && !l.variant && !l.brow);
-      if (l.group === 'mouth' && l.w===190 && l.h===145) {
-        l.lips = lips[vowels.findIndex(v => l.name === 'mouth_'+v)];
-      }
     }
   }
   dropView(view) {
@@ -243,8 +223,6 @@ export class Rig {
   update(p, swing) {
     setOpacity(this.byName, p, this.faces);
     this.visibleFaces = this.faces.filter(l => l.opacity[0]);
-    const bounds = p.vowelWeights && !p.vowelWeights.includes(1) ?
-      lips[0].map((_,axis) => p.vowelWeights.reduce((sum,w,i) => sum+w*lips[i][axis],0)) : null;
     const [wx, wy] = this.pivots.body_waist, [hx, hy] = this.pivots.head_neck;
     const yaw = clamp(p.angleX/12,-1,1), pitch = clamp(p.angleY/12,-1,1), roll = p.angleZ*rad;
     const views = blendHead(this.byName.face,this.headViews,yaw,pitch);
@@ -271,9 +249,10 @@ export class Rig {
 
     for (const l of this.layers) {
       const { data, name, group } = l;
-      const rest = l.neutral || l.rest;
+      const rest = l.lipPose || l.neutral || l.rest;
       if (group === 'arm' || l.profile) continue;
-      if (!l.opacity[0] && !l.opacity[1] && !(fitted && l===this.byName.face)) continue;
+      // Keep the resting lip landmark current even under a fully open patch.
+      if (!l.opacity[0] && !l.opacity[1] && name!=='mouth' && !(fitted && l===this.byName.face)) continue;
       const offset = displacement(swing[name]);
       const lock = name === 'hair_acc' ? displacement(swing.hair_braid) : offset;
       l.gazeX = 15*p.eyeBallX*l.gaze;
@@ -319,11 +298,6 @@ export class Rig {
           if (l.eye) [x,y] = eyePoint(l,x,y,p);
           if (group === 'face_expr') y = paintedLid(x,y,p,l.lidStart);
           if (l.brow) y -= 19*p.browY;
-          if (bounds && l.lips) {
-            const [left,right,top,bottom] = l.lips;
-            x = l.x + alignLip(x-l.x,left,right,l.w,bounds[0],bounds[1]);
-            y = l.y + alignLip(y-l.y,top,bottom,l.h,bounds[2],bounds[3]);
-          }
 
           const hair = group === 'hair';
           const fall = smooth(390, 1390, y);

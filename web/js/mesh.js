@@ -1,5 +1,8 @@
+import { fitLips } from './lips.js';
+
 function resolution(layer) {
-  if (layer.group === 'face_expr') return [40, 36];
+  if (layer.group === 'face_expr') return [48, 38];
+  if (layer.name === 'mouth') return [18, 8];
   if (layer.name === 'eyes_half') return [32, 24];
   if (layer.group === 'mouth' && layer.variant) return [32, 24];
   if (layer.group === 'arm') return [Math.ceil(layer.w / 16), Math.ceil(layer.h / 16)];
@@ -26,5 +29,7 @@ export function mesh(layer) {
       if (j < rows) lines.push(a, c);
     }
   }
-  return { ...layer, data, rest: data.slice(), triangles: new Uint16Array(triangles), lines: new Uint16Array(lines) };
+  const result = { ...layer, data, rest: data.slice(), triangles: new Uint16Array(triangles), lines: new Uint16Array(lines) };
+  if (layer.group==='mouth' || layer.group==='face_expr') fitLips(result,cols,rows);
+  return result;
 }

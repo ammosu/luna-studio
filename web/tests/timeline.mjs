@@ -103,6 +103,41 @@ export async function checkTimeline(rig) {
   assert.equal(swing.hair_back_L,swing.hair_back_R);
   pair.stop();
   assert.equal(pair.mode,'live');
+  // A direct preset blend can be interrupted by a painted face. Preserve
+  // the vowel pair without giving it the speech override during replay.
+  const actor = new Animator(rig.armSets,()=>.5);
+  actor.chatter = false;
+  const step = dt => actor.frame(defaults,{idle:false,follow:false,breath:false,blink:false},null,dt);
+  actor.select('Happy talk');
+  step(.25);
+  actor.select('Surprised');
+  const blend = step(.125);
+  assert.deepEqual(blend.formWeights,[.5,0,0,0,.5]);
+  actor.select('Sparkle');
+  const interrupted = step(.125);
+  const lips = new Timeline(rig.armSets,springs);
+  lips.record();
+  lips.capture(0,blend,final.swing);
+  lips.capture(50,interrupted,final.swing);
+  lips.stop();
+  interrupted.formWeights.fill(0);
+  await lips.importFile(new Blob([lips.exportJSON()]));
+  lips.replay();
+  lips.playback(0);
+  const between = lips.playback(25).pose;
+  assert.deepEqual(between.formWeights,[.5,0,0,0,.5]);
+  assert.equal(between.vowelWeights,undefined);
+  rig.update(between,{});
+  // Face colors add in one pass, then the live vowels draw over them.
+  const {expr_sparkle:star,mouth_A,mouth_O} = rig.byName;
+  const visible = star.opacity[0]*(1-star.cut[2])*(1-mouth_A.opacity[0])*(1-mouth_O.opacity[0]);
+  assert.ok(Math.abs(visible-.25)<1e-6);
+  assert.equal(rig.byName.mouth_U.opacity[0],0);
+  const silent = {...a.pose,mouthOpen:0,mouthForm:0};
+  const opening = lips.interpolate(silent,{...silent,mouthOpen:1,mouthForm:4},.5);
+  assert.deepEqual(opening.formWeights,[0,0,0,0,1]);
+  assert.equal(lips.validPose({...between,formWeights:[0,1]}),false);
+  assert.equal(lips.validPose({...between,vowelWeights:[1,0,0,0,0]}),false);
   const good = pair.exportJSON();
   const legacy = JSON.parse(good);
   for (const frame of legacy.frames) {

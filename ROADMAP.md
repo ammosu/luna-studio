@@ -5,7 +5,7 @@ Status marks: `[ ]` todo, `[~]` in progress or partial, `[x]` done, `[art]` bloc
 
 ## Current priorities (set by the project lead 2026-12-13, evening)
 The user's main complaint: when the face changes state, two drawings are visible at once. Loop 3 in REVIEW.md fixed the eyes (lids now meet before the closed, smile or wink drawing swaps in; painted expressions hand their eyes to the live lids). Keep that behaviour.
-1. Transitions everywhere. Step through every expression change and motion frame by frame (33 ms) at close-up scale and remove any moment where two versions of the same feature show together or a feature pops: mouth patches (they still crossfade for about two frames), brows, blush, painted face to painted face, expression to Normal, arm pose swaps, head-view blends.
+1. [~] Transitions everywhere. Step through every expression change and motion frame by frame (33 ms) at close-up scale. Mouth registration landed in the 18:37 run. Next, fix the [double brows](web/_review/mouth-1837/brows.png) in Angry to Sad and Surprised to Angry at 99–165 ms. Check the lash and pupil overlaps during painted face changes and returns to Normal, then blush, arm pose swaps and head-view blends.
 2. The last 5% of a blink swaps the dark lash line for the browner, softer `eyes_closed` drawing. Match them in code if possible; otherwise file an art request for a closed-eye drawing that matches the open lash colour and line weight.
 3. Motion quality: Bow reads weakly, head range is only +-12 degrees, Sparkle eyes at half blink. Make motions feel hand-animated (anticipation, overshoot, settle, secondary motion).
 4. A2 body turn keyforms: art can now be requested through ART_REQUESTS.md. Design the keyform system first, then request the frames you need.
@@ -22,6 +22,7 @@ New artwork: see ART_REQUESTS.md. Requests are filled while the loop runs.
 - [x] Arm poses: wave (3 keyforms), chest, open.
 
 ## B. Rig and runtime (Codex / GPT-6.3 Astra)
+- [x] Mouth transitions. Iteration 1 (18:37 run) registered 13 lip contours, kept the resting line out of open mouths and routed preset vowels directly. [Before](web/_review/mouth-1837/before.png) and [after](web/_review/mouth-1837/after.png) show software samples every 33 ms. Recheck small openings and the lower lip highlight in Chromium.
 - [x] B1 Visual QA harness. Iteration 2 confirmed the first Chromium run in `logs/snap_1213-0259.log` and `web/_snaps/` with 66 stills including all 14 parameters, three sheets, nine GIFs and no console warnings or errors.
 - [x] B2 Eye patch ghosting. Iteration 2 masked hair in expression patches. The iteration 3 Chromium stills show a single fringe in Greet and a slightly blunt outer lash in Sleepy.
 - [x] Greet hand and bow overlap. Iteration 4 confirmed the fingers over the bow and braid over the wrist in the supplied 1.00 s Chromium still.
