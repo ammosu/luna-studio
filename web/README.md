@@ -116,7 +116,11 @@ Turn off automatic motion and sweep **Body turn** through zero. The upper ruffle
 
 The two ART-01 cutouts were registered offline to the 718 × 846 crop at (475, 759). The lace and corset were fitted separately using matching details in the paintings. The cutouts retain the new fabric inside the original opaque outline, with the shoulder overlaps, waist tip and unmatched trim left to the base drawing. Both patches use the torso grid and render between the base and the bow. A `torsoView` of −1 selects screen left and 1 selects screen right. If a patch fails to load, the base still turns.
 
-`torsoX` in `js/rig.js` projects each point before lean and lift. The neck, head and hair share the same turn offset. The bow travels farther, and the turn tapers out before the skirt begins at y=1448. The bow and hair springs follow their respective roots. A pure torso turn leaves the skirt spring at rest.
+`torsoX` in `js/rig.js` projects each point before lean and lift. The bow travels farther than the neck, and the turn tapers out before the skirt begins at y=1448. A pure torso turn leaves the skirt spring at rest.
+
+`neckChain` in `js/head.js` carries the head and hair from a moving pivot. Both neck drawings follow the torso at y=740, take 45% of the pivot displacement at y=660 and reach full displacement at y=580. The lace ends follow the skin while the pendant swings from the center. The shader shifts the existing painted shadow inside the neck outline.
+
+To inspect the bend, combine full **Yaw** and **Roll** in the same direction. Sweep **Pitch** down with one eye closed and the mouth open. Watch the jaw above the lace, then reverse **Body lean** and check that the clasp stays on the band.
 
 ### Hair and fabric motion
 

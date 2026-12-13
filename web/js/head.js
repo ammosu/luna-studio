@@ -8,12 +8,39 @@ const grid = new Map([
   ['yawLDown',[-1,1]], ['pitchDown',[0,1]], ['yawRDown',[1,1]]
 ]);
 
-// The chin sits 7 px right of the pivot and below the sides of the jaw.
-// Release the sides first so the neck edges meet the choker. Give pitch
-// a longer falloff to avoid folding the jaw during a rolling bow.
-export const jawFollowX = (dx,y) => 1-smooth(602,708,y+Math.min(40,.5*Math.abs(dx-7)));
+// Release the sides into the neck before the chin. Spread the bend over
+// the cheek as well, so the ink doesn't turn a corner just above the lace.
+export const jawFollowX = (dx,y) => 1-smooth(591,729,y+Math.min(22,.28*Math.abs(dx-7)));
 export const jawFollowY = (dx,y) => (1-smooth(592,731,y+Math.min(28,.31*Math.abs(dx-7))))*
   (1-smooth(130,228,Math.abs(dx))*smooth(408,602,y));
+
+// From the collarbones to the jaw, through a middle joint at 45%.
+// These are source rows, shared by both painted necks and the lace.
+function neckWeight(y) {
+  const u = smooth(740,580,y);
+  return u*(.8+.2*u);
+}
+
+export function neckChain(body,[hx,hy],lean,roll,[yaw,pitch]) {
+  // The roll pivot is 48 px above the base of the neck. Only the small
+  // translation of that pivot belongs here. Face depth and the rest of
+  // the rotation are local to it. Registered art already includes its turn.
+  const dx = 48*Math.sin(roll)+2.4*yaw;
+  const dy = 48*(1-Math.cos(roll))+2*pitch;
+  const c = Math.cos(lean), s = Math.sin(lean);
+  const ox = c*dx-s*dy, oy = s*dx+c*dy;
+  const [x0,y0] = body(hx,hy);
+  const pivot = [x0+ox,y0+oy];
+  function neck(x,y) {
+    const [bx,by] = body(x,y);
+    const w = neckWeight(y);
+    return [bx+ox*w,by+oy*w];
+  }
+  function head(x,y) {
+    return [pivot[0]+c*x-s*y,pivot[1]+s*x+c*y];
+  }
+  return {neck,head,pivot};
+}
 
 // Subtract only turns already present in the source mesh. Missing cells
 // and drawings fitted to neutral UVs need the live projection.
@@ -32,7 +59,7 @@ export function proceduralTurn(yaw,pitch,views) {
 function faceDepth(dx,y) {
   const distance = Math.abs(dx);
   const socket = 44 - .00048*Math.min(215,distance)**2 - 10*smooth(125,220,distance);
-  const jaw = 4 + 40*(1-smooth(28,168,distance));
+  const jaw = 4 + 40*(1-smooth(48,170,distance));
   const nose = 6*(1-smooth(0,65,distance))*smooth(450,494,y)*(1-smooth(494,550,y));
   return mix(socket,jaw,smooth(435,630,y)) + nose;
 }
@@ -53,7 +80,9 @@ function pitchTravel(dx,y,pitch,layer,back,feature) {
   }
   const socket = 47 - .0004*d*d;
   const nose = 6*(1-smooth(0,72,d))*smooth(438,490,y)*(1-smooth(490,552,y));
-  const chin = 32 - 22*smooth(4,114,d);
+  // Keep the lower jaw on a shallow arc. A steep drop in depth across
+  // the chin compresses the far outline when pitch and roll combine.
+  const chin = 27 - 12*smooth(4,128,d);
   const depth = mix(socket,chin,smooth(446,637,y)) + nose;
   const temple = feature ? 0 : smooth(105,150,d)*smooth(315,460,y);
   return mix(depth,8,temple) - shortening;

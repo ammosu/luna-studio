@@ -6,7 +6,7 @@ Status marks: `[ ]` todo, `[~]` in progress or partial, `[x]` done, `[art]` bloc
 ## Current priorities (set by the project lead 2026-12-13, late evening)
 The user asked to keep improving the character using REFERENCE_NOTES.md (technique notes from a mature project of the same kind). Read it first. Implement ideas from scratch in Luna's style; copy nothing.
 Keep the "close first, then swap" eye behaviour from loop 3 and the transition fixes from the evening loop.
-1. One idea from REFERENCE_NOTES.md per iteration, highest visible gain first. Section 2 landed in the 20:40 run. Next is section 1 (body → neck → head chain, then widen the head range toward yaw 20 / pitch 15 if the painted head views allow), followed by section 4 (eye-highlight jelly, lash wiggle, chained pendulums), section 5 (depth cues) and section 3 (parameter-shaped brows).
+1. One idea from REFERENCE_NOTES.md per iteration, highest visible gain first. Section 2 landed in the 20:40 run and the section 1 neck chain in the 21:26 run. Check the far jaw and temple before widening the head range toward yaw 20 / pitch 15. Next independent work is section 4 (eye-highlight jelly, lash wiggle, chained pendulums), followed by section 5 (depth cues) and section 3 (parameter-shaped brows).
 2. Before and after each change, compare close-ups at neutral and at both turn extremes with a blink and an open mouth. Reject a change that makes any of them worse.
 3. Remaining transition problems listed at the end of REVIEW.md.
 4. A2 landed in the 21:02 run. Section 6 (mouth from parts) still needs art. File a request in ART_REQUESTS.md if you judge it worth it.
@@ -22,7 +22,8 @@ New artwork: see ART_REQUESTS.md. Requests are filled while the loop runs.
 - [x] Arm poses: wave (3 keyforms), chest, open.
 
 ## B. Rig and runtime (Codex / GPT-6.3 Astra)
-- [~] Body → neck → head (section 1). A2 now gives the neck, head and hair a common turn offset. Next, bend the neck in tiers and check the painted jaw shadow during [combined turns](web/_review/torso-2102/lean.png) before extending the head limits.
+- [x] Body → neck → head (section 1). Iteration 2 (21:26 run) tied the head and hair to a bending neck and moved the [painted shadow and lace](web/_review/neck-2126/jaw.png) with the jaw. Across 108 poses, minimum triangle area rose from 5.5% to 18.3% of rest.
+- [ ] Wider head range. Hold at ±12° until the far jaw retains its line weight on [downward diagonals](web/_review/neck-2126/lean.png) and the right lash clears the ear. Repeat the [blink comparison](web/_review/neck-2126/blink.png) in Chromium before increasing yaw or pitch.
 - [x] Fringe readability and cast shadow (section 2). Iteration 1 (20:40 run) kept brows and open lash tips visible through moving locks. Across 378 [painted poses](web/_review/fringe-2040/painted.png) the largest sampled gaps were 0.64 source px at the brows and 1.56 at the lashes. Recheck [turns and blinks](web/_review/fringe-2040/turns.png) in Chromium.
 - [x] Cheek transitions. Iteration 4 (19:55 run) curved the painted eye cuts around the nose and kept [Sad's lower tears](web/_review/cheeks-1955/tears.png) intact. [One-sided blinks](web/_review/cheeks-1955/blink.png) no longer split Shy's blush down the middle. Offscreen ANGLE checks passed. Chromium playback is pending.
 - [x] Peace, Idea and Cheer hand transitions. Iteration 5 (20:17 run) aligned the wrists and cuff jewels and switched the hand and bow together on [entry](web/_review/hands-2017/entry.png) and [release](web/_review/hands-2017/exit.png). Maximum jewel gap was 3.11 source px over 104 samples. The [right Cheer sleeve seam](web/_review/hands-2017/seam.png) is closed in memory.

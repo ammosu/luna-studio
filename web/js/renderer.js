@@ -41,6 +41,7 @@ uniform sampler2D art;
 uniform sampler2D eyeWhite;
 uniform sampler2D bangs;
 uniform vec4 fringe;
+uniform vec2 jawShadow;
 uniform vec4 maskRect;
 uniform float maskWeight;
 uniform bool mouthPatch;
@@ -81,7 +82,28 @@ void main(){
     color = d < .3 ? vec4(1.,.35,.18,1.) : vec4(1.);
     return;
   }
-  vec4 pixel = texture(art,tex);
+  vec2 uv = tex;
+  float bias = 0.;
+  if (mode == ${skinPass}) {
+    // Only the interior of the painted neck. Keep the jaw ink, both
+    // outlines and the overlap below the lace at their original UVs.
+    float d = skin.x-838.;
+    float under = smoothstep(648.,669.,skin.y+.52*abs(d));
+    float t = clamp(d/65.,-1.,1.);
+    float mask = under*(1.-t*t)*(1.-smoothstep(691.,705.,skin.y));
+    vec2 offset = mask*jawShadow;
+    // A fractional linear map fixes both edges while the center slides.
+    offset.x /= 1.-t*jawShadow.x/65.;
+    float edge = 649.-.44*abs(d-offset.x);
+    offset.y = min(offset.y,max(0.,skin.y-edge));
+    uv -= offset / vec2(textureSize(art,0));
+    // At a steep diagonal the mip filter can average away the entire
+    // jaw stroke. Keep some of the finer mip only along that stroke.
+    float line = abs(skin.y+.51*abs(d)-643.);
+    bias = -.8*(1.-smoothstep(3.,10.,line))*(1.-smoothstep(75.,115.,abs(d)))
+            *smoothstep(0.,7.,jawShadow.y);
+  }
+  vec4 pixel = texture(art,uv,bias);
   if (mode == ${maskPass}) {
     color = pixel;
     return;
@@ -239,7 +261,7 @@ export class Renderer {
     const prog = program(gl);
     this.u = {};
     for (const key of ['view','mode','opacity','handoff','maskRect','maskWeight','mouthPatch','faceCut',
-      'starCenters','starSweep','pointSize','blush','eyeWhite','bangs','fringe']) {
+      'starCenters','starSweep','pointSize','blush','eyeWhite','bangs','fringe','jawShadow']) {
       this.u[key] = gl.getUniformLocation(prog,key);
     }
     gl.uniform1i(this.u.eyeWhite,1);
@@ -524,7 +546,11 @@ export class Renderer {
         gl.activeTexture(gl.TEXTURE0);
         gl.uniform4f(u.maskRect,(l.x+l.gazeX-m.x)/m.w,(l.y+l.gazeY-m.y)/m.h,l.w/m.w,l.h/m.h);
       } else gl.uniform4f(u.maskRect,0,0,0,0);
-      if (l.group==='head') gl.uniform1i(u.mode,skinPass);
+      if (l.group==='head') {
+        gl.uniform1i(u.mode,skinPass);
+        if (l.profile || l===rig.byName.face) gl.uniform2fv(u.jawShadow,rig.jawShadow);
+        else gl.uniform2f(u.jawShadow,0,0);
+      }
       this.drawMesh(l);
       if (l.group==='head') gl.uniform1i(u.mode,0);
       if (l.cut) gl.uniform4f(u.faceCut,0,0,0,0);

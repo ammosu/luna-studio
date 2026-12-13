@@ -1611,6 +1611,51 @@ function checkPaintedViews() {
 }
 checkPaintedViews();
 
+// A positive triangle area alone missed a disappearing jaw line when
+// all three head angles peaked together outside of Bow.
+function checkNeckChain() {
+  const {face,neck,choker,torso} = layers;
+  let minArea = 1, seam = 0, lace = 0, count = 0;
+  for (const angleX of [-12,0,12]) for (const angleY of [-12,0,12]) {
+    for (const angleZ of [-12,0,12]) for (const bow of [0,1]) for (const bodyAngleZ of [-8,8]) {
+      const body = {...neutral,bodyAngleZ,bodyAngleX:-15*Math.sign(bodyAngleZ),bow};
+      rig.update(body,{});
+      const shoulder = projected(neck,840,785);
+      const chest = projected(torso,840,785);
+      const root = rig.debugPoints[1];
+      rig.update({...body,angleX,angleY,angleZ,eyeOpenL:0,mouthOpen:1},{});
+      assert.deepEqual(projected(neck,840,785),shoulder);
+      assert.deepEqual(projected(torso,840,785),chest);
+      if (angleZ) assert.ok((rig.debugPoints[1][0]-root[0])*Math.sign(angleZ)>6);
+      if (angleX) assert.ok(rig.jawShadow[0]*Math.sign(angleX)>10);
+      if (angleY) assert.ok(rig.jawShadow[1]*Math.sign(angleY)>5);
+      for (const l of [face,neck,choker]) {
+        const t = l.triangles;
+        for (let i=0;i<t.length;i+=3) {
+          const a=4*t[i], b=4*t[i+1], c=4*t[i+2];
+          const area = d => (d[b]-d[a])*(d[c+1]-d[a+1])-(d[b+1]-d[a+1])*(d[c]-d[a]);
+          minArea = Math.min(minArea,area(l.data)/area(l.rest));
+        }
+      }
+      for (const x of [766,916]) for (let y=605;y<=705;y+=5) {
+        const [u,v] = projected(neck,x,y);
+        const gap = l => {
+          const [a,b] = projected(l,x,y);
+          return Math.hypot(u-a,v-b);
+        };
+        seam = Math.max(seam,gap(face));
+        if (y>=665 && y<=695) lace = Math.max(lace,gap(choker));
+      }
+      count++;
+    }
+  }
+  assert.ok(minArea>.16 && seam<1 && lace<1.5,'neck bend '+[minArea,seam,lace]);
+  console.log(count+' neck poses passed. Minimum area '+(100*minArea).toFixed(1)+
+    '%, neck gap '+seam.toFixed(2)+' px, lace gap '+lace.toFixed(2)+' px.');
+  rig.update(neutral,{});
+}
+checkNeckChain();
+
 function checkHeadViews() {
   const grid = [
     ['yawLUp','pitchUp','yawRUp'],
@@ -1734,7 +1779,7 @@ function traceDraw(model,pose) {
   const clearPlane = [0,0,0,0];
   let handoff = clearPlane;
   let cut = clearPlane, expectedSum;
-  let starCenters, starSweep;
+  let starCenters, starSweep, jawShadow;
   const arms = Object.values(model.visibleArms).filter(sets=>sets.length>1);
   const pending = arms.flat();
   const parts = [];
@@ -1760,7 +1805,10 @@ function traceDraw(model,pose) {
       if (key==='mode') mode=n;
       if (key==='bangs') sampler=n;
     },
-    uniform1f(){}, uniform2f(_,x,y){ opacity=x; over=y; },
+    uniform1f(){}, uniform2f(key,x,y){
+      if (key==='jawShadow') jawShadow=[x,y];
+      else { opacity=x; over=y; }
+    },
     uniform4f(key,...args){
       if (key==='fringe') {
         const {data} = model.visibleHead[0];
@@ -1773,7 +1821,10 @@ function traceDraw(model,pose) {
       if (key==='starCenters') starCenters=args;
       if (key==='starSweep') starSweep=args;
     },
-    uniform2fv(_,value){ opacity=value[0]; },
+    uniform2fv(key,value){
+      if (key==='jawShadow') jawShadow=value;
+      else opacity=value[0];
+    },
     drawElements(){
       assert.ok(uploads.has(bound.data),'stale vertices for '+bound.name);
       assert.deepEqual(cut,bound.cut ?? clearPlane,'expression mask leaked into '+bound.name);
@@ -1805,6 +1856,9 @@ function traceDraw(model,pose) {
         return;
       }
       assert.equal(mode,bound.group==='head' ? 5 : 0,'shadow on '+bound.name);
+      if (mode===5) {
+        assert.deepEqual(jawShadow,bound.profile || bound===model.byName.face ? model.jawShadow : [0,0]);
+      }
       if (bound.cut) {
         if (model.stars) {
           const sign = bound===model.byName.expr_sparkle ? 1 : -1;
@@ -1855,7 +1909,7 @@ function traceDraw(model,pose) {
     gl,rig:model,targets:['sum','arm'].map(buffer=>({buffer,image:buffer})),
     fringe:{image:'fringe',buffer:'fringe'},
     u:{handoff:'handoff',faceCut:'faceCut',starCenters:'starCenters',starSweep:'starSweep',
-      mode:'mode',bangs:'bangs',fringe:'fringe'},
+      mode:'mode',bangs:'bangs',fringe:'fringe',jawShadow:'jawShadow'},
     background:{},canvas:{width:960,height:1120},resize(){}
   });
   renderer.resetCamera();

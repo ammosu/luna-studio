@@ -1,7 +1,7 @@
 import { armSets, fitArm, moveArms } from './arms.js';
 import { browOffsets } from './brows.js';
 import { alignEye, eyeBlend, shutLash, starReveal } from './eyes.js';
-import { blendHead, headTurn, jawFollowX, jawFollowY, proceduralTurn, registerView } from './head.js';
+import { blendHead, headTurn, jawFollowX, jawFollowY, neckChain, proceduralTurn, registerView } from './head.js';
 import { mesh } from './mesh.js';
 import { poseLips } from './lips.js';
 import { clamp, mix, paintedFaces, smooth, torsoTurn } from './params.js';
@@ -14,9 +14,8 @@ const sides = ['L', 'R'];
 // move the waist. Ease the twist out above the skirt and keep the shoulder
 // stubs shallow so the far panel narrows as the near one comes into view.
 function torsoX(dx,y,turn,kind) {
-  if (!turn || (kind!=='head' && y>=1448)) return dx;
-  // Carry the whole head from the neck, including the long locks.
-  if (kind==='head' || y<=720) return dx+torsoTurn.neck*turn;
+  if (!turn || y>=1448) return dx;
+  if (y<=720) return dx+torsoTurn.neck*turn;
   // The jewel is rigid, but the far loop turns away from the viewer.
   if (kind==='bow') return dx+turn*(torsoTurn.bow-12*smooth(30,170,Math.abs(dx))-.034*turn*dx);
   const height = 1-smooth(1090,1448,y);
@@ -236,24 +235,27 @@ export class Rig {
   update(p, swing) {
     const eyes = setOpacity(this.byName, p, this.faces);
     this.visibleFaces = this.faces.filter(l => l.opacity[0]);
-    const [wx, wy] = this.pivots.body_waist, [hx, hy] = this.pivots.head_neck;
+    const [wx, wy] = this.pivots.body_waist, [hx] = this.pivots.head_neck;
     const yaw = clamp(p.angleX/12,-1,1), pitch = clamp(p.angleY/12,-1,1), roll = p.angleZ*rad;
     const views = blendHead(this.byName.face,this.headViews,yaw,pitch);
     const fallback = proceduralTurn(yaw,pitch,views);
+    // The soft V is painted on the face crop, roughly 40 px below the
+    // chin. Carry it across the bent skin without moving the neck outline.
+    this.jawShadow = [18*fallback[0]+32*Math.sin(roll), 7*fallback[1]];
     const fitted = views.some(l=>l.profile);
     this.visibleHead = this.byName.face.opacity[0] ? [this.byName.face,...views] : views;
     const lean = rad*p.bodyAngleZ, turn = clamp(p.bodyAngleX/torsoTurn.limit,-1,1);
     const stretch = .01*p.breath - .115*p.bow;
     const body = (x, y, kind) => {
       const dx = torsoX(x-wx,y,turn,kind);
-      const lift = kind === 'head' ? hy : y;
-      y += Math.min(0, lift-wy)*stretch;
+      y += Math.min(0, y-wy)*stretch;
       const weight = 1 - smooth(wy, 2500, y);
       const c = Math.cos(lean*weight), s = Math.sin(lean*weight);
       const dy = y-wy;
       return [wx + c*dx - s*dy, wy + s*dx + c*dy - p.lift];
     };
-    this.debugPoints = [body(wx,wy), body(hx,hy,'head')];
+    const {neck,head,pivot} = neckChain(body,this.pivots.head_neck,lean,roll,fallback);
+    this.debugPoints = [body(wx,wy), pivot];
     this.visibleArms = { L: [], R: [] };
     for (const side of sides) {
       const sets = this.armSets.filter(set => set.side === side);
@@ -283,7 +285,7 @@ export class Rig {
       for (let i = 0; i < data.length; i += 4) {
         let x = rest[i], y = rest[i+1];
         const v = rest[i+3];
-        if (group === 'body' && name !== 'neck') {
+        if (group === 'body' && name !== 'neck' && name !== 'choker') {
           if (name === 'skirt_front') {
             // Delay the lace behind the upper folds. The rear folds at
             // the leg openings meet the pinned stocking outlines.
@@ -297,11 +299,6 @@ export class Rig {
             x += offset.x*hem + offset.bendX*fold - clamp((x-wx)/540,-1,1)*dy*.45;
             y += dy;
           }
-          if (name === 'choker') {
-            const [dx,dy] = pendant(l,x,y,offset);
-            x += dx;
-            y += dy;
-          }
           if (name === 'chest_bow') {
             const tails = smooth(877,1056,y);
             x += offset.x*tails;
@@ -309,6 +306,21 @@ export class Rig {
           }
           [x,y] = body(x,y,name==='chest_bow' ? 'bow' : undefined);
         } else {
+          // The lace follows the same surface as the two neck crops.
+          // Below the clasp the pendant swings freely in the torso frame.
+          let lace;
+          if (name==='choker') {
+            const [px,py] = pendant(l,x,y,offset);
+            const [cx] = l.anchor_top_center;
+            // Follow the ends closely but carry the lace pattern from
+            // its centerline, keeping the rings and the moon round.
+            const edge = smooth(18,70,Math.abs(x-cx));
+            const u = mix(cx,x,edge), v = mix(690,Math.min(y,704),edge);
+            const [bx,by] = body(x+px,y+py), [ax,ay] = body(u,v);
+            lace = [bx-ax,by-ay];
+            x = u;
+            y = v;
+          }
           x += l.gazeX;
           y += l.gazeY;
           if (l.eye) [x,y] = eyePoint(l,x,y,eyes[+(x>=836)]);
@@ -323,7 +335,7 @@ export class Rig {
           const fall = smooth(390, 1390, y);
           const back = l.back ? smooth(110, 970, y) : 0;
           const follow = 1 - .74*back - (hair && !l.back ? .33*fall : 0);
-          const attached = group === 'head' || name === 'neck' || group === 'mouth';
+          const attached = group === 'head' || name === 'neck' || name === 'choker';
           const a = roll * follow;
           const c = Math.cos(a), s = Math.sin(a);
           const dx = x-hx;
@@ -336,7 +348,7 @@ export class Rig {
             tx = mix(tx,cx,cheek);
             ty = mix(ty,cy,cheek);
           }
-          let xx = hx + c*tx - s*ty, yy = hy + s*tx + c*ty;
+          let xx = c*tx - s*ty, yy = s*tx + c*ty;
           if (hair) {
             const [sx,sy] = hairMotion(l,lock,x,y,v);
             xx += sx;
@@ -344,12 +356,16 @@ export class Rig {
           }
           if (attached) {
             // All overlapping crops release the jaw into the same neck.
-            const [bx,by] = body(x,y);
-            [xx,yy] = body(xx,yy,'head');
+            const [bx,by] = neck(x,y);
+            [xx,yy] = head(xx,yy);
             x = mix(bx,xx,jawFollowX(dx,y));
             y = mix(by,yy,jawFollowY(dx,y));
+            if (lace) {
+              x += lace[0];
+              y += lace[1];
+            }
           } else {
-            [x,y] = body(xx,yy,'head');
+            [x,y] = head(xx,yy);
           }
         }
         data[i] = x;
