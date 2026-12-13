@@ -930,7 +930,7 @@ function checkSecondaryMotion() {
     return [x/n,y/n];
   }
   let drift = 0, tieGap = 0;
-  for (const name of ['Bounce','Shake head','Look around']) {
+  for (const name of ['Bounce','Shake head','Look around','Nod']) {
     const frames = sample(name,120);
     for (const m of frames) {
       rig.update(neutral,m);
@@ -970,6 +970,9 @@ function checkSecondaryMotion() {
         near(m.chest_bow.x,0);
         near(m.skirt_front.x,0);
       }
+    } else if (name==='Nod') {
+      assert.ok(frames[3].hair_braid.y < -6 && frames[6].hair_braid.y > 6);
+      assert.ok(Math.abs(frames[15].hair_braid.y)<1);
     } else {
       // Measure the actual mesh relative to the moving body. Pure lift
       // should trail downward on ascent and kick up on landing.
@@ -1364,6 +1367,79 @@ function projected({rest:r,data:d,triangles:t},x,y) {
 }
 const projectedX = (layer,x,y) => projected(layer,x,y)[0];
 const projectedY = (layer,x,y) => projected(layer,x,y)[1];
+
+function checkHeadBeats() {
+  const actor = new Animator(rig.armSets);
+  const frame = (dt,base=defaults) => actor.frame(base,manual,null,dt);
+  // Measure the two dips in the moving skin and bodice, including the
+  // neck pivot and delayed shoulders. The waist should stay planted.
+  actor.play('Nod');
+  const dips = [];
+  for (let i=0;i<=124;i++) {
+    const p = frame(i ? .01 : 0);
+    rig.update(p,{});
+    dips.push({
+      pitch:p.angleY, nose:projectedY(layers.face,836,490)-490,
+      jewel:projectedY(layers.chest_bow,843,835)-835
+    });
+    near(projectedY(layers.torso,832,1500),1500,.1);
+    if (p.angleY>4) assert.ok(p.eyeBallY<-.12 && p.eyeBallY>-.4);
+  }
+  const peak = (key,start,end) => dips.slice(start,end).reduce((at,p,i) =>
+    p[key]>dips[at][key] ? start+i : at,start);
+  const a = peak('nose',0,55), b = peak('nose',55,110);
+  assert.ok(dips[8].pitch<-.8 && dips[58].pitch<0 && dips[105].pitch<0);
+  assert.ok(dips[a].nose>50 && dips[b].nose>dips[a].nose*.4 && dips[b].nose<dips[a].nose*.6);
+  for (const [start,end] of [[0,55],[55,110]]) {
+    const delay = peak('jewel',start,end)-peak('pitch',start,end);
+    assert.ok(delay>=3 && delay<=7,'shoulders should trail the head');
+  }
+  assert.ok(dips[35].jewel>7 && dips[82].jewel>3 && dips[82].jewel<5);
+
+  actor.reset();
+  actor.play('Shake head');
+  const turns = [];
+  for (let i=0;i<=160;i++) {
+    const p = frame(i ? .01 : 0);
+    if (Math.abs(p.angleX)>3) assert.ok(p.eyeBallX*p.angleX<0 && Math.abs(p.eyeBallX)<.5);
+    turns.push(p);
+  }
+  const peaks = turns.flatMap(({angleX:x},i) =>
+    Math.abs(x)>2 && Math.abs(x)>Math.abs(turns[i-1].angleX) &&
+    Math.abs(x)>=Math.abs(turns[i+1].angleX) ? [i] : []);
+  assert.equal(peaks.length,4);
+  const [left,right,back,last] = peaks;
+  assert.ok(right-left>back-right && back-right>last-back);
+  assert.ok(turns[left].angleX< -9 && turns[right].angleX>10);
+  assert.ok(turns[back].angleX> -8 && turns[back].angleX< -6);
+  assert.ok(turns[last].angleX>3 && turns[last].angleX<5);
+  assert.ok(turns[left].angleY>1 && turns[left+6].angleZ<turns[left].angleZ);
+
+  // A soft stop has vanishing acceleration as well as velocity. Check
+  // the last millisecond and an interruption over a held wink.
+  for (const [name,key,next] of [['Nod','angleY','Shake head'],['Shake head','angleX','Nod']]) {
+    actor.reset();
+    actor.play(name);
+    const end = actor.duration;
+    assert.ok(Math.abs(frame(end-.001)[key])<1e-6);
+    assert.deepEqual(frame(.002),neutral);
+    const base = {...defaults,[key]:7,eyeOpenR:.5};
+    actor.select('Wink');
+    const held = frame(.25,base);
+    actor.play(name);
+    const high = frame(name==='Nod' ? .305 : .525,base);
+    assert.ok(high[key]>11 && high[key]<12,'held turn clipped');
+    actor.play(next);
+    assert.deepEqual(frame(0,base),high);
+    rig.update(frame(.3,base),{});
+    assert.equal(layers.eyeL_wink.opacity[0],1);
+    assert.deepEqual(frame(2,base),held);
+  }
+  rig.update(neutral,{});
+  console.log('Nod nose travel '+dips[a].nose.toFixed(1)+' / '+dips[b].nose.toFixed(1)+
+    ' px. Shake reversals at '+peaks.map(i=>10*i).join(', ')+' ms.');
+}
+checkHeadBeats();
 
 function checkBow() {
   const {chest_bow:gem,torso,hair_braid:braid,hair_acc:tie} = layers;

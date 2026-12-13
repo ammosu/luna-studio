@@ -16,6 +16,19 @@ const bowShut = .4;
 const spread = [[0,0],[.22,0],[.55,4],[.88,1],[1.16,2],[2.4,0]];
 const extend = [[0,0],[.25,0],[.6,3],[.92,0],[1.2,1],[2.4,0]];
 
+// Each key is a reversal or a rest. Match acceleration on the two
+// sides of a reversal, using the gentler of the two cubic eases.
+// The first and last keys meet the stationary pose at zero acceleration.
+function beats(keys) {
+  return keys.map(([t,x],i) => {
+    const curvature = ([time,y]) => 3*(y-x)/(time-t)**2;
+    const left = i ? curvature(keys[i-1]) : 0;
+    const right = i+1<keys.length ? curvature(keys[i+1]) : 0;
+    const bend = left*right>0 ? Math.sign(left)*Math.min(Math.abs(left),Math.abs(right)) : 0;
+    return [t,x,bend];
+  });
+}
+
 // Times in seconds. Numeric channels run over the live pose. A pose can
 // be held for the whole motion or switch at a series of crossfade centers.
 const tracks = {
@@ -63,7 +76,13 @@ const tracks = {
     lift: [[0,0],[.4,-6],[.6,16],[.82,-3],[1,0]],
     elbowR: [[0,0],[.42,-4],[.62,5],[.84,0],[2.3,0]]
   },
-  Nod: { angleY: [[0,0],[.23,11],[.49,-2],[.75,10],[1.1,0]] },
+  Nod: {
+    // Lift the chin a little before the accent. The shoulders follow
+    // late, then the smaller answer unwinds through a soft overshoot.
+    angleY: beats([[0,0],[.085,-1.15],[.305,11],[.58,-1.5],[.77,5.4],[1.055,-.52],[1.24,0]]),
+    bow: beats([[0,0],[.12,0],[.355,.105],[.5,0],[.825,.048],[1.12,0]]),
+    angleZ: beats([[0,0],[.37,-1.25],[.65,.42],[.855,-.44],[1.18,0]])
+  },
   'Tilt head': { angleZ: [[0,0],[.52,-10],[.86,-10],[1.58,10],[1.91,10],[2.48,0]],
     smile: [[0,0],[.44,.72],[1.95,.72],[2.48,0]] },
   Bow: {
@@ -79,7 +98,13 @@ const tracks = {
     eyeBallX: [[0,0],[.25,-1],[.96,-1],[1.49,1],[2.16,1],[2.65,0]] },
   Bounce: { lift: [[0,0],[.16,-22],[.44,79],[.72,-12],[.97,0]],
     armL: [[0,0],[.49,7],[.95,0]], armR: [[0,0],[.49,7],[.95,0]] },
-  'Shake head': { angleX: [[0,0],[.2,-10],[.53,10],[.86,-10],[1.18,9],[1.45,0]] }
+  'Shake head': {
+    // A broad sweep, a shorter return and a small recoil. Let the
+    // chin trace an arc and the tilt reverse after the horizontal turn.
+    angleX: beats([[0,0],[.2,-10],[.525,10.6],[.81,-7.7],[1.07,4.4],[1.35,-.7],[1.56,0]]),
+    angleY: beats([[0,0],[.24,2.3],[.39,.4],[.56,1.9],[.72,.3],[.87,1.1],[1.45,0]]),
+    angleZ: beats([[0,0],[.27,-1.1],[.6,1.2],[.88,-.8],[1.16,.42],[1.51,0]])
+  }
 };
 const singleWave = {
   angleZ: tracks.Wave.angleZ,
@@ -98,15 +123,36 @@ const raisedWave = {
 };
 const poseFade = .24;
 const keyformFade = .1;
+const counterTurns = {
+  Nod: { angle:'angleY', gaze:'eyeBallY', gain:.032 },
+  'Shake head': { angle:'angleX', gaze:'eyeBallX', gain:.043 }
+};
+const limits = Object.fromEntries(controls.map(([key,,,max]) => [key,max]));
+
+// A held turn or departing motion can already use part of this axis.
+// Keep the initial speed, then compress a full turn into the remaining
+// angle. A swing back toward center has the full range available.
+function fitTurn(base,delta,limit) {
+  const used = clamp(Math.sign(delta)*base/limit);
+  if (!used) return delta;
+  const room = limit*(1-used);
+  return delta*room/(room+used*Math.abs(delta));
+}
+
 const waveWeight = poses => (poses.armR_wave || 0) + (poses.armR_wave_in || 0) + (poses.armR_wave_out || 0);
 export const expressionNames = Object.keys(expressions);
 export const motionNames = Object.keys(tracks);
 
 function sample(keys, t) {
   for (let i = 1; i < keys.length; i++) {
-    const [end, b] = keys[i];
-    const [start, a] = keys[i - 1];
-    if (t <= end) return mix(a, b, smooth(start, end, t));
+    const [end, b, cb] = keys[i];
+    if (t > end) continue;
+    const [start, a, ca] = keys[i - 1];
+    if (ca === undefined) return mix(a, b, smooth(start, end, t));
+    // Quintic Hermite with zero endpoint speeds. ca and cb are half
+    // accelerations in seconds, so scale them by the interval squared.
+    const u = (t-start)/(end-start);
+    return mix(a,b,u**3*(10-15*u+6*u*u)) + (u*(1-u)*(end-start))**2*mix(ca,cb,u);
   }
   return 0;
 }
@@ -274,8 +320,19 @@ export class Animator {
         const release = key==='bow' || key==='angleY' ? this.recovery : .2;
         this.offset[key] = value * (1 - smooth(0,release,elapsed));
       }
+      const counter = counterTurns[this.motion];
       for (const [key, keys] of Object.entries(this.track)) {
-        this.offset[key] = (this.offset[key] || 0) + sample(keys, elapsed);
+        const previous = this.offset[key] || 0;
+        let delta = sample(keys, elapsed);
+        if (counter && key.startsWith('angle')) {
+          delta = fitTurn(p[key]+previous,delta,limits[key]);
+          // Only counter the added turn. Keep the user's gaze and the
+          // outgoing motion's release in the same blend as the head.
+          if (key===counter.angle) {
+            this.offset[counter.gaze] = (this.offset[counter.gaze] || 0) - delta*counter.gain;
+          }
+        }
+        this.offset[key] = previous + delta;
       }
       // Bridge two shut poses. Otherwise the outgoing gesture releases
       // at 200 ms, before the new one has finished closing the eyes.
