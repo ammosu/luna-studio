@@ -1,3 +1,4 @@
+import { browMask } from './brows.js';
 import { mix, smooth } from './params.js';
 
 // Luna's highlight crops repeat pixels from the irises. Only the upper
@@ -103,7 +104,7 @@ function faceWeight(layer,x,y,i) {
   // A second curl tip is painted across the right cheek, just above
   // the sweat drop. Keep the real curl on the moving hair layer.
   const curl = smooth(945,955,x)*smooth(472,496,y)*(1-smooth(505,524,y));
-  return cheek*nose*(1-strand)*(1-curl)*(1-smooth(596,611,y));
+  return cheek*nose*(1-strand)*(1-curl)*(1-smooth(596,611,y))*browMask(layer,x+.5,y+.5);
 }
 
 // Fine strands cross the outer lashes. When the fringe swings away the

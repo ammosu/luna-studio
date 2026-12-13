@@ -63,6 +63,12 @@ To inspect a glance, select **Normal**, center both gaze sliders, leave **Mouse 
 
 To check gaze during a blink, turn off automatic motion, set **Gaze X** to either extreme and lower each eye from 1 to 0. Both pupils should hold their horizontal position until the lids cover them. **Sleepy** uses the same half-lids at 0.5. The loader opens the painted eye interiors in memory using the `[x, upper, lower]` canvas coordinates in `js/patches.js`. The original iris layers move behind those openings.
 
+### Brow transitions
+
+`js/brows.js` measures each brow separately every 10 canvas pixels, starting at x=680 on the left and x=870 on the right. During expression changes, the live brows and the upper rows of each painted face follow the same weighted curves. The loader masks the shadow of the original fringe above the eyelids. Where strands covered different parts of the drawings, the aligned live brow fills the gaps during the blend.
+
+With automatic motion off, zoom in and switch from **Surprised** to **Angry**, then **Sad**. Follow the line between the bangs as the inner ends rise. Try **Sparkle** to **Angry** with one eye closed, then interrupt the change with **Normal**. The brow should travel as a single line, independently of the blink and mouth.
+
 ## Motions
 
 - **Wave** raises the screen-right hand and swings it three times.

@@ -87,12 +87,14 @@ export function fitLips(layer,cols,rows) {
     }
   }
   data.set(rest);
-  layer.lips = {shape,pins,posed:rest.slice()};
+  layer.lips = {shape,pins};
 }
 
 function deform(layer,target) {
-  const {shape,pins,posed} = layer.lips;
+  const {shape,pins} = layer.lips;
   const {rest} = layer;
+  // Copy only after the brow fit has finished shaping the upper rows.
+  const posed = layer.lips.posed ??= rest.slice();
   for (const {index,k,weight,t,vertical} of pins) {
     const [x,a,b] = shape.points[k], [tx,ta,tb] = target[k];
     posed[index] = rest[index]+(tx-x)*weight;

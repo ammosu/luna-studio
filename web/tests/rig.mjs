@@ -211,6 +211,12 @@ function checkFacePatches() {
     const alpha = (x,y) => dst[4*((y-l.y)*l.w+x-l.x)+3];
     if (l.name==='expr_sparkle') {
       for (const x of [737,933]) assert.ok(alpha(x,430)>245,'missing gold star');
+      // The fringe shadow above the high brows would descend with them.
+      for (const [x,y] of [[738,310],[929,314]]) {
+        assert.ok(src[4*((y-l.y)*l.w+x-l.x)+3]>0);
+        assert.equal(alpha(x,y),0,'moving fringe shadow');
+      }
+      for (const x of [744,915]) assert.ok(alpha(x,326)>245,'lost brow ink');
     }
     if (l.name==='expr_sad') assert.ok(alpha(958,540)>220,'missing tear');
     if (l.name==='expr_troubled') assert.ok(alpha(946,547)>220,'missing sweat drop');
@@ -1592,7 +1598,44 @@ function checkPaintedExpressions() {
 }
 checkPaintedExpressions();
 
-function checkLipTransitions() {
+// Independent ink centroids from the PNGs, sampled between the bangs.
+// Project through the actual mesh triangles on both sides of the face.
+const browSamples = [738.5,744.5,750.5,905.5,915.5,923.5];
+const browInk = {
+  live:          [337.8,338.9,340.5,342.6,339.2,337.5],
+  expr_angry:    [373.9,376.5,379.2,384,380,377],
+  expr_shy:      [351.4,350.5,349,346.6,348.5,349.7],
+  expr_sad:      [354,353,351.7,348,350.4,351.6],
+  expr_troubled: [350.6,349.5,348,343.8,346.5,348.5],
+  expr_smug:     [355.2,357.1,358.8,361.4,358.5,356.1],
+  expr_sparkle:  [326.4,326,326,325.8,325.1,324.9]
+};
+function checkBrows(frame) {
+  let worst = 0;
+  for (const live of [layers.brow_L,layers.brow_R]) {
+    if (live.opacity[0]) checkTriangles(live,'brow transition',frame);
+    if (rig.visibleFaces.length>1) assert.ok(live.opacity[0]>0,'missing brow behind the fringe');
+  }
+  for (const [i,x] of browSamples.entries()) {
+    const live = i<3 ? layers.brow_L : layers.brow_R;
+    const points = [];
+    for (const layer of [live,...rig.visibleFaces]) {
+      if (!layer.opacity[0]) continue;
+      const y = browInk[layer===live ? 'live' : layer.name][i];
+      const [u,v] = projected(layer,x,y);
+      for (const [a,b] of points) {
+        const gap = Math.hypot(u-a,v-b);
+        assert.ok(gap<1,layer.name+' brow split by '+gap+' px at '+x+' on frame '+frame);
+        worst = Math.max(worst,gap);
+      }
+      points.push([u,v]);
+    }
+    assert.ok(points.length,'missing brow');
+  }
+  return worst;
+}
+
+function checkFaceTransitions() {
   // Independently sampled left corner, center of each rim, right corner.
   // Sample the rendered triangles so a missed mesh pin or a different
   // jaw projection on a painted face shows up as a second outline.
@@ -1614,9 +1657,10 @@ function checkLipTransitions() {
   const patches = Object.keys(marks).map(name=>layers[name]);
   const actor = new Animator(rig.armSets,()=>.5);
   actor.chatter = false;
-  let worst = 0, frames = 0;
+  let worst = 0, browGap = 0, frames = 0;
   function check(p) {
     rig.update(p,{});
+    browGap = Math.max(browGap,checkBrows(frames));
     let outline, paint = 0, cover = 0;
     for (const l of patches) {
       if (!l.opacity[0]) continue;
@@ -1676,9 +1720,51 @@ function checkLipTransitions() {
       check({...neutral,angleX,angleY,angleZ:12,mouthForm:2,mouthOpen:w,faceWeights:[0,0,0,0,0,1-w]});
     }
   }
-  console.log(frames+' lip frames passed. Maximum sampled landmark gap '+worst.toFixed(2)+' px.');
+  console.log(frames+' face frames passed. Maximum sampled gap '+worst.toFixed(2)+
+    ' px at the lips and '+browGap.toFixed(2)+' px at the brows.');
 }
-checkLipTransitions();
+checkFaceTransitions();
+
+function checkBrowControl() {
+  const actor = new Animator(rig.armSets,()=>.5);
+  const step = (dt,base=defaults,face=null) => {
+    const p = actor.frame(base,manual,null,dt,face);
+    rig.update(p,{});
+    checkBrows(actor.time);
+    for (const l of rig.visibleFaces) checkTriangles(l,'interrupted brows',actor.time);
+    return p;
+  };
+  actor.select('Surprised');
+  step(.25);
+  actor.select('Sparkle');
+  // Both are raised. Double weighting the live lift makes it dip below
+  // the destination brow before rising again just as the fade finishes.
+  for (let i=0;i<8;i++) {
+    step(.033);
+    const y = projectedY(layers.expr_sparkle,905.5,325.8);
+    assert.ok(y>323 && y<326.2,'unexpected dip at '+y);
+  }
+  for (const angleX of [-12,12]) for (const angleY of [-12,12]) {
+    for (const browY of [-1,1]) for (const eyeOpenL of [0,.5,1.2]) {
+      const base = {...defaults,angleX,angleY,angleZ:12,browY,eyeOpenL};
+      for (const name of ['Angry','Sad','Shy','Normal']) {
+        actor.select(name);
+        step(.1,base);
+      }
+      step(.25,base);
+    }
+  }
+  // Tracking owns Normal's share only, including a manual starting lift.
+  actor.select('Angry');
+  const face = {...defaults,weight:1,browY:1,smile:0,jaw:0};
+  near(step(.125,{...defaults,browY:-1},face).browY,1);
+  step(.125);
+  assert.equal(layers.brow_R.opacity[0],0);
+  actor.select('Normal');
+  step(.25);
+  assert.deepEqual(layers.brow_R.data,layers.brow_R.rest);
+}
+checkBrowControl();
 
 // Measure the actual shoulder turn from two vertices outside the seam.
 function rotation({rest,data}) {

@@ -5,7 +5,7 @@ const expressions = {
   Normal: {},
   Smile: { eyeSmile: 1, smile: 1, cheek: .8 },
   Wink: { wink: 1, smile: 1 },
-  Surprised: { eyeOpenL: 1.2, eyeOpenR: 1.2, browY: 1 },
+  Surprised: { eyeOpenL: 1.2, eyeOpenR: 1.2 },
   Sleepy: { eyeOpenL: .5, eyeOpenR: .5, sleepy: 1 },
   'Happy talk': { eyeSmile: 1, cheek: .35 },
   ...Object.fromEntries(paintedFaces.map(name => [name,{}]))
@@ -156,7 +156,6 @@ function trackFace(p,face,normal) {
   p.eyeOpenR *= mix(1,face.eyeOpenR,w);
   const free = normal*w;
   if (!free) return;
-  p.browY = mix(p.browY,face.browY,free);
   p.cheek = mix(p.cheek,.65*face.smile,free);
   p.smile += free*face.smile*(.25+.75*face.jaw);
   p.mouthOpen = mix(p.mouthOpen,face.mouthOpen,free);
@@ -276,6 +275,14 @@ export class Animator {
         } else p[key] += value;
       }
       if (elapsed >= this.duration) this.motion = null;
+    }
+    // The rig blends the live brow with the painted curves. Express the
+    // lift within the live share, or Surprised and tracking fade twice
+    // and the brow dips on its way to Sparkle.
+    const live = 1-(p.faceWeights?.reduce((a,b)=>a+b,0) ?? 0);
+    if (live>1e-6) {
+      const tracked = face ? (face.browY-base.browY)*face.weight*this.weights.Normal : 0;
+      p.browY += ((1-base.browY)*this.weights.Surprised+tracked)/live;
     }
     if (audio) {
       // The smile patch includes an open mouth. Speech needs the whole

@@ -1,4 +1,5 @@
 import { armSets, fitArm, moveArms } from './arms.js';
+import { browOffsets } from './brows.js';
 import { blendHead, headTurn, jawFollowX, jawFollowY, proceduralTurn, registerView } from './head.js';
 import { mesh } from './mesh.js';
 import { poseLips } from './lips.js';
@@ -125,11 +126,12 @@ function paintedLid(x,y,p,start) {
 }
 
 function setOpacity(layers, p, faces) {
-  let paint = 0;
+  let paint = 0, strongest = 0;
   for (const l of faces) {
     const w = clamp(p.faceWeights?.[l.faceIndex] ?? 0);
     l.opacity.fill(w);
     paint += w;
+    strongest = Math.max(strongest,w);
   }
   paint = clamp(paint);
   const base = 1-smooth(.6,1,paint);
@@ -143,7 +145,9 @@ function setOpacity(layers, p, faces) {
     const hand = paint*(1-smooth(.6,.9,open));
     cut[index] = smooth(.2,.9,hand);
     const own = mix(base,1,smooth(0,.7,hand));
-    layers['brow_'+side].opacity.fill(base);
+    // Each face has holes in different places under the fringe. Let the
+    // registered live brow show through those gaps during a crossfade.
+    layers['brow_'+side].opacity.fill(1-smooth(.6,1,strongest));
     const covered = eye.reduce((a,b) => a+b, 0);
     // The half patch replaces only the lashes. Fade the layers behind
     // opaque patches as well, or their edges survive in the feathering.
@@ -200,8 +204,7 @@ export class Rig {
       l.gaze = !l.mask ? 0 : l.name.includes('_hl_') ? .3 : 1;
       l.back = l.name.startsWith('hair_back');
       l.front = l.name.startsWith('hair_front') || l.name === 'hair_flyaway';
-      l.brow = l.name.startsWith('brow');
-      l.eye = l.name === 'eyes_half' || (l.group === 'eye' && !l.variant && !l.brow);
+      l.eye = l.name === 'eyes_half' || (l.group === 'eye' && !l.variant && !l.brows);
     }
   }
   dropView(view) {
@@ -253,6 +256,7 @@ export class Rig {
       if (group === 'arm' || l.profile) continue;
       // Keep the resting lip landmark current even under a fully open patch.
       if (!l.opacity[0] && !l.opacity[1] && name!=='mouth' && !(fitted && l===this.byName.face)) continue;
+      const brow = l.brows && browOffsets(l,this.visibleFaces,p.browY);
       const offset = displacement(swing[name]);
       const lock = name === 'hair_acc' ? displacement(swing.hair_braid) : offset;
       l.gazeX = 15*p.eyeBallX*l.gaze;
@@ -297,7 +301,8 @@ export class Rig {
           y += l.gazeY;
           if (l.eye) [x,y] = eyePoint(l,x,y,p);
           if (group === 'face_expr') y = paintedLid(x,y,p,l.lidStart);
-          if (l.brow) y -= 19*p.browY;
+          // Evaluate the blink in source space before lowering the brow.
+          if (brow && i/4<brow.length) y += brow[i/4];
 
           const hair = group === 'hair';
           const fall = smooth(390, 1390, y);
