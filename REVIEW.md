@@ -195,3 +195,13 @@
 - Motion grid is now 12 columns. Camera smoke test (`tools/cam_check.py`, fake camera): model loads locally, no external requests, toggles off cleanly.
 - All eight test files pass. Chromium: 87 stills, clean console.
 - Still open: A2 body-turn art, screen-left shoulder ruffle is missing from the Cheer left-arm cutout (hidden by hair), GIF previews show banding that the live canvas does not.
+
+## Claude loop 3: eyes no longer show two drawings while closing
+
+User report: switching to closed eyes looked wrong, as if the open and closed drawings were both there.
+
+- Blink: the closed drawing used to fade in from 20% open over a squashed blue iris. Now the lids meet at 6% and only then dissolve to `eyes_closed`; the flattened eye fades out between 10% and 4% (`eyelids`, `eyePoint`, `setOpacity` in `web/js/rig.js`).
+- Smile and Wink: `eyes_smile` and `eyeL_wink` used to crossfade directly over the open eye. `lidOpen` now shuts the live eye during the first 60% of the weight and the drawing swaps in between 60% and 85%, straight from the shut lid.
+- Painted expressions (Angry, Shy, Sad, Troubled, Smug, Sparkle): closing used to stretch the painting, smearing lashes and fringe above the eye. Below 90% open the eye band now hands over to the live lids, which finish the blink; the painted brows stay.
+- Checked with 12-step sweeps of eye open (Normal, Angry, Sparkle), eye smile, and 33 ms frame strips of the Wink and Smile transitions. All eight test files pass; `tools/snap.py` 87 shots, no console errors.
+- Left: the last 5% of a blink still changes from the dark lash line to the softer, browner `eyes_closed` art. Mouth patches still crossfade for about two frames.

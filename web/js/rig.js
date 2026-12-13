@@ -52,9 +52,20 @@ function displacement(value) {
   return typeof value === 'number' ? { ...still, x:value } : value || still;
 }
 
-function eyelids(open, smile, wink) {
-  // Keep the aperture clear until the moving lids have nearly met.
-  const half = smooth(0, .2, open);
+// A smile or wink first shuts the live eye, then swaps the shut lid for its
+// own drawing. Blending either one over an open eye shows both at once.
+function lidOpen(p, side) {
+  const shut = Math.max(p.eyeSmile, side === 'L' ? p.wink : 0);
+  return p['eyeOpen'+side]*(1 - smooth(0, .6, shut));
+}
+
+function eyelids(open, smile, wink, held = open) {
+  // The lids meet at 6%. Only then dissolve to the closed drawing, which
+  // sits on the same line, so the two are never seen together. A smile or
+  // wink goes from the shut lid straight to its own drawing.
+  const half = smooth(0, .07, held);
+  smile = smooth(.6, .85, smile);
+  wink = smooth(.6, .85, wink);
   const normal = (1 - smile)*(1 - wink);
   return [half*(1 - smooth(.5, 1, open))*normal, (1 - half)*normal, smile*(1 - wink), wink];
 }
@@ -64,9 +75,9 @@ function eyelids(open, smile, wink) {
 function eyePoint(layer,x,y,p) {
   const half = layer.name === 'eyes_half';
   const side = half ? (x < 835 ? 'L' : 'R') : layer.side;
-  const open = p['eyeOpen'+side];
+  const open = lidOpen(p,side);
   if (open >= 1) return [x,y+(y-439)*(open-1)*.71];
-  const closing = 1-smooth(0,.5,open);
+  const closing = 1-smooth(.06,.5,open);
   const wide = smooth(.5,1,open);
   if (!half && !layer.name.startsWith('lash_upper_')) {
     // Fit the live eye under the descending lid. The white, iris and
@@ -74,7 +85,7 @@ function eyePoint(layer,x,y,p) {
     y += (y-439)*(Math.max(open,.5)-1)*.22 + 4*(1-wide);
     // Below 30% the closed drawing fades in over the live eye. Flatten the
     // eye to a sliver first, or the blue iris tints the half-opaque lid.
-    return [x,y+(445-y)*(.6+.36*(1-smooth(.02,.3,open)))*closing];
+    return [x,y+(445-y)*(.6+.39*(1-smooth(.06,.3,open)))*closing];
   }
   const distance = Math.abs(x-(side==='L' ? 738 : 935));
   const spread = 1-.6*smooth(20,70,distance);
@@ -114,12 +125,12 @@ function alignLip(x,lo,hi,end,a,b) {
 // stars). Close that drawing toward the lash before revealing eyes_closed.
 // Leave the brows and lower cheeks in place.
 function paintedLid(x,y,p,start) {
-  const open = x < 836 ? p.eyeOpenL : p.eyeOpenR;
+  const open = lidOpen(p,x < 836 ? 'L' : 'R');
   if (open>=1) return y;
   // The low end of the Angry brow is at the inner corner only.
   if (start>380) start = clamp(424-.36*Math.abs(x-837),380,start);
   const lid = smooth(start-6,start+7,y)*(1-smooth(458,490,y))*smooth(24,58,Math.abs(x-836));
-  return y + (443-y)*lid*.84*(1-smooth(.04,1,open));
+  return y + (443-y)*lid*.4*(1-smooth(.55,1,open));
 }
 
 function setOpacity(layers, p, faces) {
@@ -137,25 +148,29 @@ function setOpacity(layers, p, faces) {
   const cut = [0,0];
   layers.mouth.opacity.fill(p.vowelWeights ? 1 : base);
   for (const [index,side] of sides.entries()) {
-    const open = p['eyeOpen'+side], wink = side === 'L' ? p.wink : 0;
-    const eye = eyelids(open, p.eyeSmile, wink);
-    if (paint) {
-      eye[0] *= 1-paint;
-      eye[1] = mix(eye[1],(1-smooth(.04,.44,open))*(1-p.eyeSmile)*(1-wink),paint);
-      cut[index] = smooth(.12,.86,eye[1]+eye[2]+eye[3]);
-    }
+    const open = lidOpen(p,side), wink = side === 'L' ? p.wink : 0;
+    const eye = eyelids(open, p.eyeSmile, wink, p['eyeOpen'+side]);
+    // A painted eye cannot close cleanly: stretching it smears the lashes
+    // and fringe above. As it starts to close, hand it to the live lids,
+    // which sit in the same place, and let those finish the blink.
+    const hand = paint*(1-smooth(.6,.9,open));
+    cut[index] = smooth(.2,.9,hand);
+    const own = mix(base,1,smooth(0,.7,hand));
     layers['brow_'+side].opacity.fill(base);
     const covered = eye.reduce((a,b) => a+b, 0);
     // The half patch replaces only the lashes. Fade the layers behind
     // opaque patches as well, or their edges survive in the feathering.
-    const visible = base*(1 - smooth(.65,1,covered-eye[0]));
+    // Hide the flattened eye as the lids meet, or a blue sliver survives.
+    const lash = own*(1 - smooth(.65,1,covered-eye[0]));
+    const visible = lash*smooth(.04,.1,open);
     layers['eye_white_'+side].opacity.fill(visible);
     layers['iris_'+side].opacity.fill(visible);
-    layers['lash_upper_'+side].opacity.fill(base*(1 - smooth(.65, 1, covered)));
+    layers['lash_upper_'+side].opacity.fill(own*(1 - smooth(.65, 1, covered)));
     // The half-lid aperture occludes the single reflection with the pupil.
     layers['iris_hl_'+side].opacity.fill(visible);
     composite(eye);
-    eye[0] *= visible;
+    eye[0] *= lash;
+    for (let i=1; i<4; i++) eye[i] *= own;
     ['eyes_half','eyes_closed','eyes_smile'].forEach((name, i) => {
       layers[name].opacity[side === 'L' ? 0 : 1] = eye[i];
     });
