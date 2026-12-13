@@ -6,7 +6,7 @@ Status marks: `[ ]` todo, `[~]` in progress or partial, `[x]` done, `[art]` bloc
 ## Current priorities (set by the project lead 2026-12-13, night)
 Read REFERENCE_NOTES.md first. Implement ideas from scratch in Luna's style. Copy nothing. Sections 1, 2 and 4 and the A2 bodice turns from ART-01 are integrated.
 Keep the "close first, then swap" eye behaviour and every transition fix from the earlier loops.
-1. Motion quality. Give Bow a clear chest dip with the eyes leading. Check the new braid delay on recovery. Add anticipation, overshoot and settle to other motions where they feel mechanical.
+1. Motion quality. Bow and its braid recovery are implemented. Verify the [new timing](web/_review/bow-2258/comparison.webp) and [Greet handoff](web/_review/bow-2258/handoff.png) in Chromium. Next, vary the two beats of Nod and ease its final stop. Check Shake head for the same mechanical rhythm.
 2. Head range. The far jaw thins on downward diagonals. Fix that, then widen toward yaw 20 / pitch 15 if the painted head views hold up. Otherwise file an art request for wider head views.
 3. Leftovers recorded in REVIEW.md include the underarm edge at full arm lift, soft Wave cuff lace near 1.4 s, far lace bunching at downward pitch with lean and the right lash crowding the ear at +12.
 4. Section 5 (depth cues) and section 3 (parameter-shaped brows) after these.
@@ -22,6 +22,7 @@ New artwork: see ART_REQUESTS.md. Requests are filled while the loop runs.
 - [x] Arm poses: wave (3 keyforms), chest, open.
 
 ## B. Rig and runtime (Codex / GPT-6.3 Astra)
+- [x] Bow. Iteration 2 (22:58 run) added an eye lead, closed hold, [waist bend and staggered recovery](web/_review/bow-2258/bow.png). Peak chest travel rose from 76.5 to 171.9 source px. The braid tip peaked 67 ms after the bend on recovery. Both [curl edges](web/_review/bow-2258/curls.png) exposed by the inward arm swing are masked in memory.
 - [x] Secondary motion (section 4). Iteration 1 (22:40 run) added [catchlight lag and lash rebound](web/_review/secondary-2240/eyes.webp) and linked the bends and tips of the [braid](web/_review/secondary-2240/braid.webp), side locks, back hair and ribbon. Maximum sampled spring drift across frame rates was 0.59 source px. Check playback in Chromium.
 - [x] Body → neck → head (section 1). Iteration 2 (21:26 run) tied the head and hair to a bending neck and moved the [painted shadow and lace](web/_review/neck-2126/jaw.png) with the jaw. Across 108 poses, minimum triangle area rose from 5.5% to 18.3% of rest.
 - [ ] Wider head range. Hold at ±12° until the far jaw retains its line weight on [downward diagonals](web/_review/neck-2126/lean.png) and the right lash clears the ear. Repeat the [blink comparison](web/_review/neck-2126/blink.png) in Chromium before increasing yaw or pitch.

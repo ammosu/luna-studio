@@ -1,5 +1,5 @@
 import { lidOpening } from './eyes.js';
-import { clamp, smooth, torsoTurn } from './params.js';
+import { clamp, smooth, torsoBend, torsoTurn } from './params.js';
 
 // Natural frequency (rad/s), then soft travel limits in canvas pixels.
 // Matching crops of the same painted locks share a spring and wind phase.
@@ -135,14 +135,15 @@ export class Springs {
     const turn = p.bodyAngleX/torsoTurn.limit;
     const hips = p.bodyAngleZ*12;
     const body = hips + turn*torsoTurn.neck;
-    const stretch = .115*p.bow - .01*p.breath;
+    const {approach,drop} = torsoBend(p);
+    const neck = drop(700) - p.lift;
     const root = {
       hips, bow:hips + turn*torsoTurn.bow, body, head:body + p.angleX*2.2 + p.angleZ*7,
-      eyeX:body + p.angleX*3.5 + p.angleZ*3, eyeY:800*stretch - p.lift + p.angleY*2.5,
+      eyeX:body + p.angleX*3.5 + p.angleZ*3, eyeY:neck - 260*approach + p.angleY*2.5,
       gazeX:p.eyeBallX, gazeY:p.eyeBallY,
       L:lidOpening(p.eyeOpenL,p.eyeSmile+(p.wink ?? 0)), R:lidOpening(p.eyeOpenR,p.eyeSmile),
-      neck:800*stretch - p.lift + p.angleY*1.4,
-      chest:665*stretch - p.lift, waist:-p.lift
+      neck:neck + p.angleY*1.4,
+      chest:drop(835) - p.lift, waist:-p.lift
     };
     const speed = key => this.last && dt ? (root[key]-this.last[key])/dt : 0;
     const result = {};

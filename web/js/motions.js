@@ -12,6 +12,7 @@ const expressions = {
 };
 
 const smileWeight = [[0,0],[.38,1],[1.94,1],[2.4,0]];
+const bowShut = .4;
 const spread = [[0,0],[.22,0],[.55,4],[.88,1],[1.16,2],[2.4,0]];
 const extend = [[0,0],[.25,0],[.6,3],[.92,0],[1.2,1],[2.4,0]];
 
@@ -65,8 +66,15 @@ const tracks = {
   Nod: { angleY: [[0,0],[.23,11],[.49,-2],[.75,10],[1.1,0]] },
   'Tilt head': { angleZ: [[0,0],[.52,-10],[.86,-10],[1.58,10],[1.91,10],[2.48,0]],
     smile: [[0,0],[.44,.72],[1.95,.72],[2.48,0]] },
-  Bow: { bow: [[0,0],[.65,1],[1.08,1],[1.88,0]],
-    angleY: [[0,0],[.54,12],[1.12,12],[1.88,0]], bodyAngleX: [[0,0],[.66,2],[1.88,0]] },
+  Bow: {
+    // Find the floor before tipping the chin. On the way up the chest
+    // starts first, then the gaze comes back before the chin levels.
+    eyeBallY: [[0,0],[.12,.92],[.32,.7],[1.08,.7],[1.41,-.14],[1.78,0]],
+    closeEyes: [[0,0],[.14,0],[bowShut,1],[1.09,1],[1.41,0]],
+    angleY: [[0,0],[.09,0],[.61,12],[1.16,12],[1.81,-1.6],[2.08,0]],
+    bow: [[0,0],[.15,-.09],[.76,1.96],[1.06,1.9],[1.7,-.12],[2.02,0]],
+    bodyAngleX: [[0,0],[.12,0],[.78,2],[1.12,1.8],[1.83,0]]
+  },
   'Look around': { angleX: [[0,0],[.47,-12],[1,-12],[1.77,12],[2.2,12],[2.77,0]],
     eyeBallX: [[0,0],[.25,-1],[.96,-1],[1.49,1],[2.16,1],[2.65,0]] },
   Bounce: { lift: [[0,0],[.16,-22],[.44,79],[.72,-12],[.97,0]],
@@ -201,6 +209,9 @@ export class Animator {
   }
   play(name, pose = name === 'Wave' ? this.waveSequence : tracks[name].pose) {
     this.prevMotion = this.offset;
+    // A full bow needs more time to straighten than an ordinary nod.
+    // Keep the usual hand and expression fades when a gesture takes over.
+    this.recovery = .2 + .26*smooth(.6,1.9,this.prevMotion.bow ?? 0);
     this.prevPoses = this.poses;
     const keys = Array.isArray(pose) ? pose : [[0,pose]];
     const first = keys[0]?.[1];
@@ -260,13 +271,29 @@ export class Animator {
       samplePoses(this.poseKeys, elapsed, fade*smooth(0,poseFade,this.duration-elapsed), this.poses);
       this.offset = {};
       for (const [key, value] of Object.entries(this.prevMotion)) {
-        this.offset[key] = value * (1 - smooth(0, .2, elapsed));
+        const release = key==='bow' || key==='angleY' ? this.recovery : .2;
+        this.offset[key] = value * (1 - smooth(0,release,elapsed));
       }
       for (const [key, keys] of Object.entries(this.track)) {
         this.offset[key] = (this.offset[key] || 0) + sample(keys, elapsed);
       }
+      // Bridge two shut poses. Otherwise the outgoing gesture releases
+      // at 200 ms, before the new one has finished closing the eyes.
+      if (this.track.closeEyes || (this.track.smileWeight && this.prevMotion.closeEyes)) {
+        const closed = this.prevMotion.closeEyes ?? 0;
+        // Under the departing smile, close the live aperture before
+        // the smiling ink yields to the ordinary closed drawing.
+        const smile = smooth(.6,.85,this.prevMotion.smileWeight ?? 0);
+        const hold = mix(closed,1,smile*smooth(0,.07,elapsed))*(1-smooth(bowShut,bowShut+.2,elapsed));
+        this.offset.closeEyes = clamp(Math.max(this.offset.closeEyes ?? 0,hold));
+      }
       for (const [key, value] of Object.entries(this.offset)) {
-        if (key === 'smileWeight') {
+        if (key === 'closeEyes') {
+          // The existing blink path owns the drawing change. Retain each
+          // lid's independent opening under the bow, even on interruption.
+          p.eyeOpenL *= 1-clamp(value);
+          p.eyeOpenR *= 1-clamp(value);
+        } else if (key === 'smileWeight') {
           const weight = clamp(value);
           for (const [channel, target] of Object.entries(expressions.Smile)) {
             p[channel] = mix(p[channel],target,weight);

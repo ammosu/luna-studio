@@ -93,9 +93,12 @@ The aligned brow and upper lash fill gaps where a lock has moved away from a pai
 - **Greet** brings that hand to the chest for a gentle bow, head tilt and smile.
 - **Welcome** spreads both arms with a bounce, slight backward lean and smile.
 - **Peace** turns the bodice toward the raised V sign. **Idea** turns the other way as the pointing finger rises.
-- **Nod**, **Tilt head**, **Bow**, **Look around**, **Bounce** and **Shake head** animate the head or body over the current pose.
+- **Bow** lasts 2.08 seconds. Luna glances down before dipping from the waist, closes her eyes and lets her hands fall inward. The chest leads the rise and the eyes reopen before the chin levels. The braid settles after the torso. A held wink stays shut on its own side.
+- **Nod**, **Tilt head**, **Look around**, **Bounce** and **Shake head** animate the head or body over the current pose.
 
 Greet and Welcome each last 2.4 seconds. Their smiles include smiling eyes, a smiling mouth and blush. The selected expression and idle animation resume as the gesture ends.
+
+To check Bow, disable automatic animation and watch the chest jewel against the pointed waist seam. Try **Sparkle** to see the painted eyes return, then interrupt **Bow** with **Greet** while the eyes are shut. The lashes should curve into a smile without exposing the irises. Compare the [motion](./_review/bow-2258/comparison.webp) and [closed eyes](./_review/bow-2258/handoff.png).
 
 ## Parameters
 

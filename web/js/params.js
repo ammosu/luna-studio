@@ -11,6 +11,24 @@ export const armLimits = { arm: 35, elbow: 42, wrist: 18 };
 // Body turn limit in degrees and travel of the two spring roots in px.
 export const torsoTurn = { limit:15, neck:26, bow:48 };
 
+// Deep bows bring the collar and front ruffles toward the viewer. Keep
+// the original projection through bow=1 for Greet and existing takes.
+// The rig and the hair and ribbon springs use the same projected heights.
+export function torsoBend(p) {
+  const stretch = .115*p.bow - .01*p.breath;
+  const u = clamp(p.bow-1);
+  const depth = u*u*(2-u);
+  function drop(y,dx=0,waist=1500) {
+    const dip = Math.max(0,waist-y)*stretch;
+    if (!depth || y>=1448) return dip;
+    // Keep the lace band and gem tall. The shoulders recede on either
+    // side of the jewel and the fold runs out above the skirt.
+    const front = 1-.85*smooth(95,290,Math.abs(dx))*smooth(720,875,y);
+    return dip + depth*.17*Math.min(y-700,170)*front*(1-smooth(990,1448,y));
+  }
+  return {approach:.04*depth,drop};
+}
+
 // Key, display name, min, max, neutral, step, unit
 const angle = (key, label, limit = 12) => [key, label, -limit, limit, 0, .1, '°'];
 const unit = (key, label, value = 0, min = 0, max = 1) => [key, label, min, max, value, .01, ''];

@@ -80,6 +80,33 @@ export async function checkTimeline(rig) {
   assert.equal(geometry(rig,final.pose,final.swing),expected.at(-1).hash);
   assert.equal(replay.mode,'live');
 
+  // Bow's lid envelope must resolve into the existing channels, including
+  // the live eyelids used while a painted gaze is temporarily hidden.
+  const bow = new Timeline(rig.armSets,springs);
+  animator.reset();
+  springs.reset();
+  const manual = {blink:false,idle:false,breath:false,follow:false};
+  animator.select('Sparkle');
+  animator.frame(defaults,manual,null,.25);
+  animator.play('Bow');
+  bow.record();
+  const poses = [];
+  for (let i=0;i<=110;i++) {
+    const dt = i ? .02 : 0;
+    const pose = animator.frame(defaults,manual,null,dt);
+    const swing = springs.frame(pose,animator.time,dt);
+    bow.capture(i*20,pose,swing);
+    if (i%5===0) poses.push(geometry(rig,pose,swing));
+  }
+  bow.stop();
+  assert.ok(bow.frames.some(f=>f.pose.bow>1.9 && f.pose.eyeOpenL===0));
+  await bow.importFile(new Blob([bow.exportJSON()]));
+  bow.replay();
+  for (const [i,hash] of poses.entries()) {
+    const {pose,swing} = bow.playback(i*100);
+    assert.equal(geometry(rig,pose,swing),hash,'Bow replay differs at '+i*100+' ms');
+  }
+
   // Replay between samples on a faster display. O to A must never pass
   // through E, U or I, even if a whole source frame was skipped.
   const a = take.frames[0], b = take.frames[1];

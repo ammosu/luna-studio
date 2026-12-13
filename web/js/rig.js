@@ -4,7 +4,7 @@ import { alignEye, eyeBlend, shutLash, starReveal } from './eyes.js';
 import { blendHead, headTurn, jawFollowX, jawFollowY, neckChain, proceduralTurn, registerView } from './head.js';
 import { mesh } from './mesh.js';
 import { poseLips } from './lips.js';
-import { clamp, mix, paintedFaces, smooth, torsoTurn } from './params.js';
+import { clamp, mix, paintedFaces, smooth, torsoBend, torsoTurn } from './params.js';
 
 const rad = Math.PI / 180;
 const sides = ['L', 'R'];
@@ -264,10 +264,11 @@ export class Rig {
     const fitted = views.some(l=>l.profile);
     this.visibleHead = this.byName.face.opacity[0] ? [this.byName.face,...views] : views;
     const lean = rad*p.bodyAngleZ, turn = clamp(p.bodyAngleX/torsoTurn.limit,-1,1);
-    const stretch = .01*p.breath - .115*p.bow;
+    const {approach,drop} = torsoBend(p);
     const body = (x, y, kind) => {
-      const dx = torsoX(x-wx,y,turn,kind);
-      y += Math.min(0, y-wy)*stretch;
+      let dx = torsoX(x-wx,y,turn,kind);
+      if (approach) dx *= 1+approach*(1-smooth(800,1448,y));
+      y += drop(y,x-wx,wy);
       const weight = 1 - smooth(wy, 2500, y);
       const c = Math.cos(lean*weight), s = Math.sin(lean*weight);
       const dy = y-wy;
@@ -372,6 +373,13 @@ export class Rig {
             const [sx,sy] = hairMotion(l,lock,x,y,v);
             xx += sx;
             yy += sy;
+          }
+          // The head comes forward as a unit about the moving neck.
+          // The trailing curls stay farther back than the fringe.
+          if (approach) {
+            const scale = 1+approach*(1-back);
+            xx *= scale;
+            yy *= scale;
           }
           if (attached) {
             // All overlapping crops release the jaw into the same neck.

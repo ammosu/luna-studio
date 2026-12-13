@@ -1365,6 +1365,110 @@ function projected({rest:r,data:d,triangles:t},x,y) {
 const projectedX = (layer,x,y) => projected(layer,x,y)[0];
 const projectedY = (layer,x,y) => projected(layer,x,y)[1];
 
+function checkBow() {
+  const {chest_bow:gem,torso,hair_braid:braid,hair_acc:tie} = layers;
+  const actor = new Animator(rig.armSets);
+  const sim = new Springs(rig.layers);
+  actor.play('Bow');
+  let peak = 0, lag = 0, bend = 0, tip = 0, gap = 0;
+  const frames = [];
+  for (let i=0;i<=288;i++) {
+    const dt = i ? 1/120 : 0;
+    const p = actor.frame(defaults,manual,null,dt);
+    const swing = sim.frame(p,actor.time,dt);
+    frames.push(swing.hair_braid);
+    // Measure the delay between the two links during recovery only.
+    if (i>=132 && i<=204) {
+      if (!bend || frames[i].bendY>frames[bend].bendY) bend = i;
+      if (!tip || frames[i].y>frames[tip].y) tip = i;
+    }
+    if (i%4) continue;
+    rig.update(p,swing);
+    const dip = projectedY(gem,843,835)-835;
+    peak = Math.max(peak,dip);
+    if (i===12) assert.ok(p.eyeBallY>.75 && p.angleY<.1 && dip<0);
+    if (i===48) assert.ok(p.angleY>7 && dip<70);
+    if (i>=52 && i<=128) {
+      assert.deepEqual(layers.eyes_closed.opacity,[1,1]);
+      assert.equal(layers.iris_R.opacity[0],0);
+    }
+    if (i===120) {
+      // The collar and jewel retain their height as the lower corset
+      // foreshortens. Both sleeves move in, but the hips stay planted.
+      assert.ok(dip>155 && dip<180);
+      assert.ok(projectedY(gem,843,880)-projectedY(gem,843,792)>78);
+      assert.ok(projectedY(torso,832,1190)-1190<dip*.56);
+      for (const side of ['L','R']) {
+        const set = rig.visibleArms[side][0];
+        const inward = (set.points[2][0]-set.joints[2][0])*(side==='L'?1:-1);
+        assert.ok(inward>50 && inward<120);
+      }
+    }
+    if (i===168) assert.ok(p.eyeOpenL>.98 && p.eyeBallY<0 && p.angleY>6);
+    if (i===204) assert.ok(dip< -6 && p.angleY<0);
+    // The overlap above y=1500 belongs to the bending waist.
+    for (const l of [layers.skirt_front,layers.lower_body]) {
+      const first = l.rest.findIndex((v,j)=>j%4===1 && v>=1500)-1;
+      assert.deepEqual(l.data.subarray(first),l.rest.subarray(first));
+    }
+    const [x,y] = projected(braid,1115,924), [a,b] = projected(tie,1115,924);
+    gap = Math.max(gap,Math.hypot(x-a,y-b));
+    const tail = projectedY(braid,1100,1340);
+    rig.update(p,{});
+    lag = Math.max(lag,tail-projectedY(braid,1100,1340));
+    if (i===288) {
+      assert.deepEqual(p,neutral);
+      assert.ok(Math.abs(tail-1340)<1);
+    }
+  }
+  assert.ok(tip-bend>=5 && tip-bend<=12 && lag>20 && lag<30 && gap<1);
+  console.log('Bow chest drop '+peak.toFixed(1)+' px, braid lag '+lag.toFixed(1)+
+    ' px, tip peak '+Math.round((tip-bend)*1000/120)+' ms after bend, tie gap '+gap.toFixed(2)+' px.');
+
+  // Interrupt the deepest point over a held wink and a half-open right
+  // lid. A second motion must neither snap the chest up nor force eyes open.
+  actor.reset();
+  const base = {...defaults,eyeOpenR:.5};
+  const step = dt => actor.frame(base,manual,null,dt);
+  actor.select('Wink');
+  const held = step(.25);
+  actor.play('Bow');
+  const low = step(.76);
+  assert.equal(low.eyeOpenR,0);
+  actor.play('Nod');
+  assert.deepEqual(step(0),low);
+  let last = Infinity;
+  for (let i=0;i<=30;i++) {
+    const p = step(i ? 1/60 : 0);
+    rig.update(p,{});
+    const y = projectedY(gem,843,835);
+    if (i) assert.ok(last-y>=0 && last-y<11,'abrupt Bow interruption');
+    last = y;
+    assert.equal(layers.eyeL_wink.opacity[0],1);
+    assert.ok(p.eyeOpenR<=.5);
+  }
+  near(last,835);
+  assert.deepEqual(step(1),held);
+  // The outgoing smile used to uncover the iris for about 200 ms before
+  // Bow closed it again. Check both directions and a repeated bow.
+  for (const [from,to] of [['Greet','Bow'],['Bow','Welcome'],['Bow','Bow']]) {
+    actor.reset();
+    actor.play(from);
+    actor.frame(defaults,manual,null,.8);
+    actor.play(to);
+    for (let i=0;i<=60;i++) {
+      const pose = actor.frame(defaults,manual,null,i ? 1/120 : 0);
+      rig.update(pose,{});
+      for (const side of ['L','R']) {
+        assert.equal(layers['iris_'+side].opacity[0],0,from+' to '+to+' at '+i);
+      }
+    }
+    assert.deepEqual(actor.frame(defaults,manual,null,2),neutral);
+  }
+  rig.update(neutral,{});
+}
+checkBow();
+
 function checkTorsoTurns() {
   const {torso,neck,choker,chest_bow:bow,skirt_front:skirt,lower_body:legs} = layers;
   const parts = {};
@@ -1466,13 +1570,20 @@ function checkSplitParts() {
     assert.ok(order.includes(layers[a]) && order.indexOf(layers[a])<order.indexOf(layers[b]),a+' behind '+b);
   }
   const parts = {};
-  for (const key of ['hair_acc','neck','hair_ribbon','lower_body','skirt_front']) {
+  for (const key of ['hair_acc','neck','hair_ribbon','lower_body','skirt_front','hair_back_L','hair_back_R']) {
     parts[key] = {...layers[key],pixels:pixels(layers[key])};
   }
   const {hair_acc:acc,neck,hair_ribbon:ribbon,lower_body:legs,skirt_front:skirt} = parts;
   const at = (l,x,y) => 4*((y-l.y)*l.w+x-l.x);
   const original = acc.pixels.slice(), stockings = legs.pixels.slice();
   separateParts(parts);
+  for (const [l,x,outer] of [[parts.hair_back_L,299,218],[parts.hair_back_R,1362,1454]]) {
+    const source = pixels(l);
+    const cut = at(l,x,1575)+3;
+    assert.ok(source[cut]>160 && l.pixels[cut]===0,'diagonal cut behind cuff');
+    const curl = at(l,outer,1575)+3;
+    assert.ok(source[curl]>160 && l.pixels[curl]===source[curl],'lost outer curl');
+  }
   for (const {name,x,y,w,h} of delivered.parts) {
     if (name==='skirt_front') continue;
     const draw = pixels(layers[name]);
@@ -1712,7 +1823,7 @@ function checkNeckChain() {
   const {face,neck,choker,torso} = layers;
   let minArea = 1, seam = 0, lace = 0, count = 0;
   for (const angleX of [-12,0,12]) for (const angleY of [-12,0,12]) {
-    for (const angleZ of [-12,0,12]) for (const bow of [0,1]) for (const bodyAngleZ of [-8,8]) {
+    for (const angleZ of [-12,0,12]) for (const bow of [0,1,1.45,1.96]) for (const bodyAngleZ of [-8,8]) {
       const body = {...neutral,bodyAngleZ,bodyAngleX:-15*Math.sign(bodyAngleZ),bow};
       rig.update(body,{});
       const shoulder = projected(neck,840,785);

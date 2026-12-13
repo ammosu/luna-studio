@@ -129,9 +129,24 @@ function fitShoulders(torso,neck,upperL,upperR) {
   }
 }
 
-export function separateParts({hair_acc,hair_ribbon,neck,lower_body,skirt_front,torso,armL_upper,armR_upper}) {
+// Bow moves the cuffs away from two diagonal cuts in the back locks.
+// Feather just those cuts into the complete curls on hair_back_center.
+// The outer ringlets exist only on the side crops.
+function clearCurlEdge(l) {
+  for (let y=1350;y<1650;y++) {
+    const edge = 322-.29*(y-1500);
+    const weight = smooth(1350,1410,y);
+    for (let u=Math.floor(edge)-32;u<=edge+32;u++) {
+      const x = l.name==='hair_back_L' ? u : 1664-u;
+      l.pixels[index(l,x,y)+3] *= 1-weight*(1-smooth(12,32,Math.abs(u-edge)));
+    }
+  }
+}
+
+export function separateParts({hair_acc,hair_ribbon,hair_back_L,hair_back_R,neck,lower_body,skirt_front,torso,armL_upper,armR_upper}) {
   clearAccessories(hair_acc);
   clearStar(hair_ribbon);
+  for (const lock of [hair_back_L,hair_back_R]) if (lock) clearCurlEdge(lock);
   clearCollar(neck);
   if (torso) fitShoulders(torso,neck,armL_upper,armR_upper);
   freeHem(lower_body,skirt_front);

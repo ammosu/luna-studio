@@ -270,6 +270,13 @@ function moveArm(set, p, body, lean, fold = 0, chest = 0, lift = 0) {
     const limit = armLimits[key];
     return sign*clamp(p[key+side] || 0, key === 'wrist' ? -limit : 0, limit);
   });
+  // During a deep bow the relaxed arms hang closer to the skirt. Let
+  // the forearms follow a little later and yield to an active gesture.
+  if (!set.pose && p.bow>1) {
+    const free = sign*(1-smooth(0,18,p['arm'+side]+p['elbow'+side]));
+    angles[0] -= 4.25*free*smooth(1,1.9,p.bow);
+    angles[1] -= 3.5*free*smooth(1.2,2,p.bow);
+  }
   // The folded drawings tuck the elbow higher. Greet also curls the
   // fingers inward across the bow while the cuff points up.
   const tuck = 3*sign*lift;
