@@ -12,10 +12,46 @@ const profiles = {
   expr_sparkle:  [[-1,-3,-4,-5,-6,-6,-6,-6,-6,-6,-6,-5, 4,-4], [-5,-6,-6,-6,-6,-6,-6,-6,-6,-5,-3,-1, 4,4]]
 };
 
+// Centers of the shut lashes, every 10 canvas pixels from the outer
+// corner inward (x=680..780 on the left and x=990..890 on the right).
+// The wink is painted only on the left, about 5 px below the smile.
+const lashes = {
+  eyes_closed: [[442,441,443.5,445,446.5,446,446,444,442,442,443],
+                [440,441,442,444,445,445,444,442,441,441,442]],
+  eyes_smile:  [[443,439,436,432,429,428.5,429,430,433.5,439,443],
+                [441,437,434.5,431,428,428,428,429,432.5,438,442]],
+  eyeL_wink:   [[446,443,440,438,434,434,435,436,438,443,447]]
+};
+
+// For a descending lid return the target line. For a shut drawing
+// return its displacement from rest. A tracked or automatic blink can
+// already be shut when Smile starts, bypassing the descending lid.
+export function shutLash(x,{index,curl,wink},name) {
+  const u = clamp((index ? 990-x : x-680)/10,0,10);
+  const k = Math.min(9,Math.floor(u));
+  const sample = row => mix(row[k],row[k+1],u-k);
+  const closed = sample(lashes.eyes_closed[index]);
+  const smile = sample(lashes.eyes_smile[index]);
+  const target = mix(closed,mix(smile,sample(lashes.eyeL_wink[0]),wink),curl);
+  return name ? target-sample(lashes[name][index]) : target;
+}
+
 // The live drawings are the zero profile. Resolve the eye band separately
 // from the cheeks. Even a very faint patch must lose its entire painted
 // eye before the live lid closes. Keep a full base under the dissolve.
-export function eyeBlend(faces,paint,index,open) {
+export function eyeBlend(faces,paint,index,held,smile=0,wink=0) {
+  // Switching directly between two shut poses must not reopen the
+  // common eye halfway through. Only the screen-left eye can wink.
+  const amount = clamp(smile+wink);
+  const open = held*(1-smooth(0,.6,amount));
+  const curl = smooth(.25,.6,amount);
+  const share = amount ? wink/amount : 0;
+  // Exchange drawings only after the live lids meet. An ordinary blink
+  // goes to eyes_closed. A smile or wink can skip that drawing entirely.
+  const half = smooth(0,.06,held);
+  const happy = smooth(.6,.85,amount);
+  const lids = [half*(1-smooth(.5,1,open))*(1-happy), (1-half)*(1-happy),
+    happy*(1-share), happy*share];
   const reveal = smooth(.74,.94,open);
   const weight = paint*reveal;
   let shape = null;
@@ -27,7 +63,7 @@ export function eyeBlend(faces,paint,index,open) {
       for (let i=0;i<shape.length;i++) shape[i] += l.opacity[0]*reveal*source[i];
     }
   }
-  return {shape,index,open,weight,cut:1-reveal,live:1-smooth(.94,1,weight)};
+  return {shape,index,open,curl,wink:share,lids,weight,cut:1-reveal,live:1-smooth(.94,1,weight)};
 }
 
 // Register both lash lines before projection. Let the pupil follow the

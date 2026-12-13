@@ -1,6 +1,6 @@
 import { armSets, fitArm, moveArms } from './arms.js';
 import { browOffsets } from './brows.js';
-import { alignEye, eyeBlend, starReveal } from './eyes.js';
+import { alignEye, eyeBlend, shutLash, starReveal } from './eyes.js';
 import { blendHead, headTurn, jawFollowX, jawFollowY, proceduralTurn, registerView } from './head.js';
 import { mesh } from './mesh.js';
 import { poseLips } from './lips.js';
@@ -55,30 +55,11 @@ function displacement(value) {
   return typeof value === 'number' ? { ...still, x:value } : value || still;
 }
 
-// A smile or wink first shuts the live eye, then swaps the shut lid for its
-// own drawing. Blending either one over an open eye shows both at once.
-function lidOpen(p, side) {
-  const shut = Math.max(p.eyeSmile, side === 'L' ? p.wink : 0);
-  return p['eyeOpen'+side]*(1 - smooth(0, .6, shut));
-}
-
-function eyelids(open, smile, wink, held = open) {
-  // The lids meet at 6%. Only then dissolve to the closed drawing, which
-  // sits on the same line, so the two are never seen together. A smile or
-  // wink goes from the shut lid straight to its own drawing.
-  const half = smooth(0, .07, held);
-  smile = smooth(.6, .85, smile);
-  wink = smooth(.6, .85, wink);
-  const normal = (1 - smile)*(1 - wink);
-  return [half*(1 - smooth(.5, 1, open))*normal, (1 - half)*normal, smile*(1 - wink), wink];
-}
-
 // Register the two upper lashes through the dissolve. Their separation
 // is greatest above the pupil and falls away toward the eye corners.
-function eyePoint(layer,x,y,p) {
+function eyePoint(layer,x,y,blend) {
   const half = layer.name === 'eyes_half';
-  const side = half ? (x < 835 ? 'L' : 'R') : layer.side;
-  const open = lidOpen(p,side);
+  const {index,open} = blend;
   if (open >= 1) return [x,y+(y-439)*(open-1)*.71];
   const closing = 1-smooth(.06,.5,open);
   const wide = smooth(.5,1,open);
@@ -86,10 +67,12 @@ function eyePoint(layer,x,y,p) {
   // incoming closed, smiling or winking lash before exchanging ink.
   // The white, iris and highlights must close on this same curve.
   const shut = 1-smooth(.08,.3,open);
-  const arc = Math.min(1,((x-(side==='L' ? 730 : 941))/52)**2);
-  const wink = side==='L' ? p.wink : 0;
-  const happy = mix(429,434.5,smooth(.35,.6,wink))+14*arc;
-  const seam = 5+mix(445-4*arc,happy,smooth(.25,.6,Math.max(wink,p.eyeSmile)));
+  const outer = index ? x-940 : 730-x;
+  const arc = Math.min(1,(outer/52)**2);
+  // The aperture meets at the underside of the ink. Allow more room at
+  // the thick outer wing and taper to a pixel at the inner corner.
+  const depth = 5.5+1.5*smooth(10,32,outer)-4*smooth(35,55,outer)-4.5*smooth(12,49,-outer);
+  const seam = shut ? shutLash(x,blend)+depth : 445;
   if (!half && !layer.name.startsWith('lash_upper_')) {
     // Fit the live eye under the descending lid. The white, iris and
     // highlights need the same transform to keep the shader mask aligned.
@@ -97,20 +80,24 @@ function eyePoint(layer,x,y,p) {
     // Flatten the iris to a sliver before the lids meet.
     return [x,y+(mix(445,seam,shut)-y)*(.6+.39*(1-smooth(.06,.3,open)))*closing];
   }
-  const distance = Math.abs(x-(side==='L' ? 738 : 935));
+  const distance = Math.abs(x-(index ? 935 : 738));
   const spread = 1-.6*smooth(20,70,distance);
-  // The right wing tips sit at (1021,422), (1016,429) and (1007,441)
-  // in the open, half and closed drawings. Match them through the fade
-  // without moving the aperture or the live pupil.
+  // Register the right wing tips at (1021,422) and (1016,429) in
+  // the open and half drawings without moving the pupil.
   const wing = smooth(995,1009,x);
   const top = mix(13*spread*(1-smooth(399,458,y)),7,wing);
   if (!half) return [x-5*wing*(1-wide),y+top*(1-wide)];
-  // Leave a subpixel gap to keep triangles upright. Keep the repaired
-  // wing at its pin while the aperture above the iris collapses.
+  // Leave a subpixel gap to keep triangles upright. The repaired wing
+  // slides independently of the aperture, then both corners tuck in.
   const slide = clamp(445-y,-15,30)*mix(.86,.75,wing);
-  const meet = seam-clamp(y,416+9*arc,462);
+  // Preserve the line weight at contact. Spread the last 12 px of ink
+  // around its center without opening the aperture or lifting the crease.
+  const edge = 416+9*arc;
+  const ink = (index ? 3 : 3.5)*(.5-smooth(0,12,edge-y)+smooth(12,24,edge-y));
+  const meet = seam-clamp(y,edge,462)+ink;
   const drop = mix(slide,.985*meet,(1-wing)*shut);
-  return [x+wing*(5*wide-9*closing),y-top*wide+drop*closing];
+  const tuck = 6*smooth(22,55,outer)-4*smooth(20,50,-outer);
+  return [x+wing*(5*wide-9*closing)+(index ? -1 : 1)*tuck*shut,y-top*wide+drop*closing];
 }
 
 // Convert desired mix weights into back-to-front source-over opacities.
@@ -136,20 +123,18 @@ function setOpacity(layers, p, faces) {
   paint = clamp(paint);
   const eyes = [];
   for (const [index,side] of sides.entries()) {
-    const open = lidOpen(p,side), wink = side === 'L' ? p.wink : 0;
-    const eye = eyelids(open, p.eyeSmile, wink, p['eyeOpen'+side]);
-    const blend = eyeBlend(faces,paint,index,open);
+    const blend = eyeBlend(faces,paint,index,p['eyeOpen'+side],p.eyeSmile,index ? 0 : p.wink);
+    const {open,lids:eye} = blend;
     eyes.push(blend);
     const own = blend.live;
     // Each face has holes in different places under the fringe. Let the
     // registered live brow show through those gaps during a crossfade.
     layers['brow_'+side].opacity.fill(1-smooth(.6,1,strongest));
     const covered = eye.reduce((a,b) => a+b, 0);
-    // The half patch replaces only the lashes. Fade the layers behind
-    // opaque patches as well, or their edges survive in the feathering.
-    // Hide the flattened eye as the lids meet, or a blue sliver survives.
-    const lash = own*(1 - smooth(.65,1,covered-eye[0]));
-    const visible = lash*smooth(.04,.1,open);
+    // Keep the dark base until the new line is almost opaque, or the
+    // skin flashes through. Hide the flattened iris as the lids meet.
+    const lash = own*(1 - smooth(.96,1,covered-eye[0]));
+    const visible = lash*smooth(.08,.16,open);
     layers['eye_white_'+side].opacity.fill(visible);
     layers['iris_'+side].opacity.fill(visible);
     layers['lash_upper_'+side].opacity.fill(own*(1 - smooth(.65, 1, covered)));
@@ -203,6 +188,7 @@ export class Rig {
       l.back = l.name.startsWith('hair_back');
       l.front = l.name.startsWith('hair_front') || l.name === 'hair_flyaway';
       l.eye = l.name === 'eyes_half' || (l.group === 'eye' && !l.variant && !l.brows);
+      l.shut = ['eyes_closed','eyes_smile','eyeL_wink'].includes(l.name);
     }
   }
   dropView(view) {
@@ -299,7 +285,8 @@ export class Rig {
         } else {
           x += l.gazeX;
           y += l.gazeY;
-          if (l.eye) [x,y] = eyePoint(l,x,y,p);
+          if (l.eye) [x,y] = eyePoint(l,x,y,eyes[+(x>=836)]);
+          if (l.shut) y += shutLash(x,eyes[+(x>=836 && name!=='eyeL_wink')],name);
           if (l.eye || (group==='face_expr' && (!l.brows || i/4>=l.brows.offsets.length))) {
             [x,y] = alignEye(l,x,y,eyes[+(x>=836)]);
           }

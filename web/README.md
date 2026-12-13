@@ -69,6 +69,8 @@ Each lid controls its own cutout in the painted face. Below 0.74 opening the liv
 
 With automatic motion off, zoom in and alternate **Smile** and **Angry**. A single lash should lift away from the lower lid. Try **Sad** to **Sparkle** and back to **Normal**, then repeat with one eye at 0.5 and the head tilted. Watch the tear fade independently of the star. The half-closed eye should show only the live iris.
 
+To check a blink during an expression change, set **Left eye** to 0 and switch from **Normal** to **Smile**, then **Wink**. The closed lash should bend into one continuous arc. Return **Left eye** to 1 and alternate **Smile** and **Wink**. Only the right eye should open. The drawings share lash centerlines sampled every 10 source pixels in `js/eyes.js`. At load time `js/patches.js` matches the brown closed lash to the violet half-lid before masking the tips.
+
 ### Brow transitions
 
 `js/brows.js` measures each brow separately every 10 canvas pixels, starting at x=680 on the left and x=870 on the right. During expression changes, the live brows and the upper rows of each painted face follow the same weighted curves. The loader masks the shadow of the original fringe above the eyelids. Where strands covered different parts of the drawings, the aligned live brow fills the gaps during the blend.

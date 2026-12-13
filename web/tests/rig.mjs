@@ -148,6 +148,7 @@ function checkFacePatches() {
     eyes_smile:{eyeSmile:1}, eyeL_wink:{wink:1}
   };
   const fringe = layers.hair_front_C, strands = pixels(fringe);
+  const lids = {};
   const mouths = ['mouth_A','mouth_I','mouth_U','mouth_E','mouth_O','mouth_smile'];
   for (const name of [...Object.keys(poses),...mouths]) {
     const l = layers[name];
@@ -173,6 +174,7 @@ function checkFacePatches() {
     }
     assert.ok(gold>0 && remaining<gold*.001,l.name+' retained fringe');
     assert.ok(ink>0 && retained>ink*.98,l.name+' lost lash detail');
+    lids[name] = dst;
     if (l === layers.eyes_half) checkHalfLids(l,dst);
 
     // Move the fringe away from the nose. In the area it vacated, the old
@@ -191,6 +193,7 @@ function checkFacePatches() {
     assert.ok(exposed>100 && ghost<exposed,l.name+' moving fringe');
   }
 
+  checkBlinkInk(lids);
   for (const l of rig.faces) {
     assert.ok(isFacePatch(l));
     const src = pixels(l), dst = src.slice();
@@ -238,7 +241,58 @@ function checkFacePatches() {
 const procedural = syntheticRig([]);
 checkFacePatches();
 
+// Sample the two textured meshes over skin during the last 6% of a
+// blink. A color check on the raw PNG would miss a flash caused by
+// opacity, a change in line weight or the curve jumping at contact.
+function checkBlinkInk(lids) {
+  const half = layers.eyes_half, closed = layers.eyes_closed;
+  const cut = {...half,pixels:lids.eyes_half.slice()};
+  openHalfLids(cut);
+  matchLashTip(cut,{...layers.lash_upper_R,pixels:pixels(layers.lash_upper_R)});
+  const width = 114, height = 44;
+  let tint = 0, area = 0, drift = 0;
+  for (const [side,x] of [670,890].entries()) {
+    const key = side ? 'R' : 'L';
+    let first;
+    for (let i=0;i<=12;i++) {
+      const open = (12-i)/200;
+      rig.update({...neutral,['eyeOpen'+key]:open},{});
+      assert.equal(layers['iris_'+key].opacity[0],0,'iris showing at contact');
+      assert.equal(closed.opacity[1-side],0);
+      const red = new Float32Array(width*height).fill(255);
+      const blue = new Float32Array(width*height).fill(234);
+      for (const l of [half,closed]) {
+        if (!l.opacity[side]) continue;
+        const src = l===half ? cut.pixels : lids.eyes_closed;
+        raster(l,x+.5,420.5,width,height,(j,k)=>{
+          const a = l.opacity[side]*src[k+3]/255;
+          red[j] += a*(src[k]-red[j]);
+          blue[j] += a*(src[k+2]-blue[j]);
+        });
+      }
+      let mass = 0, y = 0, warmth = 0;
+      for (let j=0;j<red.length;j++) {
+        const w = Math.max(0,Math.min(1,(207-red[j])/132));
+        mass += w;
+        y += w*Math.floor(j/width);
+        warmth += w*(red[j]-blue[j]);
+      }
+      assert.ok(mass>850,'lost lash at '+open);
+      first ??= {mass,y:y/mass,warmth:warmth/mass};
+      area = Math.max(area,Math.abs(mass/first.mass-1));
+      drift = Math.max(drift,Math.abs(y/mass-first.y));
+      tint = Math.max(tint,Math.abs(warmth/mass-first.warmth));
+    }
+  }
+  assert.ok(area<.1 && drift<1 && tint<6,'blink ink shifted '+[area,drift,tint]);
+  console.log('Blink ink passed. Maximum area change '+(100*area).toFixed(1)+
+    '%, center shift '+drift.toFixed(2)+' px, red minus blue change '+tint.toFixed(2)+'/255.');
+}
+
 function checkHalfLids(half, masked) {
+  for (const [x,y] of [[673,414],[689,403]]) {
+    assert.equal(masked[4*((y-half.y)*half.w+x-half.x)+3],0,'floating lash fleck');
+  }
   // The lash descends below a diagonal strand. At that point its
   // original hair cutout would show bare skin through the dark line.
   for (const [x,y] of [[690,410],[689,412],[687,413]]) {
@@ -1712,6 +1766,54 @@ function checkEyeHandoff() {
 }
 checkEyeHandoff();
 
+function checkShutLashes() {
+  // Independently measured ink centers between lash spikes, in order
+  // closed, smiling, winking. A held blink skips the live half-lid.
+  const marks = [
+    [[705.5,444.3,434.4,439.3],[725.5,446.3,428.9,434.1],
+     [735.5,445.6,428.6,434.3],[755.5,443,431.8,436.8]],
+    [[915.5,441.6,430.8],[935.5,444.7,427.8],[945.5,445.1,428.1],[965.5,443,433.2]]
+  ];
+  const drawings = [layers.eyes_closed,layers.eyes_smile,layers.eyeL_wink];
+  let worst = 0, samples = 0;
+  for (const [from,to] of [['Normal','Smile'],['Normal','Wink'],['Smile','Wink'],['Wink','Smile']]) {
+    const actor = new Animator();
+    actor.select(from);
+    actor.frame(defaults,manual,null,.25);
+    actor.select(to);
+    for (let i=0;i<32;i++) {
+      const p = actor.frame(defaults,manual,null,.008);
+      const direct = from!=='Normal';
+      const blink = i%2 ? 0 : .03;
+      rig.update({...p,angleX:12,angleY:-12,angleZ:12,
+        eyeOpenL:direct ? 1 : blink, eyeOpenR:direct ? 1 : 0},{});
+      assert.equal(layers.iris_L.opacity[0],0,'left eye reopened '+from+' to '+to);
+      if (direct) {
+        assert.equal(layers.eyes_half.opacity[0]+layers.eyes_closed.opacity[0],0);
+        if (p.wink===1) assert.equal(layers.iris_R.opacity[0],1);
+      }
+      for (const l of [layers.eyes_half,...drawings]) {
+        if (l.opacity.some(Boolean)) checkTriangles(l,'shut lash',i);
+      }
+      for (const [side,points] of marks.entries()) for (const [x,...ys] of points) {
+        let ref;
+        for (const [j,y] of ys.entries()) {
+          if (!drawings[j].opacity[side]) continue;
+          const point = projected(drawings[j],x,y);
+          if (ref) {
+            worst = Math.max(worst,Math.hypot(point[0]-ref[0],point[1]-ref[1]));
+            samples++;
+          }
+          ref = point;
+        }
+      }
+    }
+  }
+  assert.ok(samples>250 && worst<2,'shut lash separation '+[samples,worst]);
+  console.log('Shut lashes passed. Maximum separation '+worst.toFixed(2)+' px across '+samples+' comparisons.');
+}
+checkShutLashes();
+
 // Independent ink centroids from the PNGs, sampled between the bangs.
 // Project through the actual mesh triangles on both sides of the face.
 const browSamples = [738.5,744.5,750.5,905.5,915.5,923.5];
@@ -1776,6 +1878,9 @@ function checkFaceTransitions() {
     rig.update(p,{});
     browGap = Math.max(browGap,checkBrows(frames));
     lashGap = Math.max(lashGap,checkLashes(frames));
+    for (const l of [layers.eyes_half,layers.eyes_closed,layers.eyes_smile,layers.eyeL_wink]) {
+      if (l.opacity.some(Boolean)) checkTriangles(l,'lid transition',frames);
+    }
     let outline, paint = 0, cover = 0;
     for (const l of patches) {
       if (!l.opacity[0]) continue;

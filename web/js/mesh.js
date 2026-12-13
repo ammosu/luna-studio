@@ -8,6 +8,8 @@ function resolution(layer) {
   // Sample the inner edge of the lash separately from the iris opening
   // so the last few pixels of a blink can close without thinning the ink.
   if (layer.name === 'eyes_half') return [32, 48];
+  // Follow the measured 10 px lash curves through a shut-eye blend.
+  if (layer.group === 'eye' && layer.variant) return [Math.ceil(layer.w / 10), 8];
   if (layer.group === 'mouth' && layer.variant) return [32, 24];
   if (layer.group === 'arm') return [Math.ceil(layer.w / 16), Math.ceil(layer.h / 16)];
   if (layer.group === 'hair') return [Math.max(10, Math.ceil(layer.w / 86)), Math.max(12, Math.ceil(layer.h / 64))];

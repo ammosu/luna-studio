@@ -177,10 +177,24 @@ export function maskFacePatch(layer, {face, eye_white_L:left, eye_white_R:right}
     }
     // Remove even partly covered edges: the baked strand is opaque skin art.
     const clear = 1-smooth(12,128,hair[4*(v*face.w+u)+3]);
+    // The closed lash is painted in brown. Match its darks to the cool
+    // violet of the descending lid before eyeWeight identifies lash tips.
+    // Leave the crease, skin and highlights above the ink range alone.
+    if (layer.name==='eyes_closed' && clear && y>=430 && y<462) {
+      const ink = 1-smooth(120,205,pixels[i]);
+      pixels[i] -= .48*(pixels[i]-pixels[i+1])*ink;
+      pixels[i+2] += 12*ink;
+    }
     const weight = layer.group === 'eye'
       ? eyeWeight(x<mid ? left : right,x,y,pixels,i)
       : layer.group === 'face_expr' ? faceWeight(layer,x,y,i) : 1;
     pixels[i+3] *= clear*weight;
+    // Two flecks between the original strands separate from the left
+    // wing as it descends. Both sit entirely above the continuous ink.
+    if (layer.name==='eyes_half' && ((x>=669 && x<678 && y>=411 && y<418) ||
+        (x>=685 && x<694 && y>=401 && y<407))) {
+      pixels[i+3] = 0;
+    }
   }
   // Closing the half-lid pulls its lash out from behind the same strands.
   if (layer.group === 'face_expr' || layer.name === 'eyes_half') bridgeLashes(layer);
