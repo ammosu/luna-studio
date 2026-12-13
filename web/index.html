@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#121323">
+  <title>Luna Studio</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="module" src="js/main.js"></script>
+</head>
+<body>
+  <header>
+    <h1>
+      <svg viewBox="0 0 40 40" aria-hidden="true">
+        <defs><linearGradient id="moon" x2=".8" y2="1"><stop stop-color="#f3e7ff"/><stop offset="1" stop-color="#9a80ff"/></linearGradient></defs>
+        <path fill="url(#moon)" d="M24 3A17 17 0 1 0 37 26 15 15 0 0 1 24 3Z"/>
+        <path fill="#ffdda0" d="M29 2Q29 12 37 12 29 13 29 22 28 13 21 12 28 12 29 2M17 14q0 5 4 5-4 0-4 5 0-5-4-5 4 0 4-5"/>
+      </svg>
+      Luna Studio
+    </h1>
+    <div id="timeline" role="group" aria-label="Motion recorder · 動作錄製" inert>
+      <button id="capture" aria-pressed="false" title="Record avatar motion without sound · 錄製動作，不含聲音"><span class="keyframe"></span><span>Record motion</span></button>
+      <span id="motionTime">0:00.0</span>
+      <button id="replay" data-icon="play" disabled><span>Replay</span></button>
+      <button id="exportMotion" data-icon="save" title="Export motion JSON · 匯出動作" aria-label="Export motion JSON · 匯出動作" disabled><span>Export JSON<small lang="zh-Hant">匯出動作</small></span></button>
+      <button id="importMotion" data-icon="open" title="Import motion JSON · 匯入動作" aria-label="Import motion JSON · 匯入動作"><span>Import JSON<small lang="zh-Hant">匯入動作</small></span></button>
+      <input id="motionFile" type="file" accept=".json,application/json" hidden>
+    </div>
+    <button id="reset" data-icon="reset"><span>Reset<small lang="zh-Hant">重設</small></span></button>
+    <button id="record" aria-pressed="false"><span class="dot"></span><span>Record WebM<small lang="zh-Hant">錄影</small></span></button>
+  </header>
+  <main inert>
+    <section class="workspace" aria-label="Avatar studio">
+      <div class="stage">
+        <canvas id="stage" aria-label="Luna avatar preview"></canvas>
+        <div id="status" role="status"><span class="dot"></span><span>Live</span></div>
+        <div class="tools">
+          <button id="debug" data-icon="mesh" title="Debug meshes and pivots · 網格與支點" aria-label="Debug meshes and pivots · 網格與支點" aria-pressed="false"></button>
+          <button id="expand" data-icon="expand" title="Expand stage · 展開舞台" aria-label="Expand stage · 展開舞台" aria-pressed="false"></button>
+        </div>
+        <div class="zoom">
+          <button id="out" data-icon="minus" aria-label="Zoom out · 縮小"></button>
+          <button id="zoom" title="Reset view · 重設視圖">100%</button>
+          <button id="in" data-icon="plus" aria-label="Zoom in · 放大"></button>
+        </div>
+        <div id="cameraPanel" hidden>
+          <video id="preview" muted playsinline aria-label="Mirrored camera preview · 鏡像預覽"></video>
+          <button id="cameraOff" data-icon="remove" aria-label="Turn camera off · 關閉鏡頭" title="Turn camera off · 關閉鏡頭"></button>
+          <span id="cameraStatus" role="status"></span>
+          <button id="neutral" disabled title="Face forward and relax · 面向前方並放鬆">Reset neutral <small lang="zh-Hant">校正</small></button>
+        </div>
+        <div id="loader" role="status"><span>Loading Luna…</span><progress max="43" value="0"></progress></div>
+      </div>
+      <div class="toggles" role="group" aria-label="Automatic animation and lip-sync">
+        <button data-icon="blink" data-auto="blink"><span>Auto-blink<small lang="zh-Hant">自動眨眼</small></span></button>
+        <button data-icon="breath" data-auto="breath"><span>Breathing<small lang="zh-Hant">呼吸</small></span></button>
+        <button data-icon="idle" data-auto="idle"><span>Idle sway<small lang="zh-Hant">自然擺動</small></span></button>
+        <button data-icon="follow" data-auto="follow"><span>Mouse follow<small lang="zh-Hant">跟隨滑鼠</small></span></button>
+        <button data-icon="show" id="autoShow" aria-pressed="false" title="Play random motions and expressions · 自動隨機表演"><span>Auto show<small lang="zh-Hant">自動表演</small></span></button>
+        <button data-icon="camera" id="camera" aria-pressed="false" aria-controls="cameraPanel" title="Local face tracking · 本機臉部追蹤"><span>Camera<small lang="zh-Hant">鏡頭</small></span></button>
+        <div class="sources">
+          <button data-icon="mic" id="mic" aria-pressed="false" title="Microphone lip-sync · 麥克風對嘴"><span>Mic<small lang="zh-Hant">麥克風</small></span></button>
+          <button data-icon="audio" id="chooseAudio" title="Choose a local file for lip-sync · 選擇音檔對嘴" aria-controls="player"><span>Audio file<small lang="zh-Hant">音檔</small></span></button>
+          <input type="file" id="audioFile" accept="audio/*" hidden>
+          <div id="level" role="meter" aria-label="Audio level in dBFS" aria-valuemin="-60" aria-valuemax="0" aria-valuenow="-60" hidden></div>
+        </div>
+        <div id="player" role="group" aria-label="Audio playback" hidden>
+          <button id="play" data-icon="play" aria-label="Play · 播放" title="Play · 播放"></button>
+          <span id="filename" role="status"></span>
+          <input type="range" id="seek" aria-label="Playback position · 播放位置" min="0" max="1" step="0.01" value="0">
+          <span id="elapsed"></span>
+          <button id="removeAudio" data-icon="remove" aria-label="Remove audio file · 移除音檔" title="Remove audio file · 移除音檔"></button>
+        </div>
+      </div>
+      <div class="presets">
+        <section id="expressions"><h2>Expressions <small lang="zh-Hant">表情</small></h2></section>
+        <section id="motions"><h2>Motions <small lang="zh-Hant">動作</small></h2></section>
+      </div>
+    </section>
+    <aside aria-label="Parameters">
+      <h2 data-icon="parameters">Parameters <small lang="zh-Hant">參數</small></h2>
+      <nav role="tablist" aria-label="Parameter groups"></nav>
+      <div id="sliders" role="tabpanel"></div>
+      <footer data-icon="info"><span>Double-click a pad or slider to reset<small lang="zh-Hant">按兩下控制板或滑桿即可重設</small></span></footer>
+    </aside>
+  </main>
+  <div id="notice" role="alert" hidden></div>
+</body>
+</html>

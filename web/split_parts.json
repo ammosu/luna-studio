@@ -1,0 +1,54 @@
+{
+ "canvas": [
+  1664,
+  2496
+ ],
+ "source": "Nano Banana 3 precise cutouts of src/var_raw/var_00.png, positions verified against the original (mean RGB diff 6-24)",
+ "parts": [
+  {
+   "name": "hair_ribbon",
+   "file": "assets/split/hair_ribbon.png",
+   "x": 1025,
+   "y": 236,
+   "w": 183,
+   "h": 354,
+   "note": "hair accessory: navy ribbon bow with tails (move with head; tails swing)"
+  },
+  {
+   "name": "hair_crescent",
+   "file": "assets/split/hair_crescent.png",
+   "x": 1022,
+   "y": 164,
+   "w": 115,
+   "h": 204,
+   "note": "hair accessory: crescent ornament with star charm (move with head; charm dangles)"
+  },
+  {
+   "name": "earring_R",
+   "file": "assets/split/earring_R.png",
+   "x": 974,
+   "y": 499,
+   "w": 68,
+   "h": 135,
+   "note": "earring on the screen-right ear (dangles, pendulum)"
+  },
+  {
+   "name": "choker",
+   "file": "assets/split/choker.png",
+   "x": 753,
+   "y": 658,
+   "w": 178,
+   "h": 113,
+   "note": "choker with crescent pendant (follows neck; pendant dangles slightly)"
+  },
+  {
+   "name": "skirt_front",
+   "file": "assets/split/skirt_front.png",
+   "x": 206,
+   "y": 1459,
+   "w": 1252,
+   "h": 1009,
+   "note": "front skirt layer from the waist down, without legs (skirt sway over the legs)"
+  }
+ ]
+}

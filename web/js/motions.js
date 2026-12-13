@@ -1,0 +1,286 @@
+import { clamp, controls, mix, paintedFaces, smooth } from './params.js';
+import { IdleMotion } from './idle.js';
+
+const expressions = {
+  Normal: {},
+  Smile: { eyeSmile: 1, smile: 1, cheek: .8 },
+  Wink: { wink: 1, smile: 1 },
+  Surprised: { mouthForm: 4, mouthOpen: 1, eyeOpenL: 1.2, eyeOpenR: 1.2, browY: 1 },
+  Sleepy: { eyeOpenL: .5, eyeOpenR: .5, sleepy: 1 },
+  'Happy talk': { eyeSmile: 1, mouthOpen: 1, mouthForm: 0, cheek: .35 },
+  ...Object.fromEntries(paintedFaces.map(name => [name,{}]))
+};
+
+const smileWeight = [[0,0],[.38,1],[1.94,1],[2.4,0]];
+const spread = [[0,0],[.22,0],[.55,4],[.88,1],[1.16,2],[2.4,0]];
+const extend = [[0,0],[.25,0],[.6,3],[.92,0],[1.2,1],[2.4,0]];
+
+// Times in seconds. Numeric channels run over the live pose. A pose can
+// be held for the whole motion or switch at a series of crossfade centers.
+const tracks = {
+  Wave: {
+    armR: [[0,0],[.5,11],[2.22,11],[2.78,0]],
+    elbowR: [[0,0],[.5,5],[.78,19],[1.06,5],[1.34,19],[1.62,5],[1.9,19],[2.18,5],[2.7,0]],
+    angleZ: [[0,0],[.55,-5],[2.12,-4],[2.78,0]]
+  },
+  Greet: {
+    pose: 'armR_chest', smileWeight,
+    bow: [[0,0],[.2,0],[.89,.58],[1.25,.58],[2.16,0]],
+    bodyAngleX: [[0,0],[.9,1.5],[1.25,1.5],[2.16,0]],
+    angleY: [[0,0],[.82,8],[1.28,8],[2.08,-1],[2.4,0]],
+    angleZ: [[0,0],[.65,-4],[1.53,-3],[2.4,0]]
+  },
+  Welcome: {
+    pose: 'armsOpen', smileWeight,
+    lift: [[0,0],[.2,-18],[.53,68],[.86,-9],[1.12,12],[1.49,0]],
+    bow: [[0,0],[.2,.08],[.56,-.2],[1.55,-.12],[2.4,0]],
+    angleY: [[0,0],[.2,2],[.58,-5],[1.48,-3],[2.4,0]],
+    armL: spread, armR: spread, elbowL: extend, elbowR: extend
+  },
+  Peace: {
+    pose: 'armR_peace', smileWeight,
+    angleZ: [[0,0],[.5,7],[1.9,6],[2.4,0]],
+    bodyAngleX: [[0,0],[.6,2.5],[1.8,2.5],[2.4,0]],
+    lift: [[0,0],[.3,-8],[.52,22],[.76,-4],[.95,0]],
+    wristR: [[0,0],[.5,0],[.72,7],[.98,-5],[1.24,5],[1.5,-3],[1.8,0],[2.4,0]]
+  },
+  Cheer: {
+    pose: 'armsCheer', smileWeight,
+    lift: [[0,0],[.3,-10],[.5,30],[.7,-6],[.9,26],[1.1,-5],[1.3,0]],
+    bow: [[0,0],[.3,.06],[.5,-.1],[1.6,-.06],[2.4,0]],
+    angleY: [[0,0],[.3,3],[.55,-5],[1.6,-3],[2.4,0]],
+    armL: [[0,0],[.3,0],[.5,3],[.7,0],[.9,3],[1.1,0],[2.4,0]],
+    armR: [[0,0],[.3,0],[.5,3],[.7,0],[.9,3],[1.1,0],[2.4,0]]
+  },
+  Idea: {
+    pose: 'armR_point',
+    angleY: [[0,0],[.3,5],[.62,-7],[1.7,-5],[2.3,0]],
+    angleZ: [[0,0],[.6,-4],[1.7,-3],[2.3,0]],
+    browY: [[0,0],[.45,0],[.62,1],[1.7,.8],[2.3,0]],
+    smile: [[0,0],[.5,0],[.8,.8],[1.8,.8],[2.3,0]],
+    lift: [[0,0],[.4,-6],[.6,16],[.82,-3],[1,0]],
+    elbowR: [[0,0],[.42,-4],[.62,5],[.84,0],[2.3,0]]
+  },
+  Nod: { angleY: [[0,0],[.23,11],[.49,-2],[.75,10],[1.1,0]] },
+  'Tilt head': { angleZ: [[0,0],[.52,-10],[.86,-10],[1.58,10],[1.91,10],[2.48,0]],
+    smile: [[0,0],[.44,.72],[1.95,.72],[2.48,0]] },
+  Bow: { bow: [[0,0],[.65,1],[1.08,1],[1.88,0]],
+    angleY: [[0,0],[.54,12],[1.12,12],[1.88,0]], bodyAngleX: [[0,0],[.66,2],[1.88,0]] },
+  'Look around': { angleX: [[0,0],[.47,-12],[1,-12],[1.77,12],[2.2,12],[2.77,0]],
+    eyeBallX: [[0,0],[.25,-1],[.96,-1],[1.49,1],[2.16,1],[2.65,0]] },
+  Bounce: { lift: [[0,0],[.16,-22],[.44,79],[.72,-12],[.97,0]],
+    armL: [[0,0],[.49,7],[.95,0]], armR: [[0,0],[.49,7],[.95,0]] },
+  'Shake head': { angleX: [[0,0],[.2,-10],[.53,10],[.86,-10],[1.18,9],[1.45,0]] }
+};
+const singleWave = {
+  angleZ: tracks.Wave.angleZ,
+  elbowR: [[0,0],[.48,2],[.76,10],[1.04,2],[1.32,10],[1.6,2],[1.88,10],[2.16,2],[2.55,0]],
+  wristR: [[0,0],[.53,-11],[.81,13],[1.09,-11],[1.37,13],[1.65,-11],[1.93,13],[2.21,-11],[2.55,0]]
+};
+// The painted hand supplies part of the turn. Keep the original swing
+// timing, with positive right wrist rotation moving toward the head.
+const raisedWave = {
+  pose: [[0,'armR_wave'],[.36,'armR_wave_out'],[.64,'armR_wave_in'],
+    [.92,'armR_wave_out'],[1.2,'armR_wave_in'],[1.48,'armR_wave_out'],
+    [1.76,'armR_wave_in'],[2.04,'armR_wave_out'],[2.36,'armR_wave']],
+  angleZ: singleWave.angleZ,
+  elbowR: singleWave.elbowR.map(([t,a]) => [t,a*.6]),
+  wristR: singleWave.wristR.map(([t,a]) => [t,a*.6])
+};
+const poseFade = .24;
+const keyformFade = .1;
+const waveWeight = poses => (poses.armR_wave || 0) + (poses.armR_wave_in || 0) + (poses.armR_wave_out || 0);
+export const expressionNames = Object.keys(expressions);
+export const motionNames = Object.keys(tracks);
+
+function sample(keys, t) {
+  for (let i = 1; i < keys.length; i++) {
+    const [end, b] = keys[i];
+    const [start, a] = keys[i - 1];
+    if (t <= end) return mix(a, b, smooth(start, end, t));
+  }
+  return 0;
+}
+
+function samplePoses(keys, t, weight, poses) {
+  if (!weight || !keys.length) return;
+  const add = (name, w) => {
+    if (w) poses[name] = (poses[name] || 0) + weight*w;
+  };
+  let from = keys[0][1];
+  for (let i = 1; i < keys.length; i++) {
+    const [time, to] = keys[i];
+    const blend = smooth(time-keyformFade/2, time+keyformFade/2, t);
+    if (blend < 1) {
+      add(from, 1-blend);
+      add(to, blend);
+      return;
+    }
+    from = to;
+  }
+  add(from, 1);
+}
+
+function trackFace(p,face,normal) {
+  const w = face.weight;
+  for (const key of ['angleX','angleY','angleZ','eyeBallX','eyeBallY']) {
+    p[key] = mix(p[key],face[key],w);
+  }
+  // Let the lids close over Sleepy and the painted eyes. Only Normal
+  // supplies a free mouth, so a held preset can still own its expression.
+  p.eyeOpenL *= mix(1,face.eyeOpenL,w);
+  p.eyeOpenR *= mix(1,face.eyeOpenR,w);
+  const free = normal*w;
+  if (!free) return;
+  p.browY = mix(p.browY,face.browY,free);
+  p.cheek = mix(p.cheek,.65*face.smile,free);
+  p.smile += free*face.smile*(.25+.75*face.jaw);
+  p.mouthOpen = mix(p.mouthOpen,face.mouthOpen,free);
+  // vowelWeights cuts a hole through painted lips, even during silence.
+  if (!p.faceWeights) {
+    p.vowelWeights = face.vowelWeights.map((v,i) =>
+      mix(Math.max(0,1-Math.abs(i-p.mouthForm)),v,free));
+    p.mouthForm = p.vowelWeights.reduce((sum,v,i) => sum+i*v,0);
+  }
+}
+
+export class Animator {
+  constructor(sets = [], random = Math.random) {
+    this.random = random;
+    this.available = new Set(sets.map(set => set.pose));
+    const right = new Set(sets.filter(set => set.side === 'R').map(set => set.pose));
+    this.wavePose = ['armR_wave','wave'].find(name => right.has(name));
+    this.waveSequence = raisedWave.pose.every(([,name]) => right.has(name)) ? raisedWave.pose : this.wavePose;
+    this.time = 0;
+    this.reset();
+  }
+  reset() {
+    this.from = null;
+    this.weights = { Normal: 1 };
+    this.expression = 'Normal';
+    this.fade = 1;
+    this.motion = null;
+    this.prevMotion = {};
+    this.offset = {};
+    this.poses = {};
+    this.upperArc = false;
+    this.followAngle = {};
+    this.pointer = [0, 0];
+    this.follow = [0, 0];
+    this.idle = new IdleMotion(this.random);
+  }
+  select(name) {
+    this.from = { ...this.weights };
+    this.fade = 0;
+    this.expression = name;
+  }
+  play(name, pose = name === 'Wave' ? this.waveSequence : tracks[name].pose) {
+    this.prevMotion = this.offset;
+    this.prevPoses = this.poses;
+    const keys = Array.isArray(pose) ? pose : [[0,pose]];
+    const first = keys[0]?.[1];
+    // Choose the arc once, even if another motion interrupts mid-transfer.
+    // A hand still rising from rest mustn't switch sides of the elbow.
+    const wave = waveWeight(this.prevPoses), chest = this.prevPoses.armR_chest || 0;
+    if (!(wave && chest)) {
+      this.upperArc = (wave > .99 && first==='armR_chest') ||
+        (chest > .99 && first===this.wavePose);
+    }
+    // An incomplete sequence holds its starting pose for the whole motion.
+    this.poseKeys = keys;
+    if (!first || !this.available.has(first)) this.poseKeys = [];
+    else if (keys.some(([,key]) => !this.available.has(key))) this.poseKeys = keys.slice(0,1);
+    let motion = tracks[name];
+    if (name === 'Wave' && first && first === this.wavePose) {
+      motion = this.poseKeys.length > 1 ? raisedWave : singleWave;
+    }
+    const { pose: _, ...track } = motion;
+    this.track = track;
+    this.duration = Math.max(...Object.values(this.track).map(keys => keys.at(-1)[0]));
+    this.start = this.time;
+    this.motion = name;
+  }
+  frame(base, auto, audio, dt, face = null) {
+    this.time += dt;
+    const p = { ...base, smile: 0, wink: 0, sleepy: 0, bow: 0, lift: 0, wristL: 0, wristR: 0 };
+    this.fade = Math.min(1, this.fade + dt * 4);
+    // Sum target differences from the same manual pose so even interrupted fades are continuous.
+    for (const [name, target] of Object.entries(expressions)) {
+      const weight = this.weights[name] = mix(this.from?.[name] ?? 0, +(this.expression === name), smooth(0, 1, this.fade));
+      for (const [key, value] of Object.entries(target)) p[key] += weight * (value - (base[key] ?? 0));
+    }
+    if (paintedFaces.some(name => this.weights[name])) {
+      p.faceWeights = paintedFaces.map(name => this.weights[name]);
+    }
+    const t = this.time;
+    // Live tracking suspends competing inputs without changing the toggles.
+    if (face) auto = {...auto,idle:false,follow:false,blink:false};
+    this.idle.frame(p,auto,this.motion,t,dt);
+    for (let i = 0; i < 2; i++) {
+      this.follow[i] = mix(this.follow[i], auto.follow ? this.pointer[i] : 0, 1 - Math.exp(-dt*8));
+    }
+    p.eyeBallX += this.follow[0];
+    p.eyeBallY += this.follow[1];
+    p.angleX += 9*this.follow[0];
+    p.angleY += 7*this.follow[1];
+    if (face) trackFace(p,face,this.weights.Normal);
+    if (this.motion) {
+      const elapsed = t - this.start;
+      const fade = smooth(0,poseFade,elapsed);
+      this.poses = {};
+      if (fade < 1) {
+        for (const [pose, weight] of Object.entries(this.prevPoses)) this.poses[pose] = weight*(1-fade);
+      }
+      samplePoses(this.poseKeys, elapsed, fade*smooth(0,poseFade,this.duration-elapsed), this.poses);
+      this.offset = {};
+      for (const [key, value] of Object.entries(this.prevMotion)) {
+        this.offset[key] = value * (1 - smooth(0, .2, elapsed));
+      }
+      for (const [key, keys] of Object.entries(this.track)) {
+        this.offset[key] = (this.offset[key] || 0) + sample(keys, elapsed);
+      }
+      for (const [key, value] of Object.entries(this.offset)) {
+        if (key === 'smileWeight') {
+          const weight = clamp(value);
+          for (const [channel, target] of Object.entries(expressions.Smile)) {
+            p[channel] = mix(p[channel],target,weight);
+          }
+          p.wink *= 1-weight;
+          if (p.faceWeights) p.faceWeights = p.faceWeights.map(w => w*(1-weight));
+        } else p[key] += value;
+      }
+      if (elapsed >= this.duration) this.motion = null;
+    }
+    const talk = this.weights['Happy talk'] || 0;
+    if (talk && !audio && this.chatter !== false) {
+      // Without sound, Happy talk chatters: about five syllables a second
+      // with a random vowel each and a short rest now and then.
+      const beat = t*5.2, k = Math.floor(beat), u = beat-k;
+      const noise = n => { const v = Math.sin(n*127.1+311.7)*43758.5453; return v-Math.floor(v); };
+      const rest = noise(k) < .16 || noise(Math.floor(k/6)+51) < .1;
+      const open = rest ? 0 : (.38+.62*noise(k+17))*Math.sin(Math.PI*u)**.7;
+      p.mouthOpen = mix(p.mouthOpen,open,talk);
+      p.mouthForm = mix(p.mouthForm,Math.floor(noise(k+31)*4.999),talk);
+    }
+    if (audio) {
+      // The smile patch includes an open mouth. Speech needs the whole
+      // mouth channel, including rests, even during Happy talk or Greet.
+      p.mouthOpen = audio.open;
+      p.mouthForm = audio.form;
+      p.vowelWeights = audio.weights;
+      p.smile = 0;
+    }
+    p.poses = this.poses;
+    if (this.upperArc && waveWeight(p.poses) && p.poses.armR_chest) p.upperArc = true;
+    for (const [key,, min, max] of controls) p[key] = clamp(p[key], min, max);
+    this.idle.blink(p,auto.blink,dt);
+    for (const side of ['L','R']) {
+      const angle = p['arm'+side] + p['elbow'+side];
+      const follow = mix(this.followAngle[side] ?? angle,angle,1-Math.exp(-dt/.055));
+      this.followAngle[side] = Math.abs(follow-angle) < .001 ? angle : follow;
+      p['wrist'+side] += clamp(this.followAngle[side]-angle,-7,7);
+    }
+    p.smile = clamp(p.smile);
+    return p;
+  }
+}

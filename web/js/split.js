@@ -1,0 +1,115 @@
+import { mix, smooth } from './params.js';
+
+// Positions below are in Luna's original 1664 x 2496 canvas. Work on the
+// decoded crops before premultiplication. The split drawings have different
+// outlines, so subtracting their alpha would leave the old silhouettes.
+const index = (l,x,y) => 4*((y-l.y)*l.w+x-l.x);
+
+function clearAccessories(acc) {
+  for (let y=acc.y;y<780;y++) for (let x=acc.x;x<acc.x+acc.w;x++) {
+    // The clean braid already runs behind the moon, ribbon and right ear.
+    // Keep the little star inside the moon, the left earring and the tie.
+    if (x>=1067 && x<=1099 && y>=199 && y<=236) continue;
+    if (x<730 || (y>=635 && x>950)) continue;
+    acc.pixels[index(acc,x,y)+3] = 0;
+  }
+}
+
+function clearStar(ribbon) {
+  // The supplied ribbon ALSO carries the crescent's chain and star.
+  // Continue the navy folds from below the star up to the knot, leaving
+  // the gold trim on the two outer edges of the tails intact.
+  const p = ribbon.pixels;
+  const fill = [];
+  for (let y=288;y<367;y++) for (let x=1078;x<1135;x++) {
+    const dx = x-1106;
+    const span = Math.max(7,28-.92*Math.abs(y-333),18-.42*Math.abs(y-332));
+    const weight = 1-smooth(span-2,span+1,Math.abs(dx));
+    if (!weight) continue;
+    const i = index(ribbon,x,y);
+    const j = index(ribbon,1106+Math.round(dx*.49),374);
+    for (let c=0;c<3;c++) p[i+c] = mix(p[i+c],p[j+c],weight);
+    fill.push(i);
+  }
+  // Diffuse the nearby satin highlights across the small exposed gap.
+  const stride = ribbon.w*4;
+  for (let pass=0;pass<24;pass++) for (const i of fill) {
+    for (let j=i;j<i+3;j++) p[j] = (p[j-4]+p[j+4]+p[j-stride]+p[j+stride])/4;
+  }
+}
+
+function clearCollar(neck) {
+  // The neck also contains both the lace and pendant. Continue the skin
+  // shading under the lace vertically and across the pendant horizontally.
+  // Preserve the alpha contour where the lace wraps around the sides.
+  const p = neck.pixels;
+  for (let y=715;y<777;y++) for (let x=808;x<877;x++) {
+    for (let c=0;c<3;c++) {
+      const i = index(neck,x,y)+c;
+      const skin = mix(p[index(neck,807,y)+c],p[index(neck,877,y)+c],(x-807)/70);
+      const edge = Math.max(smooth(23,35,Math.abs(x-842)),smooth(766,777,y));
+      p[i] = mix(skin,p[i],edge);
+    }
+  }
+  for (let x=750;x<=930;x++) {
+    const u = Math.max(769,Math.min(x,910));
+    const bottom = Math.round(717-14*smooth(66,85,Math.abs(x-840)));
+    for (let y=665;y<bottom;y++) {
+      const i = index(neck,x,y);
+      if (!p[i+3]) continue;
+      // Keep the short ink contours immediately below the lace ends.
+      if (y>=701 && (!p[i-13] || !p[i+19])) continue;
+      for (let c=0;c<3;c++) {
+        p[i+c] = mix(p[index(neck,u,664)+c],p[index(neck,x,bottom)+c],(y-664)/(bottom-664));
+      }
+    }
+  }
+}
+
+function freeHem(base,skirt) {
+  const p = base.pixels, cloth = skirt.pixels;
+  for (let x=base.x;x<base.x+base.w;x++) {
+    const d = Math.abs(x-832);
+    // The cutout includes a narrow strip of the *back* tier between
+    // the legs. Keep that on the pinned drawing, below the scallops.
+    let edge = 2120;
+    if (x>=800 && x<=865) {
+      const lace = 2185 - .014*(x-847)**2;
+      for (let y=2150;y<skirt.y+skirt.h;y++) {
+        cloth[index(skirt,x,y)+3] *= 1-smooth(lace-2,lace+2,y);
+      }
+    }
+    if (d<34) edge = 2186;
+    else if (d<333) {
+      // Find the scalloped edge above each garter. Allow for small
+      // differences between the cutout and the painted lace outline.
+      for (let dx=-2;dx<=2;dx++) {
+        let y = 2120;
+        while (y<2236 && cloth[index(skirt,x+dx,y)+3]>48) y++;
+        edge = Math.max(edge,y);
+      }
+    } else edge = 2236;
+    const sample = index(base,x,edge+5);
+    for (let y=base.y;y<base.y+base.h;y++) {
+      // Retain just the corset overlap at the fixed waist.
+      if (d<262 && y<1604-.49*d) continue;
+      const i = index(base,x,y);
+      // Follow the outer thigh down towards the stocking. A small
+      // underlap behind the back folds prevents a slit along the leg.
+      const side = 350-.30*Math.max(0,y-2225);
+      if (d>side || y<2070) p[i+3] = 0;
+      else if (y<edge+5) {
+        // Continue the occluded skin, straps and lining up behind the
+        // moving lace. Leave all visible stocking landmarks untouched.
+        for (let c=0;c<4;c++) p[i+c] = p[sample+c];
+      }
+    }
+  }
+}
+
+export function separateParts({hair_acc,hair_ribbon,neck,lower_body,skirt_front}) {
+  clearAccessories(hair_acc);
+  clearStar(hair_ribbon);
+  clearCollar(neck);
+  freeHem(lower_body,skirt_front);
+}

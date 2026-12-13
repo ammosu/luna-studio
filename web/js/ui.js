@@ -1,0 +1,439 @@
+import { clamp, panels, vowels, defaults } from './params.js';
+import { motionNames, expressionNames } from './motions.js';
+import { icon } from './icons.js';
+import { download, record } from './record.js';
+import { connectPad, label, portraitPoses, zh } from './controls.js';
+import { Camera } from './camera.js';
+
+const $ = selector => document.querySelector(selector);
+const pressed = (el, state) => el.setAttribute('aria-pressed', String(state));
+
+function sliders(base) {
+  const tablist = $('nav'), panel = $('#sliders');
+  const tabs = Object.keys(panels);
+  let current;
+  function select(tab) {
+    current = tab;
+    for (const button of tablist.children) {
+      const selected = button.dataset.tab === tab;
+      button.setAttribute('aria-selected', String(selected));
+      button.tabIndex = selected ? 0 : -1;
+      if (selected) panel.setAttribute('aria-labelledby',button.id);
+    }
+    panel.replaceChildren();
+    panel.scrollTop = 0;
+    for (const [name, fields] of Object.entries(panels[tab])) {
+      const section = document.createElement('section');
+      section.innerHTML = `<h3>${label(name)}</h3>`;
+      for (const [key,title,min,max,value,step,unit] of fields) {
+        const row = document.createElement('div');
+        row.className = 'control';
+        row.title = key === 'mouthForm' ? 'A · I · U · E · O' : key;
+        row.innerHTML = `<label for="${key}">${label(title)}</label>
+          <input type="range" id="${key}" min="${min}" max="${max}" step="${step}" value="${base[key]}">
+          <output for="${key}"></output>`;
+        const input = row.querySelector('input');
+        const output = row.querySelector('output');
+        function update() {
+          const v = base[key] = input.valueAsNumber;
+          const percent = x => (x-min)/(max-min)*100 + '%';
+          input.style.setProperty('--start',percent(Math.min(0,v)));
+          input.style.setProperty('--end',percent(Math.max(0,v)));
+          let display = v.toFixed(unit ? 1 : 2) + unit;
+          if (key === 'mouthForm') display = vowels[Math.round(v)] + ' ' + v.toFixed(2);
+          output.value = display;
+          input.setAttribute('aria-valuetext',display);
+        }
+        input.oninput = update;
+        input.ondblclick = () => { input.value = value; input.dispatchEvent(new Event('input')); };
+        update();
+        section.append(row);
+      }
+      panel.append(section);
+    }
+    if (tab === 'Face & gaze') {
+      const pads = document.createElement('div');
+      pads.className = 'pads';
+      for (const [name,x,y] of [['Face direction','angleX','angleY'],['Gaze','eyeBallX','eyeBallY']]) {
+        const group = document.createElement('div');
+        group.innerHTML = `<h3>${label(name)}</h3>
+          <button class="pad" aria-controls="${x} ${y}"><span aria-hidden="true"></span></button>`;
+        const button = group.querySelector('button');
+        button.title = `${name} · ${zh[name]} — Drag or use arrow keys, Home to center · 拖曳或按方向鍵，Home 置中`;
+        connectPad(button,$('#'+x),$('#'+y));
+        pads.append(group);
+      }
+      panel.prepend(pads);
+    }
+  }
+  tabs.forEach((tab,i) => {
+    const button = document.createElement('button');
+    button.id = 'tab'+i;
+    button.setAttribute('role','tab');
+    button.setAttribute('aria-controls','sliders');
+    button.dataset.tab = tab;
+    button.innerHTML = label(tab);
+    button.onclick = () => select(tab);
+    button.onkeydown = e => {
+      if (!['ArrowLeft','ArrowRight'].includes(e.key)) return;
+      const next = tablist.children[(i + (e.key === 'ArrowLeft' ? -1 : 1) + tabs.length) % tabs.length];
+      next.focus();
+      next.click();
+    };
+    tablist.append(button);
+  });
+  select(tabs[0]);
+  return () => select(current);
+}
+
+function viewport(renderer, animator) {
+  const canvas = renderer.canvas;
+  function zoom(level) {
+    renderer.zoom = clamp(level, .5, 4);
+    if (renderer.zoom <= 1) renderer.pan = [0,0];
+    $('#zoom').textContent = Math.round(renderer.zoom*100) + '%';
+    $('#out').disabled = renderer.zoom <= .5;
+    $('#in').disabled = renderer.zoom >= 4;
+    canvas.classList.toggle('zoomed',renderer.zoom > 1);
+  }
+  $('#out').onclick = () => zoom(renderer.zoom-.25);
+  $('#in').onclick = () => zoom(renderer.zoom+.25);
+  $('#zoom').onclick = () => zoom(1);
+  canvas.onpointerdown = e => {
+    if (renderer.zoom > 1) canvas.setPointerCapture(e.pointerId);
+  };
+  canvas.onpointermove = e => {
+    if (canvas.hasPointerCapture(e.pointerId) && renderer.zoom > 1) {
+      const [x,y] = renderer.pan;
+      renderer.pan = [clamp(x+e.movementX/renderer.cssScale,-832,832),clamp(y+e.movementY/renderer.cssScale,-1900,690)];
+      return;
+    }
+    const rect = canvas.getBoundingClientRect();
+    animator.pointer = [2*(e.clientX - rect.left)/rect.width-1, 2*(e.clientY-rect.top)/rect.height-1];
+  };
+  canvas.onpointerleave = () => { animator.pointer = [0,0]; };
+  function expand(on) {
+    document.body.classList.toggle('expanded',on);
+    const expandButton = $('#expand');
+    pressed(expandButton,on);
+    expandButton.innerHTML = icon(on ? 'collapse' : 'expand');
+    expandButton.ariaLabel = expandButton.title = on ? 'Exit expanded stage · 收合舞台' : 'Expand stage · 展開舞台';
+    for (const el of document.querySelectorAll('header,aside,.toggles,.presets')) el.inert = on;
+  }
+  $('#expand').onclick = () => expand(!document.body.classList.contains('expanded'));
+  document.addEventListener('keydown',e => { if (e.key === 'Escape') expand(false); });
+  return () => zoom(1);
+}
+
+function clock(seconds) {
+  return Math.floor(seconds/60) + ':' + String(Math.floor(seconds%60)).padStart(2,'0');
+}
+
+let timeout;
+function error(e) {
+  $('#notice').textContent = e.message || String(e);
+  $('#notice').hidden = false;
+  clearTimeout(timeout);
+  timeout = setTimeout(() => { $('#notice').hidden = true; },6000);
+}
+
+export function motionControls(timeline) {
+  const capture = $('#capture'), replay = $('#replay'), time = $('#motionTime');
+  const save = $('#exportMotion'), load = $('#importMotion'), file = $('#motionFile');
+  const status = $('#status');
+  let loading = false, lastMode, wasLoading;
+  function sync() {
+    const {mode,duration,position} = timeline;
+    const ms = mode === 'live' ? duration : position;
+    const display = clock(ms/1000)+'.'+(Math.floor(ms/100)%10);
+    if (time.textContent !== display) time.textContent = display;
+    if (lastMode === mode && wasLoading === loading) return;
+    if (timeline.full && lastMode === 'record') error('Recording limit reached. Export this motion to keep it.');
+    lastMode = mode;
+    wasLoading = loading;
+    const recording = mode === 'record', playing = mode === 'replay';
+    capture.disabled = loading || playing;
+    pressed(capture,recording);
+    capture.lastElementChild.innerHTML = recording ? 'Stop motion<small lang="zh-Hant">停止錄製</small>' : 'Record motion<small lang="zh-Hant">錄製動作</small>';
+    replay.disabled = loading || recording || !duration;
+    replay.innerHTML = playing ? icon('stop')+'<span>Stop<small lang="zh-Hant">停止</small></span>' :
+      icon('play')+'<span>Replay<small lang="zh-Hant">重播</small></span>';
+    save.disabled = loading || recording || !duration;
+    load.disabled = file.disabled = loading || mode !== 'live';
+    status.dataset.mode = mode;
+    status.lastElementChild.textContent = playing ? 'Replay · 重播' : recording ? 'Recording motion · 錄製中' : 'Live · 即時';
+    for (const el of document.querySelectorAll('[data-auto], .presets button, aside button, aside input')) {
+      el.disabled = playing;
+    }
+  }
+  capture.onclick = () => {
+    if (timeline.mode === 'record') {
+      if (!timeline.stop()) error('Motion too short. Record for at least two frames.');
+    } else timeline.record();
+    sync();
+  };
+  replay.onclick = () => {
+    if (timeline.mode === 'replay') timeline.stop();
+    else timeline.replay();
+    sync();
+  };
+  save.onclick = () => download(new Blob([timeline.exportJSON()],{type:'application/json'}),'json');
+  load.onclick = () => file.click();
+  file.onchange = async () => {
+    const selected = file.files[0];
+    file.value = '';
+    if (!selected || file.disabled) return;
+    loading = true;
+    sync();
+    try { await timeline.importFile(selected); }
+    catch (e) { error(e); }
+    finally {
+      loading = false;
+      sync();
+    }
+  };
+  sync();
+  $('#timeline').inert = false;
+  return sync;
+}
+
+export function cameraControls() {
+  const button = $('#camera'), panel = $('#cameraPanel'), status = $('#cameraStatus');
+  const neutral = $('#neutral'), off = $('#cameraOff');
+  const labels = {
+    starting:'Starting · 啟動中', searching:'Find face · 尋找臉部', tracking:'Tracking · 追蹤中'
+  };
+  let feedback;
+  const camera = new Camera($('#preview'),state => {
+    clearTimeout(feedback);
+    pressed(button,state !== 'off');
+    panel.hidden = state === 'off';
+    status.textContent = labels[state] || '';
+    status.dataset.state = state;
+    neutral.disabled = state !== 'tracking';
+  },error);
+  button.onclick = () => camera.session ? camera.stop() : camera.start();
+  off.onclick = () => {
+    camera.stop();
+    if (!document.body.classList.contains('expanded')) button.focus();
+  };
+  neutral.onclick = () => {
+    camera.calibrate();
+    status.textContent = 'Calibrated · 已校正';
+    clearTimeout(feedback);
+    feedback = setTimeout(() => { status.textContent = labels.tracking; },1000);
+  };
+  window.addEventListener('pagehide',() => camera.stop());
+  return camera;
+}
+
+function media(canvas, audio) {
+  const micButton = $('#mic'), recordButton = $('#record');
+  const choose = $('#chooseAudio'), input = $('#audioFile'), remove = $('#removeAudio');
+  const player = $('#player'), play = $('#play'), seek = $('#seek'), elapsed = $('#elapsed');
+  const meter = $('#level'), filename = $('#filename');
+  let stopRecording, timer;
+  function sources(pending = false) {
+    const locked = pending || !!stopRecording;
+    micButton.disabled = choose.disabled = input.disabled = remove.disabled = locked;
+    recordButton.disabled = pending;
+    pressed(micButton,!!audio.stream && !audio.player);
+    player.hidden = !audio.player;
+    meter.hidden = !audio.stream;
+    if (!audio.player) filename.textContent = filename.title = '';
+  }
+  function disconnect(e) {
+    stopRecording?.();
+    audio.stop();
+    sources();
+    if (e) error(e);
+  }
+  micButton.onclick = async () => {
+    if (audio.stream && !audio.player) return disconnect();
+    try {
+      const pending = audio.start(() => disconnect());
+      sources(true);
+      await pending;
+    } catch (e) { error(e); }
+    finally { sources(); }
+  };
+  choose.onclick = () => input.click();
+  input.onchange = () => {
+    const file = input.files[0];
+    input.value = '';
+    if (!file || input.disabled) return;
+    try {
+      audio.load(file,disconnect);
+      filename.textContent = filename.title = file.name;
+      sources();
+      play.focus();
+    } catch (e) { disconnect(e); }
+  };
+  remove.onclick = () => { disconnect(); choose.focus(); };
+  play.onclick = () => {
+    if (audio.player.paused) audio.play().catch(error);
+    else audio.player.pause();
+  };
+  seek.oninput = () => {
+    audio.player.currentTime = seek.valueAsNumber;
+  };
+  const label = recordButton.lastElementChild;
+  function finish() {
+    clearInterval(timer);
+    label.innerHTML = 'Record WebM<small lang="zh-Hant">錄影</small>';
+    stopRecording = null;
+    sources();
+    pressed(recordButton,false);
+  }
+  recordButton.onclick = () => {
+    if (stopRecording) {
+      recordButton.disabled = true;
+      stopRecording();
+      return;
+    }
+    try {
+      stopRecording = record(canvas,audio.stream,finish,error);
+      sources();
+      pressed(recordButton,true);
+      const start = Date.now();
+      const tick = () => {
+        label.innerHTML = 'Stop ' + clock((Date.now()-start)/1000) + '<small lang="zh-Hant">停止錄影</small>';
+      };
+      tick();
+      timer = setInterval(tick,500);
+    } catch (e) { error(e); }
+  };
+  window.addEventListener('pagehide',() => disconnect());
+  let lastDb, lastAction, lastTime, lastDuration;
+  return () => {
+    if (!audio.stream) return;
+    const db = Math.round(audio.level*60)-60;
+    if (db !== lastDb) {
+      meter.setAttribute('aria-valuenow',db);
+      meter.style.setProperty('--level',(db+60)/60*100+'%');
+      lastDb = db;
+    }
+    if (!audio.player) return;
+    const {paused,currentTime,duration} = audio.player;
+    const action = paused ? 'Play' : 'Pause';
+    if (action !== lastAction) {
+      play.innerHTML = icon(action.toLowerCase());
+      lastAction = action;
+      play.ariaLabel = play.title = paused ? 'Play · 播放' : 'Pause · 暫停';
+    }
+    const durationChanged = !Object.is(lastDuration,duration);
+    if (lastTime===currentTime && !durationChanged) return;
+    lastTime = currentTime;
+    lastDuration = duration;
+    const ready = Number.isFinite(duration) && duration > 0;
+    const time = clock(currentTime)+' / '+(ready ? clock(duration) : '–:––');
+    if (elapsed.textContent !== time) {
+      elapsed.textContent = time;
+      seek.setAttribute('aria-valuetext',time);
+    }
+    if (durationChanged) {
+      seek.disabled = !ready;
+      seek.max = ready ? duration : 1;
+    }
+    seek.valueAsNumber = currentTime;
+    seek.style.setProperty('--end',ready ? currentTime/duration*100+'%' : '0%');
+  };
+}
+
+export function studio(renderer, animator, springs, audio, timeline) {
+  const base = {...defaults};
+  const animate = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const initial = { blink:animate, breath:animate, idle:animate, follow:false };
+  const auto = { ...initial };
+  const ui = { base, auto, debug:false };
+  for (const el of document.querySelectorAll('[data-icon]')) {
+    el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon));
+  }
+  const refresh = sliders(base);
+  const resetView = viewport(renderer, animator);
+  ui.camera = cameraControls();
+  const syncAudio = media(renderer.canvas,audio);
+  for (const button of document.querySelectorAll('[data-auto]')) {
+    const key = button.dataset.auto;
+    pressed(button,auto[key]);
+    button.onclick = () => {
+      auto[key] = !auto[key];
+      pressed(button,auto[key]);
+    };
+  }
+  function presets(selector,names,action,faces) {
+    const buttons = names.map((name,i) => {
+      const button = document.createElement('button');
+      // snap.py reads the English textContent as a stable preset/file name.
+      button.setAttribute('aria-label',name+' · '+zh[name]);
+      button.innerHTML = `<span class="preset-name">${name}<small lang="zh-Hant" data-zh="${zh[name]}"></small></span>`;
+      if (faces) {
+        const portrait = document.createElement('span');
+        portrait.className = 'portrait';
+        portrait.append(faces[i]);
+        if (name === 'Happy talk') portrait.insertAdjacentHTML('beforeend',icon('voice'));
+        button.prepend(portrait);
+      } else button.insertAdjacentHTML('afterbegin',icon(name));
+      button.onclick = () => action(name);
+      $(selector).append(button);
+      return button;
+    });
+    let last;
+    return active => {
+      if (active === last) return;
+      buttons.forEach((button,i) => pressed(button,active === names[i]));
+      last = active;
+    };
+  }
+  const expressions = presets('#expressions',expressionNames,name => animator.select(name),renderer.portraits(portraitPoses()));
+  const motions = presets('#motions',motionNames,name => animator.play(name));
+  // Auto show: an unattended performance. A motion every few seconds and
+  // an occasional change of expression that returns to Normal on its own.
+  const show = { on:false, timer:0, face:0 };
+  const pick = list => list[Math.floor(Math.random()*list.length)];
+  const showStep = () => {
+    if (!show.on) return;
+    if (timeline.mode !== 'replay' && !animator.motion) {
+      let name = pick(motionNames);
+      if (name === show.last) name = pick(motionNames);
+      show.last = name;
+      animator.play(name);
+      clearTimeout(show.face);
+      // Greet, Welcome and Peace bring their own smile.
+      if (!['Greet','Welcome','Peace','Cheer'].includes(name) && Math.random() < .45) {
+        animator.select(pick(expressionNames.filter(e => e !== 'Normal' && e !== 'Happy talk')));
+        show.face = setTimeout(() => show.on && animator.select('Normal'),2600+1800*Math.random());
+      }
+    }
+    show.timer = setTimeout(showStep,3400+2600*Math.random());
+  };
+  $('#autoShow').onclick = () => {
+    show.on = !show.on;
+    pressed($('#autoShow'),show.on);
+    clearTimeout(show.timer);
+    clearTimeout(show.face);
+    if (show.on) show.timer = setTimeout(showStep,400);
+    else animator.select('Normal');
+  };
+  const syncMotion = motionControls(timeline);
+  ui.sync = () => {
+    expressions(animator.expression);
+    motions(animator.motion);
+    syncAudio();
+    syncMotion();
+  };
+  $('#debug').onclick = () => { ui.debug = !ui.debug; pressed($('#debug'),ui.debug); };
+  $('#reset').onclick = () => {
+    ui.camera.stop();
+    if (timeline.mode === 'replay') timeline.stop();
+    Object.assign(base,defaults);
+    Object.assign(auto,initial);
+    for (const button of document.querySelectorAll('[data-auto]')) pressed(button,auto[button.dataset.auto]);
+    if (ui.debug) $('#debug').click();
+    animator.reset();
+    springs.reset();
+    resetView();
+    refresh();
+  };
+  return ui;
+}

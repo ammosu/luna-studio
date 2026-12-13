@@ -1,0 +1,1415 @@
+{
+ "canvas": [
+  1664,
+  2496
+ ],
+ "layers": [
+  {
+   "name": "hair_back_center",
+   "file": "assets/hair_back_center.png",
+   "x": 41,
+   "y": 0,
+   "w": 1584,
+   "h": 1824,
+   "z": 0,
+   "group": "hair",
+   "variant": false,
+   "anchor_top_center": [
+    833,
+    0
+   ]
+  },
+  {
+   "name": "hair_back_L",
+   "file": "assets/hair_back_L.png",
+   "x": 24,
+   "y": 0,
+   "w": 820,
+   "h": 1768,
+   "z": 1,
+   "group": "hair",
+   "variant": false,
+   "anchor_top_center": [
+    434,
+    0
+   ]
+  },
+  {
+   "name": "hair_back_R",
+   "file": "assets/hair_back_R.png",
+   "x": 834,
+   "y": 0,
+   "w": 796,
+   "h": 1769,
+   "z": 2,
+   "group": "hair",
+   "variant": false,
+   "anchor_top_center": [
+    1232,
+    0
+   ]
+  },
+  {
+   "name": "lower_body",
+   "file": "assets/lower_body.png",
+   "x": 202,
+   "y": 1448,
+   "w": 1260,
+   "h": 1048,
+   "z": 3,
+   "group": "body",
+   "variant": false,
+   "anchor_top_center": [
+    832,
+    1448
+   ]
+  },
+  {
+   "name": "neck",
+   "file": "assets/neck.png",
+   "x": 475,
+   "y": 579,
+   "w": 718,
+   "h": 455,
+   "z": 4,
+   "group": "body",
+   "variant": false,
+   "anchor_top_center": [
+    834,
+    579
+   ]
+  },
+  {
+   "name": "torso",
+   "file": "assets/torso.png",
+   "x": 475,
+   "y": 759,
+   "w": 718,
+   "h": 846,
+   "z": 5,
+   "group": "body",
+   "variant": false,
+   "anchor_top_center": [
+    834,
+    759
+   ]
+  },
+  {
+   "name": "chest_bow",
+   "file": "assets/chest_bow.png",
+   "x": 676,
+   "y": 776,
+   "w": 336,
+   "h": 280,
+   "z": 6,
+   "group": "body",
+   "variant": false,
+   "anchor_top_center": [
+    844,
+    776
+   ]
+  },
+  {
+   "name": "armL_upper",
+   "file": "assets/armL_upper.png",
+   "x": 240,
+   "y": 763,
+   "w": 343,
+   "h": 802,
+   "z": 7,
+   "group": "arm",
+   "variant": false,
+   "anchor_top_center": [
+    411,
+    763
+   ]
+  },
+  {
+   "name": "armL_fore",
+   "file": "assets/armL_fore.png",
+   "x": 112,
+   "y": 1043,
+   "w": 466,
+   "h": 892,
+   "z": 8,
+   "group": "arm",
+   "variant": false,
+   "anchor_top_center": [
+    345,
+    1043
+   ]
+  },
+  {
+   "name": "armL_hand",
+   "file": "assets/armL_hand.png",
+   "x": 91,
+   "y": 1757,
+   "w": 203,
+   "h": 516,
+   "z": 9,
+   "group": "arm",
+   "variant": false,
+   "anchor_top_center": [
+    192,
+    1757
+   ]
+  },
+  {
+   "name": "armR_upper",
+   "file": "assets/armR_upper.png",
+   "x": 1086,
+   "y": 763,
+   "w": 338,
+   "h": 792,
+   "z": 10,
+   "group": "arm",
+   "variant": false,
+   "anchor_top_center": [
+    1255,
+    763
+   ]
+  },
+  {
+   "name": "armR_fore",
+   "file": "assets/armR_fore.png",
+   "x": 1087,
+   "y": 886,
+   "w": 465,
+   "h": 1036,
+   "z": 11,
+   "group": "arm",
+   "variant": false,
+   "anchor_top_center": [
+    1319,
+    886
+   ]
+  },
+  {
+   "name": "armR_hand",
+   "file": "assets/armR_hand.png",
+   "x": 1378,
+   "y": 1776,
+   "w": 195,
+   "h": 497,
+   "z": 12,
+   "group": "arm",
+   "variant": false,
+   "anchor_top_center": [
+    1475,
+    1776
+   ]
+  },
+  {
+   "name": "face",
+   "file": "assets/face.png",
+   "x": 611,
+   "y": 109,
+   "w": 457,
+   "h": 621,
+   "z": 13,
+   "group": "head",
+   "variant": false,
+   "anchor_top_center": [
+    839,
+    109
+   ]
+  },
+  {
+   "name": "eye_white_L",
+   "file": "assets/eye_white_L.png",
+   "x": 673,
+   "y": 402,
+   "w": 109,
+   "h": 80,
+   "z": 14,
+   "group": "eye",
+   "variant": false,
+   "anchor_top_center": [
+    727,
+    402
+   ]
+  },
+  {
+   "name": "eye_white_R",
+   "file": "assets/eye_white_R.png",
+   "x": 891,
+   "y": 401,
+   "w": 111,
+   "h": 79,
+   "z": 15,
+   "group": "eye",
+   "variant": false,
+   "anchor_top_center": [
+    946,
+    401
+   ]
+  },
+  {
+   "name": "iris_L",
+   "file": "assets/iris_L.png",
+   "x": 702,
+   "y": 401,
+   "w": 72,
+   "h": 65,
+   "z": 16,
+   "group": "eye",
+   "variant": false,
+   "anchor_top_center": [
+    738,
+    401
+   ]
+  },
+  {
+   "name": "iris_R",
+   "file": "assets/iris_R.png",
+   "x": 900,
+   "y": 401,
+   "w": 70,
+   "h": 63,
+   "z": 17,
+   "group": "eye",
+   "variant": false,
+   "anchor_top_center": [
+    935,
+    401
+   ]
+  },
+  {
+   "name": "iris_hl_L",
+   "file": "assets/iris_hl_L.png",
+   "x": 710,
+   "y": 404,
+   "w": 57,
+   "h": 62,
+   "z": 18,
+   "group": "eye",
+   "variant": false,
+   "anchor_top_center": [
+    738,
+    404
+   ]
+  },
+  {
+   "name": "iris_hl_R",
+   "file": "assets/iris_hl_R.png",
+   "x": 901,
+   "y": 405,
+   "w": 66,
+   "h": 59,
+   "z": 19,
+   "group": "eye",
+   "variant": false,
+   "anchor_top_center": [
+    934,
+    405
+   ]
+  },
+  {
+   "name": "lash_upper_L",
+   "file": "assets/lash_upper_L.png",
+   "x": 640,
+   "y": 375,
+   "w": 152,
+   "h": 98,
+   "z": 20,
+   "group": "eye",
+   "variant": false,
+   "anchor_top_center": [
+    716,
+    375
+   ],
+   "note": "contains both upper and lower lashes/eye outline"
+  },
+  {
+   "name": "lash_upper_R",
+   "file": "assets/lash_upper_R.png",
+   "x": 879,
+   "y": 375,
+   "w": 153,
+   "h": 98,
+   "z": 21,
+   "group": "eye",
+   "variant": false,
+   "anchor_top_center": [
+    955,
+    375
+   ],
+   "note": "contains both upper and lower lashes/eye outline"
+  },
+  {
+   "name": "brow_L",
+   "file": "assets/brow_L.png",
+   "x": 656,
+   "y": 329,
+   "w": 116,
+   "h": 26,
+   "z": 22,
+   "group": "eye",
+   "variant": false,
+   "anchor_top_center": [
+    714,
+    329
+   ]
+  },
+  {
+   "name": "brow_R",
+   "file": "assets/brow_R.png",
+   "x": 889,
+   "y": 329,
+   "w": 117,
+   "h": 26,
+   "z": 23,
+   "group": "eye",
+   "variant": false,
+   "anchor_top_center": [
+    947,
+    329
+   ]
+  },
+  {
+   "name": "mouth",
+   "file": "assets/mouth.png",
+   "x": 800,
+   "y": 552,
+   "w": 77,
+   "h": 27,
+   "z": 24,
+   "group": "mouth",
+   "variant": false,
+   "anchor_top_center": [
+    838,
+    552
+   ]
+  },
+  {
+   "name": "eyes_half",
+   "file": "assets/eyes_half.png",
+   "x": 604,
+   "y": 323,
+   "w": 463,
+   "h": 195,
+   "z": 25,
+   "group": "eye",
+   "variant": true,
+   "anchor_top_center": [
+    835,
+    323
+   ]
+  },
+  {
+   "name": "eyes_closed",
+   "file": "assets/eyes_closed.png",
+   "x": 604,
+   "y": 323,
+   "w": 463,
+   "h": 195,
+   "z": 26,
+   "group": "eye",
+   "variant": true,
+   "anchor_top_center": [
+    835,
+    323
+   ]
+  },
+  {
+   "name": "eyes_smile",
+   "file": "assets/eyes_smile.png",
+   "x": 604,
+   "y": 323,
+   "w": 463,
+   "h": 195,
+   "z": 27,
+   "group": "eye",
+   "variant": true,
+   "anchor_top_center": [
+    835,
+    323
+   ]
+  },
+  {
+   "name": "eyeL_wink",
+   "file": "assets/eyeL_wink.png",
+   "x": 603,
+   "y": 323,
+   "w": 255,
+   "h": 195,
+   "z": 28,
+   "group": "eye",
+   "variant": true,
+   "anchor_top_center": [
+    730,
+    323
+   ]
+  },
+  {
+   "name": "mouth_A",
+   "file": "assets/mouth_A.png",
+   "x": 744,
+   "y": 503,
+   "w": 190,
+   "h": 145,
+   "z": 29,
+   "group": "mouth",
+   "variant": true,
+   "anchor_top_center": [
+    839,
+    503
+   ]
+  },
+  {
+   "name": "mouth_I",
+   "file": "assets/mouth_I.png",
+   "x": 744,
+   "y": 503,
+   "w": 190,
+   "h": 145,
+   "z": 30,
+   "group": "mouth",
+   "variant": true,
+   "anchor_top_center": [
+    839,
+    503
+   ]
+  },
+  {
+   "name": "mouth_U",
+   "file": "assets/mouth_U.png",
+   "x": 744,
+   "y": 503,
+   "w": 190,
+   "h": 145,
+   "z": 31,
+   "group": "mouth",
+   "variant": true,
+   "anchor_top_center": [
+    839,
+    503
+   ]
+  },
+  {
+   "name": "mouth_E",
+   "file": "assets/mouth_E.png",
+   "x": 744,
+   "y": 503,
+   "w": 190,
+   "h": 145,
+   "z": 32,
+   "group": "mouth",
+   "variant": true,
+   "anchor_top_center": [
+    839,
+    503
+   ]
+  },
+  {
+   "name": "mouth_O",
+   "file": "assets/mouth_O.png",
+   "x": 744,
+   "y": 503,
+   "w": 190,
+   "h": 145,
+   "z": 33,
+   "group": "mouth",
+   "variant": true,
+   "anchor_top_center": [
+    839,
+    503
+   ]
+  },
+  {
+   "name": "mouth_smile",
+   "file": "assets/mouth_smile.png",
+   "x": 744,
+   "y": 503,
+   "w": 190,
+   "h": 145,
+   "z": 34,
+   "group": "mouth",
+   "variant": true,
+   "anchor_top_center": [
+    839,
+    503
+   ]
+  },
+  {
+   "name": "hair_side_L",
+   "file": "assets/hair_side_L.png",
+   "x": 447,
+   "y": 23,
+   "w": 401,
+   "h": 1330,
+   "z": 35,
+   "group": "hair",
+   "variant": false,
+   "anchor_top_center": [
+    647,
+    23
+   ]
+  },
+  {
+   "name": "hair_side_R",
+   "file": "assets/hair_side_R.png",
+   "x": 447,
+   "y": 0,
+   "w": 407,
+   "h": 1353,
+   "z": 36,
+   "group": "hair",
+   "variant": false,
+   "anchor_top_center": [
+    650,
+    0
+   ]
+  },
+  {
+   "name": "hair_braid",
+   "file": "assets/hair_braid.png",
+   "x": 835,
+   "y": 17,
+   "w": 371,
+   "h": 1364,
+   "z": 37,
+   "group": "hair",
+   "variant": false,
+   "anchor_top_center": [
+    1020,
+    17
+   ]
+  },
+  {
+   "name": "hair_acc",
+   "file": "assets/hair_acc.png",
+   "x": 639,
+   "y": 41,
+   "w": 567,
+   "h": 1014,
+   "z": 38,
+   "group": "hair",
+   "variant": false,
+   "anchor_top_center": [
+    922,
+    41
+   ]
+  },
+  {
+   "name": "hair_front_L",
+   "file": "assets/hair_front_L.png",
+   "x": 449,
+   "y": 43,
+   "w": 394,
+   "h": 742,
+   "z": 39,
+   "group": "hair",
+   "variant": false,
+   "anchor_top_center": [
+    646,
+    43
+   ]
+  },
+  {
+   "name": "hair_front_R",
+   "file": "assets/hair_front_R.png",
+   "x": 602,
+   "y": 43,
+   "w": 241,
+   "h": 533,
+   "z": 40,
+   "group": "hair",
+   "variant": false,
+   "anchor_top_center": [
+    722,
+    43
+   ]
+  },
+  {
+   "name": "hair_front_C",
+   "file": "assets/hair_front_C.png",
+   "x": 657,
+   "y": 71,
+   "w": 359,
+   "h": 384,
+   "z": 41,
+   "group": "hair",
+   "variant": false,
+   "anchor_top_center": [
+    836,
+    71
+   ]
+  },
+  {
+   "name": "hair_flyaway",
+   "file": "assets/hair_flyaway.png",
+   "x": 477,
+   "y": 0,
+   "w": 518,
+   "h": 576,
+   "z": 42,
+   "group": "hair",
+   "variant": false,
+   "anchor_top_center": [
+    736,
+    0
+   ]
+  },
+  {
+   "name": "armR_wave_upper",
+   "file": "assets/armR_wave_upper.png",
+   "x": 1048,
+   "y": 613,
+   "w": 594,
+   "h": 852,
+   "z": 43,
+   "group": "arm",
+   "variant": false,
+   "pose": "armR_wave",
+   "anchor_top_center": [
+    1345,
+    613
+   ]
+  },
+  {
+   "name": "armR_wave_fore",
+   "file": "assets/armR_wave_fore.png",
+   "x": 1092,
+   "y": 616,
+   "w": 555,
+   "h": 851,
+   "z": 44,
+   "group": "arm",
+   "variant": false,
+   "pose": "armR_wave",
+   "anchor_top_center": [
+    1369,
+    616
+   ]
+  },
+  {
+   "name": "armR_wave_hand",
+   "file": "assets/armR_wave_hand.png",
+   "x": 1351,
+   "y": 613,
+   "w": 295,
+   "h": 455,
+   "z": 45,
+   "group": "arm",
+   "variant": false,
+   "pose": "armR_wave",
+   "anchor_top_center": [
+    1498,
+    613
+   ]
+  },
+  {
+   "name": "armR_chest_upper",
+   "file": "assets/armR_chest_upper.png",
+   "x": 833,
+   "y": 775,
+   "w": 532,
+   "h": 710,
+   "z": 46,
+   "group": "arm",
+   "variant": false,
+   "pose": "armR_chest",
+   "anchor_top_center": [
+    1099,
+    775
+   ]
+  },
+  {
+   "name": "armR_chest_fore",
+   "file": "assets/armR_chest_fore.png",
+   "x": 836,
+   "y": 876,
+   "w": 530,
+   "h": 612,
+   "z": 47,
+   "group": "arm",
+   "variant": false,
+   "pose": "armR_chest",
+   "anchor_top_center": [
+    1101,
+    876
+   ]
+  },
+  {
+   "name": "armR_chest_hand",
+   "file": "assets/armR_chest_hand.png",
+   "x": 834,
+   "y": 874,
+   "w": 218,
+   "h": 310,
+   "z": 48,
+   "group": "arm",
+   "variant": false,
+   "pose": "armR_chest",
+   "anchor_top_center": [
+    943,
+    874
+   ]
+  },
+  {
+   "name": "armL_open_upper",
+   "file": "assets/armL_open_upper.png",
+   "x": 12,
+   "y": 763,
+   "w": 570,
+   "h": 1143,
+   "z": 49,
+   "group": "arm",
+   "variant": false,
+   "pose": "armsOpen",
+   "anchor_top_center": [
+    297,
+    763
+   ]
+  },
+  {
+   "name": "armL_open_fore",
+   "file": "assets/armL_open_fore.png",
+   "x": 76,
+   "y": 1152,
+   "w": 482,
+   "h": 592,
+   "z": 50,
+   "group": "arm",
+   "variant": false,
+   "pose": "armsOpen",
+   "anchor_top_center": [
+    317,
+    1152
+   ]
+  },
+  {
+   "name": "armL_open_hand",
+   "file": "assets/armL_open_hand.png",
+   "x": 12,
+   "y": 1540,
+   "w": 358,
+   "h": 366,
+   "z": 51,
+   "group": "arm",
+   "variant": false,
+   "pose": "armsOpen",
+   "anchor_top_center": [
+    191,
+    1540
+   ]
+  },
+  {
+   "name": "armR_open_upper",
+   "file": "assets/armR_open_upper.png",
+   "x": 1061,
+   "y": 756,
+   "w": 588,
+   "h": 1145,
+   "z": 52,
+   "group": "arm",
+   "variant": false,
+   "pose": "armsOpen",
+   "anchor_top_center": [
+    1355,
+    756
+   ]
+  },
+  {
+   "name": "armR_open_fore",
+   "file": "assets/armR_open_fore.png",
+   "x": 1108,
+   "y": 1148,
+   "w": 480,
+   "h": 592,
+   "z": 53,
+   "group": "arm",
+   "variant": false,
+   "pose": "armsOpen",
+   "anchor_top_center": [
+    1348,
+    1148
+   ]
+  },
+  {
+   "name": "armR_open_hand",
+   "file": "assets/armR_open_hand.png",
+   "x": 1296,
+   "y": 1540,
+   "w": 356,
+   "h": 365,
+   "z": 54,
+   "group": "arm",
+   "variant": false,
+   "pose": "armsOpen",
+   "anchor_top_center": [
+    1474,
+    1540
+   ]
+  },
+  {
+   "name": "armR_wave_in_upper",
+   "file": "assets/armR_wave_in_upper.png",
+   "x": 1054,
+   "y": 604,
+   "w": 532,
+   "h": 854,
+   "z": 55,
+   "group": "arm",
+   "variant": false,
+   "pose": "armR_wave_in",
+   "anchor_top_center": [
+    1320,
+    604
+   ]
+  },
+  {
+   "name": "armR_wave_in_fore",
+   "file": "assets/armR_wave_in_fore.png",
+   "x": 1056,
+   "y": 604,
+   "w": 530,
+   "h": 863,
+   "z": 56,
+   "group": "arm",
+   "variant": false,
+   "pose": "armR_wave_in",
+   "anchor_top_center": [
+    1321,
+    604
+   ]
+  },
+  {
+   "name": "armR_wave_in_hand",
+   "file": "assets/armR_wave_in_hand.png",
+   "x": 1337,
+   "y": 605,
+   "w": 249,
+   "h": 440,
+   "z": 57,
+   "group": "arm",
+   "variant": false,
+   "pose": "armR_wave_in",
+   "anchor_top_center": [
+    1461,
+    605
+   ]
+  },
+  {
+   "name": "armR_wave_out_upper",
+   "file": "assets/armR_wave_out_upper.png",
+   "x": 1054,
+   "y": 606,
+   "w": 567,
+   "h": 859,
+   "z": 58,
+   "group": "arm",
+   "variant": false,
+   "pose": "armR_wave_out",
+   "anchor_top_center": [
+    1337,
+    606
+   ]
+  },
+  {
+   "name": "armR_wave_out_fore",
+   "file": "assets/armR_wave_out_fore.png",
+   "x": 1056,
+   "y": 608,
+   "w": 566,
+   "h": 858,
+   "z": 59,
+   "group": "arm",
+   "variant": false,
+   "pose": "armR_wave_out",
+   "anchor_top_center": [
+    1339,
+    608
+   ]
+  },
+  {
+   "name": "armR_wave_out_hand",
+   "file": "assets/armR_wave_out_hand.png",
+   "x": 1349,
+   "y": 606,
+   "w": 273,
+   "h": 421,
+   "z": 60,
+   "group": "arm",
+   "variant": false,
+   "pose": "armR_wave_out",
+   "anchor_top_center": [
+    1485,
+    606
+   ]
+  },
+  {
+   "name": "face_yawL",
+   "group": "head",
+   "headView": "yawL",
+   "file": "assets/face_yawL.png",
+   "x": 607,
+   "y": 113,
+   "w": 444,
+   "h": 612,
+   "z": 13,
+   "variant": false
+  },
+  {
+   "name": "face_yawR",
+   "group": "head",
+   "headView": "yawR",
+   "file": "assets/face_yawR.png",
+   "x": 628,
+   "y": 113,
+   "w": 437,
+   "h": 613,
+   "z": 13,
+   "variant": false
+  },
+  {
+   "name": "face_pitchUp",
+   "group": "head",
+   "headView": "pitchUp",
+   "file": "assets/face_pitchUp.png",
+   "x": 615,
+   "y": 113,
+   "w": 448,
+   "h": 612,
+   "z": 13,
+   "variant": false
+  },
+  {
+   "name": "face_pitchDown",
+   "group": "head",
+   "headView": "pitchDown",
+   "file": "assets/face_pitchDown.png",
+   "x": 615,
+   "y": 123,
+   "w": 448,
+   "h": 602,
+   "z": 13,
+   "variant": false
+  },
+  {
+   "name": "face_yawLUp",
+   "group": "head",
+   "headView": "yawLUp",
+   "file": "assets/face_yawLUp.png",
+   "x": 623,
+   "y": 116,
+   "w": 444,
+   "h": 609,
+   "z": 13,
+   "variant": false
+  },
+  {
+   "name": "face_yawRUp",
+   "group": "head",
+   "headView": "yawRUp",
+   "file": "assets/face_yawRUp.png",
+   "x": 596,
+   "y": 115,
+   "w": 452,
+   "h": 610,
+   "z": 13,
+   "variant": false
+  },
+  {
+   "name": "face_yawLDown",
+   "group": "head",
+   "headView": "yawLDown",
+   "file": "assets/face_yawLDown.png",
+   "x": 605,
+   "y": 113,
+   "w": 445,
+   "h": 612,
+   "z": 13,
+   "variant": false
+  },
+  {
+   "name": "face_yawRDown",
+   "group": "head",
+   "headView": "yawRDown",
+   "file": "assets/face_yawRDown.png",
+   "x": 599,
+   "y": 113,
+   "w": 433,
+   "h": 612,
+   "z": 13,
+   "variant": false
+  },
+  {
+   "name": "expr_angry",
+   "file": "assets/expr_angry.png",
+   "x": 615,
+   "y": 303,
+   "w": 441,
+   "h": 295,
+   "z": 35,
+   "group": "face_expr",
+   "variant": true,
+   "anchor_top_center": [
+    835,
+    303
+   ]
+  },
+  {
+   "name": "expr_shy",
+   "file": "assets/expr_shy.png",
+   "x": 616,
+   "y": 303,
+   "w": 441,
+   "h": 296,
+   "z": 35,
+   "group": "face_expr",
+   "variant": true,
+   "anchor_top_center": [
+    836,
+    303
+   ]
+  },
+  {
+   "name": "expr_sad",
+   "file": "assets/expr_sad.png",
+   "x": 615,
+   "y": 303,
+   "w": 441,
+   "h": 372,
+   "z": 35,
+   "group": "face_expr",
+   "variant": true,
+   "anchor_top_center": [
+    835,
+    303
+   ]
+  },
+  {
+   "name": "expr_troubled",
+   "file": "assets/expr_troubled.png",
+   "x": 616,
+   "y": 303,
+   "w": 439,
+   "h": 303,
+   "z": 35,
+   "group": "face_expr",
+   "variant": true,
+   "anchor_top_center": [
+    835,
+    303
+   ]
+  },
+  {
+   "name": "expr_smug",
+   "file": "assets/expr_smug.png",
+   "x": 615,
+   "y": 303,
+   "w": 441,
+   "h": 292,
+   "z": 35,
+   "group": "face_expr",
+   "variant": true,
+   "anchor_top_center": [
+    835,
+    303
+   ]
+  },
+  {
+   "name": "expr_sparkle",
+   "file": "assets/expr_sparkle.png",
+   "x": 615,
+   "y": 289,
+   "w": 440,
+   "h": 387,
+   "z": 35,
+   "group": "face_expr",
+   "variant": true,
+   "anchor_top_center": [
+    835,
+    289
+   ]
+  },
+  {
+   "name": "hair_ribbon",
+   "file": "assets/split/hair_ribbon.png",
+   "x": 1025,
+   "y": 236,
+   "w": 183,
+   "h": 354,
+   "z": 36.5,
+   "group": "hair",
+   "variant": false,
+   "anchor_top_center": [
+    1106,
+    289
+   ]
+  },
+  {
+   "name": "hair_crescent",
+   "file": "assets/split/hair_crescent.png",
+   "x": 1022,
+   "y": 164,
+   "w": 115,
+   "h": 204,
+   "z": 38.1,
+   "group": "hair",
+   "variant": false,
+   "anchor_top_center": [
+    1103,
+    273
+   ]
+  },
+  {
+   "name": "earring_R",
+   "file": "assets/split/earring_R.png",
+   "x": 974,
+   "y": 499,
+   "w": 68,
+   "h": 135,
+   "z": 38.2,
+   "group": "hair",
+   "variant": false,
+   "anchor_top_center": [
+    1009,
+    538
+   ]
+  },
+  {
+   "name": "choker",
+   "file": "assets/split/choker.png",
+   "x": 753,
+   "y": 658,
+   "w": 178,
+   "h": 113,
+   "z": 34.5,
+   "group": "body",
+   "variant": false,
+   "anchor_top_center": [
+    842,
+    710
+   ]
+  },
+  {
+   "name": "skirt_front",
+   "file": "assets/split/skirt_front.png",
+   "x": 206,
+   "y": 1459,
+   "w": 1252,
+   "h": 1009,
+   "z": 3.5,
+   "group": "body",
+   "variant": false,
+   "anchor_top_center": [
+    832,
+    1500
+   ]
+  },
+  {
+   "name": "armR_peace_upper",
+   "file": "assets/armR_peace_upper.png",
+   "x": 1069,
+   "y": 530,
+   "w": 417,
+   "h": 931,
+   "z": 43,
+   "group": "arm",
+   "variant": false,
+   "pose": "armR_peace",
+   "anchor_top_center": [
+    1277,
+    530
+   ]
+  },
+  {
+   "name": "armR_peace_fore",
+   "file": "assets/armR_peace_fore.png",
+   "x": 1072,
+   "y": 536,
+   "w": 415,
+   "h": 926,
+   "z": 44,
+   "group": "arm",
+   "variant": false,
+   "pose": "armR_peace",
+   "anchor_top_center": [
+    1279,
+    536
+   ]
+  },
+  {
+   "name": "armR_peace_hand",
+   "file": "assets/armR_peace_hand.png",
+   "x": 1212,
+   "y": 530,
+   "w": 275,
+   "h": 565,
+   "z": 45,
+   "group": "arm",
+   "variant": false,
+   "pose": "armR_peace",
+   "anchor_top_center": [
+    1349,
+    530
+   ]
+  },
+  {
+   "name": "armR_point_upper",
+   "file": "assets/armR_point_upper.png",
+   "x": 1088,
+   "y": 589,
+   "w": 397,
+   "h": 888,
+   "z": 43,
+   "group": "arm",
+   "variant": false,
+   "pose": "armR_point",
+   "anchor_top_center": [
+    1286,
+    589
+   ]
+  },
+  {
+   "name": "armR_point_fore",
+   "file": "assets/armR_point_fore.png",
+   "x": 1092,
+   "y": 592,
+   "w": 393,
+   "h": 892,
+   "z": 44,
+   "group": "arm",
+   "variant": false,
+   "pose": "armR_point",
+   "anchor_top_center": [
+    1288,
+    592
+   ]
+  },
+  {
+   "name": "armR_point_hand",
+   "file": "assets/armR_point_hand.png",
+   "x": 1257,
+   "y": 590,
+   "w": 227,
+   "h": 535,
+   "z": 45,
+   "group": "arm",
+   "variant": false,
+   "pose": "armR_point",
+   "anchor_top_center": [
+    1370,
+    590
+   ]
+  },
+  {
+   "name": "armL_cheer_upper",
+   "file": "assets/armL_cheer_upper.png",
+   "x": 237,
+   "y": 701,
+   "w": 388,
+   "h": 784,
+   "z": 49,
+   "group": "arm",
+   "variant": false,
+   "pose": "armsCheer",
+   "anchor_top_center": [
+    431,
+    701
+   ]
+  },
+  {
+   "name": "armL_cheer_fore",
+   "file": "assets/armL_cheer_fore.png",
+   "x": 236,
+   "y": 705,
+   "w": 385,
+   "h": 782,
+   "z": 50,
+   "group": "arm",
+   "variant": false,
+   "pose": "armsCheer",
+   "anchor_top_center": [
+    428,
+    705
+   ]
+  },
+  {
+   "name": "armL_cheer_hand",
+   "file": "assets/armL_cheer_hand.png",
+   "x": 237,
+   "y": 702,
+   "w": 258,
+   "h": 547,
+   "z": 51,
+   "group": "arm",
+   "variant": false,
+   "pose": "armsCheer",
+   "anchor_top_center": [
+    366,
+    702
+   ]
+  },
+  {
+   "name": "armR_cheer_upper",
+   "file": "assets/armR_cheer_upper.png",
+   "x": 1036,
+   "y": 701,
+   "w": 381,
+   "h": 780,
+   "z": 52,
+   "group": "arm",
+   "variant": false,
+   "pose": "armsCheer",
+   "anchor_top_center": [
+    1226,
+    701
+   ]
+  },
+  {
+   "name": "armR_cheer_fore",
+   "file": "assets/armR_cheer_fore.png",
+   "x": 1036,
+   "y": 704,
+   "w": 392,
+   "h": 783,
+   "z": 53,
+   "group": "arm",
+   "variant": false,
+   "pose": "armsCheer",
+   "anchor_top_center": [
+    1232,
+    704
+   ]
+  },
+  {
+   "name": "armR_cheer_hand",
+   "file": "assets/armR_cheer_hand.png",
+   "x": 1197,
+   "y": 702,
+   "w": 230,
+   "h": 552,
+   "z": 54,
+   "group": "arm",
+   "variant": false,
+   "pose": "armsCheer",
+   "anchor_top_center": [
+    1312,
+    702
+   ]
+  }
+ ],
+ "pivots": {
+  "head_neck": [
+   832,
+   700
+  ],
+  "body_waist": [
+   832,
+   1500
+  ],
+  "shoulder_screenL": [
+   560,
+   880
+  ],
+  "shoulder_screenR": [
+   1110,
+   880
+  ],
+  "note": "approx in canvas px; elbow/wrist pivots = top center of *_fore / *_hand layers; hair roots = top of each hair layer"
+ }
+}

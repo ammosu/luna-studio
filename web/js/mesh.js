@@ -1,0 +1,30 @@
+function resolution(layer) {
+  if (layer.group === 'face_expr') return [40, 36];
+  if (layer.name === 'eyes_half') return [32, 24];
+  if (layer.group === 'mouth' && layer.variant) return [32, 24];
+  if (layer.group === 'arm') return [Math.ceil(layer.w / 16), Math.ceil(layer.h / 16)];
+  if (layer.group === 'hair') return [Math.max(10, Math.ceil(layer.w / 86)), Math.max(12, Math.ceil(layer.h / 64))];
+  // Match the triangle spacing across the overlapping neck outlines
+  // (about 16 x 21 source pixels). All fitted heads share the face grid.
+  if (layer.group === 'head') return [28, 30];
+  if (layer.name === 'neck') return [44, 22];
+  if (layer.group === 'body') return [16, 20];
+  return layer.variant ? [16, 8] : [8, 8];
+}
+
+export function mesh(layer) {
+  const [cols, rows] = resolution(layer);
+  const data = new Float32Array((cols+1)*(rows+1)*4);
+  const triangles = [], lines = [];
+  for (let j = 0; j <= rows; j++) {
+    for (let i = 0; i <= cols; i++) {
+      const a = j*(cols+1)+i, b = a+1, c = a+cols+1, d = c+1;
+      const u = i/cols, v = j/rows;
+      data.set([layer.x + u*layer.w, layer.y + v*layer.h, u, v], a*4);
+      if (i < cols && j < rows) triangles.push(a, c, b, b, c, d);
+      if (i < cols) lines.push(a, b);
+      if (j < rows) lines.push(a, c);
+    }
+  }
+  return { ...layer, data, rest: data.slice(), triangles: new Uint16Array(triangles), lines: new Uint16Array(lines) };
+}

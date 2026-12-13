@@ -1,0 +1,164 @@
+# Luna Studio
+
+From this folder, run `python -m http.server 8003` and open [localhost:8003](http://localhost:8003/) in a WebGL 2 browser. All modules and artwork are local. There is no build or dependency installation. Opening the HTML directly from disk can block module and manifest loading.
+
+## Controls
+
+- Choose an expression to hold it. **Normal / 自然** returns to the manual pose. Motions play once over that pose. The twelve portraits render once at startup with automatic animation off. A gold waveform marks **Happy talk / 開心說話**.
+- **Angry / 生氣**, **Shy / 害羞**, **Sad / 難過**, **Troubled / 困擾**, **Smug / 得意** and **Sparkle / 閃亮** use painted eyes and brows. Their gaze and brow height are fixed within the drawing. Head turns, individual lid controls and auto-blink still work. During speech, the live mouth replaces the painted lips, including a closed mouth during rests. Pausing restores the expression. Greet and Welcome temporarily blend to their own smiles.
+- In **Face & gaze / 臉部與視線**, drag **Face direction / 臉部朝向** to turn and tilt the head or **Gaze / 視線** to aim the eyes. Right and down are positive. The pads and sliders show the same manual values before animation. Double-click a pad to center both axes or a slider to reset just that value.
+- With a pad focused, use the arrow keys for one slider step, **Shift** plus an arrow for ten steps, or **Home** to center it. The manual controls lock during replay.
+- **Auto-blink**, **Breathing**, **Idle sway** and **Mouse follow** work independently. For a still reference, reset, switch off automatic motion and let the springs settle. Left and right refer to the screen.
+- Use **+** and **−** to zoom, drag when zoomed in, and click the percentage to fit the avatar again. The grid icon shows mesh edges and joints. Press **Esc** to exit the expanded view.
+- **Record WebM** captures the canvas, including any debug overlay. **Stop** downloads a WebM. The browser must support canvas capture and WebM recording.
+
+## Camera face tracking
+
+1. Open the studio on localhost or HTTPS in a browser with module workers and OffscreenCanvas support. Select **Normal**, face forward with relaxed eyes and mouth, then click **Camera / 鏡頭**. Allow video access. The microphone has its own control.
+2. The small mirrored preview shows **Tracking / 追蹤中** when Luna sees a face. The first detected pose sets neutral. To change it, look straight ahead and click **Reset neutral / 校正**. This also centers gaze and resets the brow and mouth baseline.
+3. Turn, nod, tilt, look around or close either eye. In Normal, raise your brows, smile, open your jaw or round your lips. Motions play over tracking. Held expressions keep their own mouths and brows, and the painted faces keep their gaze. Mic or playing file audio controls the mouth through pauses.
+4. Tracking suspends **Auto-blink**, **Idle sway** and **Mouse follow** while keeping their settings. Breathing continues. If Luna loses the face, she eases back to the manual pose and enabled animation. Click **Camera** again or the preview × to release the camera, including in expanded view. The studio **Reset** also turns it off.
+
+The worker loads the model and WebAssembly from `vendor/mediapipe/` on demand and processes one video frame at a time locally. WebM captures the stage canvas, excluding the preview. Motion JSON stores resolved rig values. Replay keeps the camera preview live while the saved pose drives Luna.
+
+Run `node tests/camera.mjs` from this folder for the mock landmarker and camera checks. To check the live mapping, turn toward the right side of the mirrored preview and watch Luna turn right. Close one eye, hold a rounded mouth, play Greet, then try a spoken clip with a silent pause. Step out of frame for a second and return to check the transition to idle and back.
+
+## Motion recorder
+
+1. Press **Record motion**. Move sliders, switch expressions or motions, or speak with lip-sync enabled. Press **Stop motion** to keep the take in memory.
+2. Press **Replay** to play it once. **Stop** returns early to your live pose. The manual controls stay at their original settings and are disabled during replay. You can still change the camera and record a WebM.
+3. Use **Export JSON** (down arrow) to keep the take before recording another, importing or reloading the page. **Import JSON** (up arrow) loads a saved take for **Replay**. A failed import or a recording shorter than two frames leaves the previous take intact.
+
+The motion file stores the animated pose including blinks, arm transitions, lip movements and hair and cloth motion. Audio, camera settings and debug overlays are excluded. Any active audio plays independently during replay. Use **Record WebM** during the original performance to keep synchronized sound.
+
+Recording stops after 18,000 preview frames (about five minutes at 60 fps) or ten minutes, whichever comes first. Imports are limited to 48 MiB. Luna reads and writes files locally.
+
+The `luna-motion` JSON format has `version: 1` and a `frames` array. Each frame contains elapsed `ms` starting at zero, a resolved `pose` with arm weights in `poses` and optional A, I, U, E, O `vowelWeights`, and spring `offsets` in source pixels. Optional `pose.faceWeights` holds six nonnegative weights in Angry, Shy, Sad, Troubled, Smug, Sparkle order. The sum can be at most one. Omission means all six are zero. Each spring stores `[x, y, bendX, bendY]` under the first layer sharing it. Replay uses the recorded timestamps and interpolates between samples.
+
+## Lip-sync and audio recording
+
+- Select **Audio file** to open a local recording. The file starts paused. Press **Play** to hear it and animate Luna, drag the timeline to seek, or press **Play** again after it ends to replay. The × removes the file. Supported formats depend on your browser.
+- Select **Mic** for live speech. The browser needs microphone permission on localhost or HTTPS. Select **Mic** again to switch it off. Switching sources releases the previous one. Both inputs are analyzed locally. Only file audio plays through the speakers.
+- Choose the source before pressing **Record WebM** to include its audio. For the whole file, press **Record WebM**, then **Play**, then **Stop** after playback ends. Playback and seeking remain available while recording. Source changes are locked until recording stops.
+
+The segmented meter shows the input level from −60 to 0 dBFS before the noise gate. The loudness envelope controls mouth opening. Relative energy in six frequency bands estimates the vowel. Use a clear solo voice since music and background noise can trigger mouth movement.
+
+During playback or live mic input, audio controls the mouth even during silent passages in **Happy talk** or **Greet**. Eyes, blush and gestures still follow the selected pose. Pausing, finishing or removing the file, or switching off the mic, restores the manual or preset mouth. Speech blends the two vowel drawings directly, aligning their lip edges in the rig. The manual slider still follows A, I, U, E, O in order.
+
+## Idle motion
+
+- **Idle sway** adds small weight shifts and occasional glances. The eyes move first, settle on a target and return before the head. A motion, **Mouse follow**, a nonzero gaze slider or a held wink, smile or half-closed eye takes priority. An interrupted glance fades out over 160 ms.
+- **Auto-blink** can bring a pending blink forward as the head turns, including during **Look around** and pointer tracking. Ordinary blinks and occasional double blinks continue when Luna faces forward.
+- **Breathing** varies the length of each breath. After four to seven normal breaths, the shoulders rise a little higher and settle over a longer exhale.
+
+To inspect a glance, select **Normal**, center both gaze sliders, leave **Mouse follow** off and enable **Idle sway**. Zoom in and watch for a few seconds. The snapshot harness disables automatic motion. For repeatable timing checks, run `node tests/idle.mjs` from this folder.
+
+To check gaze during a blink, turn off automatic motion, set **Gaze X** to either extreme and lower each eye from 1 to 0. Both pupils should hold their horizontal position until the lids cover them. **Sleepy** uses the same half-lids at 0.5. The loader opens the painted eye interiors in memory using the `[x, upper, lower]` canvas coordinates in `js/patches.js`. The original iris layers move behind those openings.
+
+## Motions
+
+- **Wave** raises the screen-right hand and swings it three times.
+- **Greet** brings that hand to the chest for a gentle bow, head tilt and smile.
+- **Welcome** spreads both arms with a bounce, slight backward lean and smile.
+- **Nod**, **Tilt head**, **Bow**, **Look around**, **Bounce** and **Shake head** animate the head or body over the current pose.
+
+Greet and Welcome each last 2.4 seconds. Their smiles include smiling eyes, a smiling mouth and blush. The selected expression and idle animation resume as the gesture ends.
+
+## Parameters
+
+| Group | Keys | Range |
+| --- | --- | --- |
+| Head | `angleX`, `angleY`, `angleZ` | −12° to 12° for yaw, pitch and roll |
+| Eyelids | `eyeOpenL`, `eyeOpenR` | 0 closed, 0.5 half, 1 open, 1.2 wide |
+| Gaze and brows | `eyeBallX`, `eyeBallY`, `browY` | −1 to 1 |
+| Expression | `eyeSmile`, `cheek`, `mouthOpen` | 0 to 1 |
+| Vowel | `mouthForm` | 0 to 4 blends A, I, U, E, O in order |
+| Torso | `bodyAngleX`, `bodyAngleZ`, `breath` | ±10°, ±8°, 0 to 1 |
+| Arms | `armL`, `armR`, `elbowL`, `elbowR` | Raise 0° to 35°, elbow 0° to 42° |
+| Hair and cloth | `physics`, `wind`, `stiffness` | Strength 0 to 2, wind and stiffness 0 to 1 |
+
+The rig uses layered 2D deformation. Extreme combinations can reveal painted overlaps, especially around the sleeves and accessories.
+
+### Hair and fabric motion
+
+Set **Strength** to 0 to compare a pose with the springs disabled. Raise **Stiffness** for a quicker response, or add **Wind** for a continuous drift. **Reset** clears the spring velocities. Try **Shake head** for the delay between the middle and tip of the braid, **Look around** for the return to rest, and **Bounce** for vertical travel in the curls, bow tails and outer skirt.
+
+The back hair crops and the two screen-left curl crops share motion where their paint overlaps. The ribbon ends move within the existing accessory mesh. The braid tie follows the braid on both layers. Only the outer skirt can swing freely because the front lace and legs share a drawing.
+
+## Optional head views
+
+Luna blends eight painted angles with the center face. At load time, `js/face-fit.js` maps each drawing's skin onto the center face using rows of measured landmarks from forehead to chin. The two cheeks scale independently around the nose. The right-down source faces left, so the loader reads its skin in reverse. The drawings share one moving jaw, both ears and the neck overlap. The live mesh supplies perspective for the face, eyes, brows, mouth and fringe.
+
+To check the fit, turn automatic motion off and drag **Face direction** slowly through each quadrant. At ±6° on both axes, four equally weighted drawings should show a single nose stroke and jawline. At ±12°, check the screen-right earring against the lobe and both neck edges against the choker.
+
+To add a painted angle, append one full RGBA head crop to `layers` in `manifest.json`. Match the contents of `face.png`, including the nose, ears and jaw-to-neck overlap. Leave eyes, brows, mouth, hair and accessories on their separate animated layers. Keep the neck aligned in full-canvas coordinates. Crops can have different bounds.
+
+| Pitch / yaw | −12° (screen left) | 0° | +12° (screen right) |
+| --- | --- | --- | --- |
+| −12° (up) | `yawLUp` | `pitchUp` | `yawRUp` |
+| 0° | `yawL` | existing `face` | `yawR` |
+| +12° (down) | `yawLDown` | `pitchDown` | `yawRDown` |
+
+An example entry for the left endpoint would be
+
+```json
+{"name":"face_left","group":"head","headView":"yawL","file":"assets/face_left.png","x":560,"y":80,"w":540,"h":670}
+```
+
+Use the actual file and crop dimensions. Views inherit the face draw order. The rig uses the measured rows only for Luna's original filenames without explicit pins. For other drawings, the rig undoes the source turn once in the mesh. It then warps the active meshes to the live pose and blends up to four views bilinearly. Missing or unloadable cells give their weight to the procedural face.
+
+If a landmark drifts, add optional `headPins` to that view. Each pin is `[neutralX, neutralY, extraX, extraY, radius]` in canvas pixels. Measure the extra displacement from the procedural endpoint to the painted landmark before roll or neck pinning. For example, `"headPins":[[832,450,-12,0,180]]` moves the projected landmark another 12 px left, easing to zero over 180 px. Corrections add together and also move the live facial features. Check alignment halfway between views with the grid enabled.
+
+## Arm poses
+
+Each arm has three rigid layers. At load time the rig locates the shoulder, elbow and wrist from the overlapping artwork. On the original sleeves it finds the narrow gather and assigns the repeated puff to the upper arm in memory. The grid overlay shows the moving joints of every visible set.
+
+To add a pose, append three `group: "arm"` entries per affected side to `manifest.json`. Use the usual crop fields in full-canvas pixels and the same `pose` string on all three entries. The upper arm should overlap the torso at the shoulder, the forearm should overlap the upper arm at the elbow, and the hand should overlap the forearm at the wrist. Leave enough painted overlap for rotation.
+
+| `pose` | Layer names | Playback |
+| --- | --- | --- |
+| `armR_wave` | `armR_wave_upper`, `armR_wave_fore`, `armR_wave_hand` | Wave selects this automatically and animates the elbow and wrist. |
+| `armR_chest` | `armR_chest_upper`, `armR_chest_fore`, `armR_chest_hand` | Greet |
+| `armsOpen` | `armL_open_upper`, `armL_open_fore`, `armL_open_hand` and their `armR_open_` counterparts | Welcome |
+| `armR_peace` | `armR_peace_upper`, `armR_peace_fore`, `armR_peace_hand` | Peace |
+| `armR_point` | `armR_point_upper`, `armR_point_fore`, `armR_point_hand` | Idea |
+| `armsCheer` | `armL_cheer_upper`, `armL_cheer_fore`, `armL_cheer_hand` and their `armR_cheer_` counterparts | Cheer |
+
+Pose entries can reuse the base layer names. They inherit the original arm draw order. To override a motion's pose, use `animator.play('Nod', 'armR_chest')`. During the 240 ms transition, the rig swings the resting forearm and hand toward the center of the painted hand pixels. It shortens the projected reach through the turn and blends the drawings as the palms meet. The movement reverses on exit. A missing or incomplete set leaves that side on the default art. Without raised wave art, Wave raises the shoulder 11° and bends the elbow up to 19° from rest.
+
+For Luna's Wave, Greet and Welcome transitions, `js/handoff.js` aligns the cuff jewels and gathers the fingers before the palm opens. The compositor switches finger silhouettes while the sleeves blend. Jewel coordinates use full-canvas pixels. The hand profiles measure distance from the jewel toward the fingertips and mirror the screen-left arm. Other hand files keep the ordinary arm blend.
+
+### Adding keyforms
+
+Wave uses `raisedWave.pose` in `js/motions.js`. The manifest includes both of the following sets. When adding a keyform, append a complete set of three layers, using the exact `pose` string on all three. Keep the shoulder and elbow aligned with the starting pose.
+
+| Hand direction | `pose` | Layer names |
+| --- | --- | --- |
+| Toward the head | `armR_wave_in` | `armR_wave_in_upper`, `armR_wave_in_fore`, `armR_wave_in_hand` |
+| Away from the head | `armR_wave_out` | `armR_wave_out_upper`, `armR_wave_out_fore`, `armR_wave_out_hand` |
+
+If either set is absent, incomplete or fails to load or fit, Wave keeps the original `armR_wave` throughout the swing.
+
+For Luna's three Wave drawings, `js/wave.js` matches finger and palm landmarks during each blend. Coordinates in `pins` are pixels from the top left of each hand crop. Keep the point order consistent across drawings if recalibrating them. Each `cuff` holds the jewel's full-canvas x and y and the lace rotation in radians relative to the first drawing. The hand and forearm share the cuff correction where the lace crosses the seam. The wrist bend eases in across the palm. Other hand files use the ordinary pose blend.
+
+For another motion, replace its single `pose` string with an ordered list of `[seconds, pose]` pairs. For example, the first part of Wave is
+
+```js
+pose: [[0, 'armR_wave'], [.36, 'armR_wave_out'], [.64, 'armR_wave_in'], [.92, 'armR_wave_out']]
+```
+
+Start at zero. Each later time marks the center of a 100 ms dissolve. Space changes at least 100 ms apart and place them between wrist extremes. The final keyform holds until the motion fades out. The longest numeric track sets the motion duration.
+
+Run `node tests/rig.mjs` with Node 22.14 or newer for the dependency-free rig, PNG joint coverage, pose transition and synthetic audio checks.
+
+## Visual QA
+
+From the project root, run `python tools/snap.py` with Pillow, Playwright and a local Chromium installation. The script starts a temporary localhost server and writes to `web/_snaps/`. For a smaller run, use `python tools/snap.py web/_snaps --only expr,param`. The available groups are `neutral`, `expr`, `motion` and `param`.
+
+The harness resets each pose, turns off automatic animation and advances the preview by at most 20 ms per step. The expression and head parameter sheets use a fixed face crop. Body and motion images keep room for extended hands. Each motion has a timestamped row in `sheet_motion.png`, a looping 10 fps GIF and the five original PNG sample times. Use the PNGs for fine color and edge checks since GIF palettes are limited.
+
+The Node rig suite also checks the snapshot clock and tab handling. Run `python web/tests/test_snap.py` with Pillow to test crops, sheets, PNG timing and GIF playback metadata without a browser.
+
+## Auto show and silent chatter
+
+**Auto show 自動表演** plays a random motion every 3.4–6 s and sometimes an expression that returns to Normal. Without audio, **Happy talk** chatters at about five syllables a second (`animator.chatter = false` holds the open vowel, as the thumbnails do).

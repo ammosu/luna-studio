@@ -1,0 +1,385 @@
+import { clamp, mix, smooth, armLimits } from './params.js';
+import { alignWaveHands, fitWaveHand, waveTurn } from './wave.js';
+import { turnHand } from './handoff.js';
+
+const parts = ['upper', 'fore', 'hand'];
+const rad = Math.PI / 180;
+const seamRadius = 42;
+const gatherInset = 40;
+
+// Pose layers can reuse the base names or include the pose in their names.
+// Give them the base draw slots even if appended at the end of the manifest.
+export function armSets(layers, byName) {
+  const sets = new Map();
+  for (const layer of layers) {
+    if (layer.group !== 'arm') continue;
+    const side = layer.name.match(/arm([LR])_/)?.[1];
+    const index = parts.findIndex(part => layer.name.split('_').includes(part));
+    if (!side || index < 0) continue;
+    const pose = layer.pose || '';
+    const key = side + ':' + pose;
+    if (!sets.has(key)) sets.set(key, { side, pose, layers: [] });
+    layer.z = byName['arm'+side+'_'+parts[index]].z;
+    sets.get(key).layers[index] = layer;
+  }
+  return [...sets.values()].filter(set => parts.every((_, i) => set.layers[i]));
+}
+
+function pixel(l, x, y) {
+  return 4*((y-l.y)*l.w + x-l.x);
+}
+
+function inside(l, x, y) {
+  return x>=l.x && y>=l.y && x<l.x+l.w && y<l.y+l.h;
+}
+
+function alpha(l, x, y) {
+  return inside(l,x,y) ? l.pixels[pixel(l,x,y)+3] : 0;
+}
+
+function solid(l, x, y) {
+  return alpha(l,x,y)>=128;
+}
+
+// The pose splitter samples the silhouette at the top left of each 4 px
+// cell. Missed edge fragments default to the upper arm, even at the tips
+// of the fingers. Restore these to their moving mesh before texture upload.
+function restorePoseEdges([upper,fore,hand]) {
+  const base = upper.file?.match(/^assets\/(arm[LR]_open|armR_chest|armR_wave(?:_in|_out)?)_upper\.png$/)?.[1];
+  if (!base || fore.file !== 'assets/'+base+'_fore.png' || hand.file !== 'assets/'+base+'_hand.png') return;
+
+  function transfer(from, to, x, y) {
+    if (!inside(to,x,y)) return;
+    const i = pixel(from,x,y), j = pixel(to,x,y);
+    to.pixels.set(from.pixels.subarray(i,i+4),j);
+    from.pixels.fill(0,i,i+4);
+  }
+
+  // The separate Wave and Greet hand masks also left a thin antialiased
+  // rim in the forearm. Only fill empty hand pixels beside the solid mask.
+  // Using a stronger seed than the transferred alpha prevents propagation.
+  const core = 200;
+  function nearHand(x,y) {
+    for (let j=y-2;j<=y+2;j++) for (let i=x-2;i<=x+2;i++) {
+      if (alpha(hand,i,j)>=core) return true;
+    }
+    return false;
+  }
+  for (let y=hand.y;y<hand.y+hand.h;y++) {
+    for (let x=hand.x;x<hand.x+hand.w;x++) {
+      const a = alpha(fore,x,y);
+      if (!a || a>=core || alpha(hand,x,y) || alpha(upper,x,y)) continue;
+      if (nearHand(x,y)) transfer(fore,hand,x,y);
+    }
+  }
+
+  // Look up the closest painted grid sample within two cells. Never
+  // disturb shared pixels at the elbow or wrist, or a sampled cell.
+  const cell = 4, radius = 2*cell;
+  const priority = [upper,hand,fore];
+  for (let y=upper.y;y<upper.y+upper.h;y++) {
+    const gy = y-y%cell;
+    for (let x=upper.x;x<upper.x+upper.w;x++) {
+      const gx = x-x%cell;
+      if (!alpha(upper,x,y) || alpha(upper,gx,gy) || alpha(fore,x,y) || alpha(hand,x,y)) continue;
+      let best = Infinity, owner;
+      for (let j=gy-radius;j<=gy+radius;j+=cell) {
+        for (let i=gx-radius;i<=gx+radius;i+=cell) {
+          const d = (x-i)**2 + (y-j)**2;
+          if (d>=best) continue;
+          const layer = priority.find(l=>solid(l,i,j));
+          if (!layer) continue;
+          owner = layer;
+          best = d;
+        }
+      }
+      if (owner && owner!==upper) transfer(upper,owner,x,y);
+    }
+  }
+}
+
+function overlap(a, b, hint) {
+  let sx = 0, sy = 0, count = 0;
+  for (let y = Math.max(a.y,b.y); y < Math.min(a.y+a.h,b.y+b.h); y++) {
+    for (let x = Math.max(a.x,b.x); x < Math.min(a.x+a.w,b.x+b.w); x++) {
+      if (hint && (x-hint[0])**2 + (y-hint[1])**2 > 120**2) continue;
+      if (a.pixels[pixel(a,x,y)+3] < 128 || b.pixels[pixel(b,x,y)+3] < 128) continue;
+      sx += x+.5;
+      sy += y+.5;
+      count++;
+    }
+  }
+  return count ? [sx/count, sy/count] : undefined;
+}
+
+// Some exports repeat almost the entire puff in the forearm. For those,
+// measure the sleeve perpendicular to the arm near the end of the overlap.
+// Use the narrow gather, inset into the shared fabric to leave a rounded cap.
+function fitElbow(upper, fore, shoulder, wrist) {
+  const center = overlap(upper,fore);
+  if (!center) return;
+  const [sx,sy] = shoulder;
+  const length = Math.hypot(wrist[0]-sx,wrist[1]-sy);
+  if (!length) return center;
+  const dx = (wrist[0]-sx)/length, dy = (wrist[1]-sy)/length;
+  let area = 0, repeated = 0, end = 0;
+  for (let y=upper.y; y<upper.y+upper.h; y++) {
+    for (let x=upper.x; x<upper.x+upper.w; x++) {
+      if (!solid(upper,x,y)) continue;
+      area++;
+      if (!solid(fore,x,y)) continue;
+      // A folded arm can overlap itself without repeating the same paint.
+      const i = pixel(upper,x,y), j = pixel(fore,x,y);
+      let difference = 0;
+      for (let k=0;k<3;k++) difference += Math.abs(upper.pixels[i+k]-fore.pixels[j+k]);
+      if (difference < 36) repeated++;
+      end = Math.max(end, (x-sx)*dx + (y-sy)*dy);
+    }
+  }
+  // Ordinary joints (including bent and raised poses) have a local overlap.
+  if (repeated < .5*area) return center;
+
+  let width = Infinity, gather;
+  for (let t=end-48; t<=end+24; t+=2) {
+    let count = 0, offset = 0;
+    for (let u=-200; u<=200; u++) {
+      const x = Math.floor(sx+t*dx+u*dy), y = Math.floor(sy+t*dy-u*dx);
+      if (!solid(fore,x,y)) continue;
+      count++;
+      offset += u;
+    }
+    if (count && count < width) {
+      width = count;
+      gather = [sx+t*dx+dy*offset/count, sy+t*dy-dx*offset/count];
+    }
+  }
+  if (!gather) return center;
+  const joint = [gather[0]-gatherInset*dx, gather[1]-gatherInset*dy];
+  const [x,y] = joint.map(Math.floor);
+  if (!solid(upper,x,y) || !solid(fore,x,y)) return center;
+  splitSleeve(upper,fore,joint,dx,dy,width/2);
+  return joint;
+}
+
+// Transfer the duplicated proximal paint to the upper texture at load time.
+// Keep a feathered circular overlap at the hinge. Factor source-over alpha
+// so that recombining the two textures still gives the original neutral art.
+function splitSleeve(upper, fore, [cx,cy], dx, dy, radius) {
+  const a = upper.pixels, b = fore.pixels;
+  for (let y=Math.max(upper.y,fore.y); y<Math.min(upper.y+upper.h,fore.y+fore.h); y++) {
+    for (let x=Math.max(upper.x,fore.x); x<Math.min(upper.x+upper.w,fore.x+fore.w); x++) {
+      const i = pixel(upper,x,y), j = pixel(fore,x,y);
+      const alpha = b[j+3]/255;
+      if (!alpha) continue;
+      const along = (x-cx)*dx+(y-cy)*dy;
+      const keep = smooth(-4,4,Math.max(along-gatherInset-3,radius+14-Math.hypot(x-cx,y-cy)));
+      if (keep === 1) continue;
+      const moved = alpha*(1-keep)/(1-alpha*keep);
+      const under = a[i+3]/255*(1-moved);
+      for (let k=0;k<3;k++) a[i+k] = (a[i+k]*under+b[j+k]*moved)/(under+moved);
+      a[i+3] = 255*(under+moved);
+      b[j+3] *= keep;
+    }
+  }
+}
+
+// The resting hands extend up over the lace. Both forearms already paint
+// the scalloped edge, its shadow and a short length of bare wrist. Put
+// the pivot in that shared skin and feather the hand in below the shadow.
+function fitCuff(fore, hand, [ex,ey], [cx,cy]) {
+  // Only the original sleeves have this long overlap. Other drawings
+  // keep their ordinary overlap pivot and unmodified hand texture.
+  const base = 'assets/arm'+hand.side;
+  if (fore.file !== base+'_fore.png' || hand.file !== base+'_hand.png') return;
+  const length = Math.hypot(cx-ex,cy-ey);
+  if (!length) return;
+  const dx = (cx-ex)/length, dy = (cy-ey)/length;
+  // The last lace scallop is 12 source pixels past the old joint.
+  // Fade across the next band of skin, perpendicular to the forearm.
+  const bottom = Math.min(hand.y+hand.h,fore.y+fore.h);
+  for (let y=hand.y;y<bottom;y++) {
+    for (let x=hand.x;x<hand.x+hand.w;x++) {
+      const along = (x-cx)*dx+(y-cy)*dy;
+      hand.pixels[pixel(hand,x,y)+3] *= smooth(17,29,along);
+    }
+  }
+  return {pivot:overlap(fore,hand),dx,dy};
+}
+
+export function fitArm(set, torso, hint) {
+  const [upper,fore,hand] = set.layers;
+  const shoulder = overlap(torso,upper,hint);
+  const wrist = overlap(fore,hand);
+  const elbow = shoulder && wrist && fitElbow(upper,fore,shoulder,wrist);
+  if (!elbow) return false;
+  const cuff = set.pose ? null : fitCuff(fore,hand,elbow,wrist);
+  set.joints = [shoulder,elbow,cuff?.pivot || wrist];
+  // A folded sleeve can share paint all the way to the fingertips. Its
+  // overlap pivot is useful for rotation but doesn't locate the palm.
+  set.palm = overlap(hand,hand);
+  // Fit the original paint first so edge repairs cannot shift the pivots.
+  if (set.pose) {
+    restorePoseEdges(set.layers);
+    set.waveHand = fitWaveHand(fore,hand);
+  }
+  set.layers.forEach((l, bone) => {
+    const [x,y] = set.joints[bone];
+    l.weights = new Float32Array(l.rest.length/4);
+    for (let i=0;i<l.rest.length;i+=4) {
+      // Only the child's attachment blends. Never bend the parent's tip.
+      const u = l.rest[i]-x, v = l.rest[i+1]-y, r = Math.hypot(u,v);
+      if (set.waveHand && l===hand) {
+        l.weights[i/4] = waveTurn(l.rest[i]-l.x,l.rest[i+1]-l.y);
+      } else if (cuff && l===hand) {
+        // Pin the overlap to the cuff across its full width. Ease into
+        // the wrist turn along the arm, returning to rigid motion by
+        // the palm. A purely radial falloff splays the two outlines.
+        const along = u*cuff.dx+v*cuff.dy;
+        l.weights[i/4] = mix(smooth(-16,75,along),1,smooth(35,95,r));
+      } else l.weights[i/4] = smooth(0,seamRadius,r);
+    }
+  });
+  return true;
+}
+
+function moveArm(set, p, body, lean, fold = 0, chest = 0) {
+  const { side, joints, layers } = set;
+  const sign = side === 'L' ? rad : -rad;
+  const angles = ['arm','elbow','wrist'].map(key => {
+    const limit = armLimits[key];
+    return sign*clamp(p[key+side] || 0, key === 'wrist' ? -limit : 0, limit);
+  });
+  // The folded drawings tuck the elbow higher. Greet also curls the
+  // fingers inward across the bow while the cuff points up.
+  angles[0] += 3*rad*fold;
+  angles[1] += 12*rad*chest;
+  angles[2] -= 36*rad*chest;
+  // Inherit the body's translation at the shoulder and its lean, never its
+  // per-vertex waist falloff, breathing scale or turn shear.
+  let [px,py] = body(...joints[0]);
+  let angle = lean;
+  set.points = [];
+  for (let bone=0;bone<3;bone++) {
+    set.points.push([px,py]);
+    const [x,y] = joints[bone];
+    const { rest, data, weights } = layers[bone];
+    const height = bone===0 ? 1-.2*fold : bone===2 ? 1-.36*chest : 1;
+    const parent = angle;
+    if (bone===2) set.foreAngle = parent;
+    if (bone===2 && set.waveHand) {
+      set.waveHand.foreAngle = parent;
+      set.waveHand.wristAngle = angles[bone];
+    }
+    angle += angles[bone];
+    const c = Math.cos(angle), s = Math.sin(angle);
+    for (let i=0;i<rest.length;i+=4) {
+      const dx = rest[i]-x, dy = (rest[i+1]-y)*height;
+      const w = weights[i/4];
+      const a = parent + angles[bone]*w;
+      const cos = w === 1 ? c : Math.cos(a), sin = w === 1 ? s : Math.sin(a);
+      data[i] = px + cos*dx - sin*dy;
+      data[i+1] = py + sin*dx + cos*dy;
+    }
+    const next = joints[bone+1] || set.palm;
+    const dx = next[0]-x, dy = (next[1]-y)*height;
+    px += c*dx - s*dy;
+    py += s*dx + c*dy;
+  }
+  set.center = [px,py];
+}
+
+// Swing the original cuff and hand together. Shorten the projected reach
+// as the forearm points towards the viewer, keeping its transverse width.
+function reach(set, groups, t, upperArc) {
+  const [, [x,y], wrist] = set.points;
+  const dx = set.center[0]-x, dy = set.center[1]-y;
+  const length = Math.hypot(dx,dy);
+  if (!length) return;
+  const ux = dx/length, uy = dy/length;
+  let angle = Math.atan2(dy,dx), scale = 0;
+  // The segment from Welcome to Greet passes through the elbow. Interpolate
+  // bearings to avoid a flip, taking the upper arc between two raised poses.
+  for (const [key,group] of groups) {
+    const tx = group.x/group.weight-x, ty = group.y/group.weight-y;
+    let turn = Math.atan2(ux*ty-uy*tx, ux*tx+uy*ty);
+    if (key==='armR_chest' && turn < 0) turn += 2*Math.PI;
+    if (upperArc && key==='armR_chest') turn -= 2*Math.PI;
+    const bend = Math.sin(Math.PI*t)*Math.sin(turn/2)**2;
+    angle += turn*t*group.influence;
+    scale += group.influence*mix(1,Math.hypot(tx,ty)/length,t)*(1-.51*bend);
+  }
+  scale = clamp(scale,.38,2);
+  const c = Math.cos(angle), s = Math.sin(angle);
+  function swing(data, i) {
+    const a = data[i]-x, b = data[i+1]-y;
+    const along = (a*ux+b*uy)*scale, across = b*ux-a*uy;
+    data[i] = x + c*along - s*across;
+    data[i+1] = y + s*along + c*across;
+  }
+  for (const {data} of set.layers.slice(1)) {
+    for (let i=0;i<data.length;i+=4) swing(data,i);
+  }
+  swing(wrist,0);
+  swing(set.center,0);
+}
+
+export function moveArms(sets, p, body, lean, debug) {
+  const rest = sets.find(set => !set.pose);
+  const groups = new Map();
+  let total = 0;
+  for (const set of sets) {
+    set.handoff = null;
+    const weight = set.pose ? p.poses?.[set.pose] || 0 : 0;
+    set.weight = weight;
+    if (!weight) continue;
+    moveArm(set,p,body,lean);
+    // Wave's three drawings share one reach and one fingertip trajectory.
+    const key = set.pose.replace(/^armR_wave_(in|out)$/, 'armR_wave');
+    if (!groups.has(key)) groups.set(key,{weight:0, sets:[], x:0, y:0});
+    const group = groups.get(key);
+    group.sets.push(set);
+    group.weight += weight;
+    group.x += weight*set.center[0];
+    group.y += weight*set.center[1];
+    total += weight;
+  }
+
+  // Keep a single articulated arm in flight. Swap paint only at the
+  // destination, including when a new gesture interrupts a different one.
+  rest.weight = 1;
+  let dominant;
+  const raised = groups.get('armR_wave');
+  if (raised) alignWaveHands(raised);
+  for (const group of groups.values()) {
+    if (group.weight > .5) dominant = group;
+    group.paint = smooth(.72,1,group.weight);
+    rest.weight -= group.paint;
+  }
+  if (rest.weight > 0) {
+    // Linear travel with a quadratic slowdown at the handoff.
+    const slow = .6, end = .85;
+    const t = total < slow ? 2*total/(slow+end) : 1-Math.max(0,end-total)**2/(end*end-slow*slow);
+    const lock = smooth(.5,.8,dominant?.weight || 0);
+    let chest = 0, wave = 0;
+    for (const [key,group] of groups) {
+      const influence = mix(group.weight/total,Number(group===dominant),lock);
+      group.influence = influence;
+      if (key==='armR_chest') chest = influence*t;
+      if (key==='armR_wave') wave = influence*t;
+    }
+    moveArm(rest,p,body,lean,wave+chest,chest);
+    if (total) reach(rest,groups,t,p.upperArc);
+    if (dominant) turnHand(rest,dominant);
+  }
+  for (const group of groups.values()) {
+    for (const set of group.sets) set.weight *= group.paint/group.weight;
+  }
+  const visible = [];
+  for (const set of sets) {
+    for (const layer of set.layers) layer.opacity.fill(set.weight);
+    if (!set.weight) continue;
+    visible.push(set);
+    debug.push(...set.points);
+  }
+  return visible;
+}

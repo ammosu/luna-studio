@@ -1,0 +1,14 @@
+# working material, not part of the published project
+/parts/
+/src/
+/logs/
+/*.png
+/*.jpg
+/*.gif
+/order.txt
+*.log
+__pycache__/
+web/_snaps/
+web/_review/
+web/manifest.before_*.json
+STOP

@@ -1,0 +1,445 @@
+import { sky } from './backdrop.js';
+import { fitFace } from './face-fit.js';
+import { separateParts } from './split.js';
+import {
+  clearDuplicateBow, isFacePatch, maskFacePatch, matchLashTip, openHalfLids, separateCatchlight
+} from './patches.js';
+
+const vertex = `#version 300 es
+layout(location=0) in vec2 pos;
+layout(location=1) in vec2 uv;
+layout(location=2) in vec2 neutralPos;
+uniform vec4 view;
+uniform highp int mode;
+uniform float pointSize;
+out vec2 tex;
+out vec2 skin;
+void main(){
+  gl_Position = vec4(mode == 3 ? pos : (pos-view.xy)*view.zw, 0., 1.);
+  gl_PointSize = pointSize;
+  tex = uv;
+  skin = mode == 3 ? view.xy + pos/view.zw : neutralPos;
+}`;
+
+const fragment = `#version 300 es
+precision highp float;
+in vec2 tex;
+in vec2 skin;
+uniform sampler2D art;
+uniform sampler2D eyeWhite;
+uniform vec4 maskRect;
+uniform float maskWeight;
+uniform bool mouthPatch;
+uniform vec4 faceCut;
+uniform vec2 opacity;
+uniform vec4 handoff;
+uniform float blush;
+uniform highp int mode;
+out vec4 color;
+void main(){
+  if (mode == 3) {
+    // In a composite, skin holds the stage coordinates of this pixel.
+    // Use one finger silhouette beyond the wrist, even where the fingers
+    // were painted on a different bone. A zero plane is the normal blend.
+    float distal = smoothstep(40.,155.,dot(handoff.xyz,vec3(skin,1.)));
+    color = texelFetch(art,ivec2(gl_FragCoord.xy),0) * mix(opacity.x,handoff.w,distal);
+    return;
+  }
+  if (mode == 1) {
+    color = vec4(.13,.44,.41,.48);
+    return;
+  }
+  if (mode == 2) {
+    float d = length(gl_PointCoord - .5);
+    if (d > .48) discard;
+    color = d < .3 ? vec4(1.,.35,.18,1.) : vec4(1.);
+    return;
+  }
+  vec4 pixel = texture(art,tex);
+  if (faceCut.w > 0.) {
+    // Neutral canvas coordinates stay registered as the mesh turns and
+    // the lids descend. Feather clear of the brows and cheek droplets.
+    vec2 d = abs(skin-vec2(837.,565.));
+    // Follow the slanted Angry brow, matching paintedLid in rig.js.
+    float start = faceCut.w > 380. ? clamp(424.-.36*d.x,380.,faceCut.w) : faceCut.w;
+    float eye = smoothstep(start-10.,start-3.,skin.y)*(1.-smoothstep(464.,477.,skin.y));
+    float mouth = 1.-smoothstep(.78,1.,length(d/vec2(72.,49.)));
+    pixel *= 1.-eye*(skin.x < 836. ? faceCut.x : faceCut.y)-mouth*faceCut.z;
+  }
+  // Keep the feathered vowel cut-ins inside the moving jawline.
+  if (mouthPatch) {
+    pixel *= 1.-smoothstep(.80,1.,length((tex-vec2(.5,.47))*vec2(2.1,2.5)));
+  }
+  if (maskRect.z > 0.) {
+    vec2 q = maskRect.xy + tex*maskRect.zw;
+    pixel *= mix(1.,texture(eyeWhite,q).a,maskWeight);
+  }
+  if (blush > 0.) {
+    vec2 dp = vec2(abs(skin.x-836.)-122.,skin.y-502.) / vec2(79.,44.);
+    pixel.rgb = mix(pixel.rgb,vec3(1.,.26,.42)*pixel.a,
+                    .48*blush*(1.-smoothstep(.06,1.,length(dp))));
+  }
+  color = pixel * mix(opacity.x,opacity.y,smoothstep(.455,.545,tex.x));
+}`;
+
+function program(gl) {
+  const prog = gl.createProgram();
+  for (const [type, source] of [[gl.VERTEX_SHADER, vertex],[gl.FRAGMENT_SHADER, fragment]]) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader,source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+    gl.attachShader(prog,shader);
+    gl.deleteShader(shader);
+  }
+  gl.linkProgram(prog);
+  if (!gl.getProgramParameter(prog,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog));
+  gl.useProgram(prog);
+  return prog;
+}
+
+function texture(gl, image, mipmaps = true) {
+  const id = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,id);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,image);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, mipmaps ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+  if (mipmaps) gl.generateMipmap(gl.TEXTURE_2D);
+  return id;
+}
+
+function geometry(gl,data,indices,skin) {
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  const buffer = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+  gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);
+  for (let i=0;i<2;i++) {
+    gl.enableVertexAttribArray(i);
+    gl.vertexAttribPointer(i,2,gl.FLOAT,false,16,i*8);
+  }
+  // Blush belongs to the same neutral cheek positions in every drawing.
+  if (skin) {
+    gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());
+    gl.bufferData(gl.ARRAY_BUFFER,skin,gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2,2,gl.FLOAT,false,16,0);
+  }
+  if (indices) {
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,gl.createBuffer());
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);
+  }
+  return { vao, buffer };
+}
+
+function blendTarget(gl, width, height) {
+  const image = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D,image);
+  gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA8,width,height);
+  const buffer = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER,buffer);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,image,0);
+  return { image, buffer };
+}
+
+const fit = .93;
+
+export function viewCenterY(rig, height, scale, zoom) {
+  const middle = rig.canvas[1]/2;
+  if (zoom !== 1) return 430 + (middle-430)/zoom;
+
+  // The two top vertices straddling the part follow the crown. The outer
+  // corners of the hair crop are transparent and swing high on head rolls.
+  const {rest, data} = rig.byName.hair_back_center;
+  let left = 0;
+  while (rest[left+4+2] < .5) left += 4;
+  const crown = Math.min(data[left+1],data[left+4+1]);
+  // Only follow a rise that consumes the normal 3.5% top margin. Ease in
+  // over 1% of the viewport, then leave 40% of the travel on screen.
+  const span = height/scale;
+  const rise = Math.max(0,middle - fit*span/2 - crown);
+  const ramp = .01*span;
+  const follow = rise < ramp ? rise*rise/(2*ramp) : rise-ramp/2;
+  return middle - .6*follow;
+}
+
+export class Renderer {
+  constructor(canvas,rig) {
+    this.canvas = canvas;
+    this.rig = rig;
+    const gl = this.gl = canvas.getContext('webgl2', { alpha:false, antialias:false, depth:false });
+    if (!gl) throw new Error('WebGL 2 is unavailable. Enable hardware acceleration or try another browser.');
+    const prog = program(gl);
+    this.u = {};
+    for (const key of ['view','mode','opacity','handoff','maskRect','maskWeight','mouthPatch','faceCut','pointSize','blush','eyeWhite']) {
+      this.u[key] = gl.getUniformLocation(prog,key);
+    }
+    gl.uniform1i(this.u.eyeWhite,1);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,true);
+    gl.enable(gl.BLEND);
+    gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+    this.background = geometry(gl,new Float32Array([-1,1,0,0, -1,-1,0,1, 1,1,1,0, 1,-1,1,1]));
+    this.markers = geometry(gl,new Float32Array(4*(2+3*rig.armSets.length)));
+    this.resetCamera();
+  }
+  resetCamera() {
+    this.zoom = 1;
+    this.pan = [0,0];
+  }
+  async load(progress) {
+    const {gl,rig} = this;
+    let count = 0;
+    const ctx = document.createElement('canvas').getContext('2d',{ willReadFrequently:true });
+    function readPixels(image) {
+      const {naturalWidth:w,naturalHeight:h} = image;
+      ctx.canvas.width = w;
+      ctx.canvas.height = h;
+      ctx.drawImage(image,0,0);
+      return ctx.getImageData(0,0,w,h).data;
+    }
+    const {face} = rig.byName;
+    const fringe = document.createElement('canvas').getContext('2d');
+    fringe.canvas.width = face.w;
+    fringe.canvas.height = face.h;
+    let rightLash, center;
+    const total = rig.layers.length;
+    await Promise.all(rig.layers.map(async l => {
+      const image = new Image();
+      image.src = l.file;
+      try {
+        await image.decode();
+        if (image.naturalWidth !== l.w || image.naturalHeight !== l.h) throw new Error('Crop mismatch');
+        if (l.group === 'hair' && !l.back) {
+          fringe.drawImage(image,l.x-face.x,l.y-face.y);
+        }
+        if (l.name === 'lash_upper_R') rightLash = {...l,pixels:readPixels(image)};
+        // Keep the original neutral texture upload. Fitted views can finish
+        // decoding in any order and sample this copy before their upload.
+        if (l === face && rig.headViews.some(v=>v.profile)) center = {...face,pixels:readPixels(image)};
+        if (l.profile || l.group === 'arm' || l.name === 'torso' || l.name === 'hair_acc' ||
+            l.name === 'hair_ribbon' || l.name === 'neck' || l.name === 'lower_body' || l.name === 'skirt_front' ||
+            l.name.startsWith('iris_') || isFacePatch(l)) {
+          l.pixels = readPixels(image);
+        } else l.texture = texture(gl,image);
+      } catch (error) {
+        if (l.headView) {
+          rig.dropView(l);
+          console.warn('Skipping optional head view',l.headView,l.file);
+        } else if (l.pose) console.warn('Skipping optional arm pose',l.pose,l.file);
+        else throw new Error('Could not load ' + l.file + ' (' + error.message + ')');
+      }
+      progress(++count,total);
+    }));
+    rig.fitArms();
+    separateParts(rig.byName);
+    for (const side of ['L','R']) {
+      separateCatchlight(rig.byName['iris_'+side],rig.byName['iris_hl_'+side]);
+    }
+    const hair = fringe.getImageData(0,0,face.w,face.h).data;
+    for (const l of rig.layers) {
+      if (l.pixels) {
+        if (l.name === 'hair_acc') clearDuplicateBow(l,rig.byName.chest_bow);
+        if (isFacePatch(l)) maskFacePatch(l,rig.byName,hair);
+        if (l.name === 'eyes_half') {
+          openHalfLids(l);
+          matchLashTip(l,rightLash);
+        }
+        const data = l.profile ? new ImageData(fitFace(l,center),face.w,face.h) :
+          new ImageData(l.pixels,l.w,l.h);
+        l.texture = texture(gl,data);
+        delete l.pixels;
+      }
+      const indices = new Uint16Array(l.triangles.length+l.lines.length);
+      indices.set(l.triangles);
+      indices.set(l.lines,l.triangles.length);
+      l.skin = l === face || !!l.headView || isFacePatch(l);
+      Object.assign(l,geometry(gl,l.data,indices,l.skin && (l.neutral || l.rest)));
+    }
+  }
+  resize() {
+    const {canvas,gl} = this;
+    const dpr = window.devicePixelRatio || 1;
+    const width = Math.max(1,Math.round(canvas.clientWidth*dpr));
+    const height = Math.max(1,Math.round(canvas.clientHeight*dpr));
+    if (this.sky && canvas.width === width && canvas.height === height) return;
+    canvas.width = width;
+    canvas.height = height;
+    gl.viewport(0,0,width,height);
+    if (this.targets) {
+      for (const target of this.targets) {
+        gl.deleteTexture(target.image);
+        gl.deleteFramebuffer(target.buffer);
+      }
+      this.targets = null;
+    }
+    if (this.sky) gl.deleteTexture(this.sky);
+    this.sky = texture(gl,sky(width,height),false);
+  }
+  // Add weighted premultiplied RGBA so overlapping keyforms stay opaque.
+  // A head view is one draw. An arm needs source-over within each pose first.
+  blend(sets, drawLayer) {
+    const {gl,u,canvas} = this;
+    this.targets ??= [blendTarget(gl,canvas.width,canvas.height)];
+    const [sum] = this.targets;
+    const composite = (image, weight, handoff) => {
+      gl.bindTexture(gl.TEXTURE_2D,image);
+      gl.bindVertexArray(this.background.vao);
+      gl.uniform1i(u.mode,3);
+      if (handoff) gl.uniform4f(u.handoff,...handoff);
+      gl.uniform2f(u.opacity,weight,weight);
+      gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+      if (handoff) gl.uniform4f(u.handoff,0,0,0,0);
+      gl.uniform1i(u.mode,0);
+    };
+    gl.bindFramebuffer(gl.FRAMEBUFFER,sum.buffer);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    for (const set of sets) {
+      if (!set.layers) {
+        gl.blendFunc(gl.ONE,gl.ONE);
+        drawLayer(set);
+        gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+        continue;
+      }
+      const {layers} = set;
+      const arm = this.targets[1] ??= blendTarget(gl,canvas.width,canvas.height);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,arm.buffer);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      for (const layer of layers) drawLayer(layer,[1,1]);
+      gl.bindFramebuffer(gl.FRAMEBUFFER,sum.buffer);
+      gl.blendFunc(gl.ONE,gl.ONE);
+      composite(arm.image,layers[0].opacity[0],set.handoff);
+      gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+    composite(sum.image,1);
+  }
+  // Before the first live frame, fill a strip of square viewports in the
+  // stage buffer. Copy it synchronously, before WebGL discards the pixels.
+  // The first resize then sets the real viewport and creates the sky.
+  portraits(poses) {
+    const {canvas,gl,rig,u} = this;
+    const size = 128;
+    canvas.width = size * poses.length;
+    canvas.height = size;
+    gl.uniform1i(u.mode,0);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D,rig.byName.eye_white_L.texture);
+    gl.activeTexture(gl.TEXTURE0);
+    // Neutral canvas coordinates, from the bangs to just below the chin.
+    gl.uniform4f(u.view,836,462,2/454,-2/454);
+    poses.forEach((pose,i) => {
+      rig.update(pose,{});
+      gl.viewport(i*size,0,size,size);
+      this.drawLayers(pose);
+    });
+    // A neutral frame skips hidden meshes, including Sleepy's tilted
+    // half-lids and the optional pitched head view.
+    for (const layer of rig.layers) if (layer.variant || layer.headView) layer.data.set(layer.rest);
+    return poses.map((_,i) => {
+      const face = document.createElement('canvas');
+      face.width = face.height = size;
+      face.setAttribute('aria-hidden','true');
+      face.getContext('2d').drawImage(canvas,i*size,0,size,size,0,0,size,size);
+      return face;
+    });
+  }
+  draw(p,debug) {
+    const {gl,rig,u,canvas} = this;
+    this.resize();
+    const {width:w,height:h} = canvas;
+    gl.uniform1i(u.mode,0);
+    gl.uniform1f(u.blush,0);
+    gl.uniform1i(u.mouthPatch,0);
+    gl.uniform1f(u.pointSize,Math.max(8,10*window.devicePixelRatio));
+    gl.uniform2f(u.opacity,1,1);
+    gl.uniform4f(u.maskRect,0,0,0,0);
+    gl.uniform4f(u.view,0,0,1,1);
+    gl.bindVertexArray(this.background.vao);
+    gl.activeTexture(gl.TEXTURE1);
+    gl.bindTexture(gl.TEXTURE_2D,rig.byName.eye_white_L.texture);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D,this.sky);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+    const [cw,ch] = rig.canvas;
+    // Make room for an extended hand on portrait stages. Respect manual zoom.
+    let left = 0, right = cw;
+    if (this.zoom === 1) {
+      for (const sets of Object.values(rig.visibleArms)) {
+        let min = 0, max = cw;
+        for (const set of sets) {
+          const hand = set.layers[2], weight = hand.opacity[0];
+          // Fade the framing too, so a barely visible hand cannot snap the camera.
+          let lo = 0, hi = cw;
+          for (let i=0;i<hand.data.length;i+=4) {
+            lo = Math.min(lo,hand.data[i]);
+            hi = Math.max(hi,hand.data[i]);
+          }
+          min += weight*lo;
+          max += weight*(hi-cw);
+        }
+        left = Math.min(left,min);
+        right = Math.max(right,max);
+      }
+    }
+    const scale = fit * Math.min(w/(right-left),h/ch) * this.zoom;
+    const margin = w*fit/(2*scale);
+    const center = Math.max(right-margin, Math.min(cw/2, left+margin));
+    this.cssScale = scale/window.devicePixelRatio;
+    const centerY = viewCenterY(rig,h,scale,this.zoom);
+    gl.uniform4f(u.view,center-this.pan[0],centerY-this.pan[1],2*scale/w,-2*scale/h);
+    this.drawLayers(p,debug);
+  }
+  drawLayers(p,debug = false) {
+    const {gl,rig,u} = this;
+    // Keep the painted resting lashes intact. Engage the alpha mask over
+    // the first source pixel of gaze travel, including for the highlights.
+    gl.uniform1f(u.maskWeight,Math.min(1,Math.hypot(p.eyeBallX*15,p.eyeBallY*9)));
+    const drawLayer = (l, opacity = l.opacity) => {
+      gl.bindVertexArray(l.vao);
+      gl.bindBuffer(gl.ARRAY_BUFFER,l.buffer);
+      gl.bufferSubData(gl.ARRAY_BUFFER,0,l.data);
+      gl.bindTexture(gl.TEXTURE_2D,l.texture);
+      gl.uniform2fv(u.opacity,opacity);
+      gl.uniform1i(u.mouthPatch,Number(l.variant && l.group === 'mouth'));
+      if (l.cut) gl.uniform4f(u.faceCut,...l.cut);
+      gl.uniform1f(u.blush,l.skin ? p.cheek : 0);
+      if (l.mask) {
+        const m = l.mask;
+        gl.activeTexture(gl.TEXTURE1);
+        gl.bindTexture(gl.TEXTURE_2D,m.texture);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.uniform4f(u.maskRect,(l.x+l.gazeX-m.x)/m.w,(l.y+l.gazeY-m.y)/m.h,l.w/m.w,l.h/m.h);
+      } else gl.uniform4f(u.maskRect,0,0,0,0);
+      gl.drawElements(gl.TRIANGLES,l.triangles.length,gl.UNSIGNED_SHORT,0);
+      if (l.cut) gl.uniform4f(u.faceCut,0,0,0,0);
+    };
+    for (const l of rig.layers) {
+      if (!l.opacity[0] && !l.opacity[1]) continue;
+      if ((l === rig.byName.face || l.headView) && rig.visibleHead.length > 1) {
+        if (l === rig.visibleHead[0]) this.blend(rig.visibleHead,drawLayer);
+      } else if (l.group === 'face_expr' && rig.visibleFaces.length > 1) {
+        // Difference mattes have different coverage. Accumulate their
+        // premultiplied colors so a lone tear fades with its own weight.
+        if (l === rig.visibleFaces[0]) this.blend(rig.visibleFaces,drawLayer);
+      } else if (l.group === 'arm' && rig.visibleArms[l.side].length > 1) {
+        const sets = rig.visibleArms[l.side];
+        if (l === sets[0].layers[0]) this.blend(sets,drawLayer);
+      } else drawLayer(l);
+    }
+    if (!debug) return;
+    gl.uniform1i(u.mode,1);
+    for (const l of rig.layers) {
+      if (!l.opacity[0] && !l.opacity[1]) continue;
+      gl.bindVertexArray(l.vao);
+      gl.drawElements(gl.LINES,l.lines.length,gl.UNSIGNED_SHORT,l.triangles.byteLength);
+    }
+    gl.uniform1i(u.mode,2);
+    gl.bindVertexArray(this.markers.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER,this.markers.buffer);
+    const points = new Float32Array(rig.debugPoints.flatMap(([x,y]) => [x,y,0,0]));
+    gl.bufferSubData(gl.ARRAY_BUFFER,0,points);
+    gl.drawArrays(gl.POINTS,0,rig.debugPoints.length);
+  }
+}

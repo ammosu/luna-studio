@@ -1,0 +1,40 @@
+const paths = {
+  camera: '<rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4Z"/>',
+  voice: '<path d="M3 10v4m4.5-8v12M12 3v18m4.5-14v10M21 10v4" stroke-width="2.8"/>',
+  reset: '<path d="M3 4v6h6M3.5 10a9 9 0 1 1 .8 6"/>',
+  parameters: '<path d="M3 6h4m4 0h10M3 12h11m4 0h3M3 18h6m4 0h8"/><circle cx="9" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="11" cy="18" r="2"/>',
+  mesh: '<path d="m4 6 8-3 8 3v12l-8 3-8-3zM4 6l8 3 8-3M12 9v12M4 12l8 3 8-3M8 4.5l8 3v12M16 4.5l-8 3v12"/>',
+  expand: '<path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>',
+  collapse: '<path d="M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5"/>',
+  minus: '<path d="M5 12h14"/>', plus: '<path d="M5 12h14M12 5v14"/>',
+  blink: '<path d="M2 12q10-14 20 0-10 14-20 0Z"/><circle cx="12" cy="12" r="3.3"/>',
+  breath: '<path d="M2 8h11a3 3 0 1 0-3-3M4 12h15a2.5 2.5 0 1 0-2.5-2.5M2 16h11a3 3 0 1 1-3 3"/>',
+  show: '<path d="m12 3 2.2 5.6L20 9l-4.4 3.8L17 19l-5-3.2L7 19l1.400-6.200L4 9l5.800-.400Z"/>',
+  idle: '<path d="M2 9q5-6 10 0t10 0M2 15q5-6 10 0t10 0"/>',
+  follow: '<path d="m4 3 16 9-7 1 4 7-3 1.5-4-7-4 5Z"/>',
+  mic: '<rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 11a7 7 0 0 0 14 0m-7 7v4m-4 0h8"/>',
+  audio: '<path d="M9 17V5l11-2v12M9 9l11-2"/><ellipse cx="6" cy="18" rx="3" ry="2.5"/><ellipse cx="17" cy="16" rx="3" ry="2.5"/>',
+  play: '<path d="M6 4v16l13-8Z" fill="currentColor"/>',
+  stop: '<rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/>',
+  save: '<path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/>',
+  open: '<path d="M12 15V3m-5 5 5-5 5 5M4 15v5h16v-5"/>',
+  pause: '<path d="M8 5v14m8-14v14" stroke-width="4"/>',
+  remove: '<path d="m6 6 12 12M18 6 6 18"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/>',
+  Wave: '<path d="M5 14 3 9q0-2 2-1l3 5-3-8q0-2 2-1l4 8-2-9q1-2 2 0l3 8v-7q1-2 2 0l1 10 2-3q3-2 2 1l-3 7q-5 6-11 0ZM2 16l2 4M19 4l2 4"/>',
+  Greet: '<circle cx="12" cy="6" r="4"/><path d="M3 21v-2q0-6 6-6m6 0q6 0 6 6v2M12 21l-3.5-3.5c-2.5-3 1.5-5.5 3.5-3 2-2.5 6 0 3.5 3Z"/>',
+  Peace: '<path d="M9 11 7 3m6 8 2-8M7.5 11.5c-2 1-2.500 3-2 5 .7 3 2.500 4.500 6 4.500s6-2 6-5.500c0-2-1-3.500-3-4q-2.500-.8-7 0Z"/>',
+  Cheer: '<circle cx="12" cy="8" r="3.5"/><path d="M5 4v5q0 4 4 5m10-10v5q0 4-4 5M9 14v7m6-7v7M3.5 3h3m11 0h3"/>',
+  Idea: '<path d="M9 18h6m-5 3h4M12 3a6 6 0 0 0-3.500 10.900c.8.700 1 1.400 1 2.100h5c0-.700.200-1.400 1-2.100A6 6 0 0 0 12 3Z"/>',
+  Welcome: '<circle cx="12" cy="7" r="4"/><path d="M2 8q3 6 10 6t10-6M8 13.5 7 21m9-7.5 1 7.5M3 3l2 2m16-2-2 2"/>',
+  Nod: '<circle cx="10" cy="11" r="7"/><path d="M7 11v1m5-1v1m7-6q4 5 1 11l-2-3m2 3 3-1"/>',
+  'Tilt head': '<g transform="rotate(-24 12 12)"><circle cx="12" cy="13" r="8"/><path d="M9 12v1m6-1v1m-5 3q2 2 4 0M4 5q7-6 14-2l-3 .8"/></g>',
+  Bow: '<circle cx="15.5" cy="11" r="4.5"/><path d="M4 20q-1-9 7-9M5 3q7 0 10 3M18 20q4-3 4-8m-4 5v3h3"/>',
+  'Look around': '<path d="M2 13q10-13 20 0-10 13-20 0Zm4-8q6-4 12 0m-3 0h3V2"/><circle cx="14" cy="13" r="3"/>',
+  Bounce: '<circle cx="12" cy="8" r="5"/><path d="M3 12V4l-2 2m2-2 2 2m16 6V4l-2 2m2-2 2 2M6 17q6 3 12 0M8 21h8"/>',
+  'Shake head': '<circle cx="12" cy="13" r="7"/><path d="M9 12v1m6-1v1m-5 3h4M3 8q9-11 18 0M3 5v3h3m15-3v3h-3"/>'
+};
+export function icon(name) {
+  const content = paths[name];
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${content}</svg>`;
+}

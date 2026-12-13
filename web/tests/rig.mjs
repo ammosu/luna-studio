@@ -1,0 +1,1902 @@
+import assert from 'node:assert/strict';
+import './snap.mjs';
+import './idle.mjs';
+import './lipsync.mjs';
+import { checkTimeline } from './timeline.mjs';
+import { checkPortraits } from './controls.mjs';
+import { readFileSync } from 'node:fs';
+import { pixels } from './png.mjs';
+import { separateParts } from '../js/split.js';
+import {
+  clearDuplicateBow, isFacePatch, maskFacePatch, matchLashTip, openHalfLids, separateCatchlight
+} from '../js/patches.js';
+import { Rig } from '../js/rig.js';
+import { fitFace } from '../js/face-fit.js';
+import { Renderer, viewCenterY } from '../js/renderer.js';
+import { Animator, motionNames, expressionNames } from '../js/motions.js';
+import { icon } from '../js/icons.js';
+import { defaults, paintedFaces, vowels } from '../js/params.js';
+import { Springs } from '../js/physics.js';
+import { LipSync, vowel } from '../js/lipsync.js';
+
+const manifest = JSON.parse(readFileSync(new URL('../manifest.json',import.meta.url)));
+const rig = new Rig(manifest);
+for (const l of rig.layers) {
+  if (l.group === 'arm' || l.name === 'torso') l.pixels = pixels(l);
+}
+rig.fitArms();
+checkPortraits(rig);
+const animator = new Animator();
+const springs = new Springs(rig.layers);
+const manual = { blink:false, idle:false, breath:false, follow:false };
+const layers = rig.byName;
+const neutral = animator.frame(defaults,manual,null,0);
+rig.update(neutral,springs.frame(neutral,0,0));
+assert.equal(rig.layers.length,manifest.layers.length);
+for (const layer of rig.layers) {
+  assert.deepEqual(layer.data,layer.rest,layer.name);
+  const a = layer.variant || layer.pose || layer.headView ? 0 : 1;
+  assert.deepEqual(layer.opacity,[a,a]);
+  assert.ok(layer.triangles.every(i => 4*i < layer.data.length));
+}
+rig.update({...neutral,eyeOpenL:0,eyeOpenR:.5,mouthOpen:1,mouthForm:2.5},{});
+assert.deepEqual(layers.eyes_closed.opacity,[1,0]);
+assert.deepEqual(layers.eyes_half.opacity,[0,1]);
+assert.deepEqual(layers.mouth_U.opacity,[1,1]);
+assert.deepEqual(layers.mouth_E.opacity,[.5,.5]);
+rig.update({...neutral,eyeBallX:1,eyeBallY:-1},{});
+assert.equal(layers.iris_L.mask,layers.eye_white_L);
+assert.equal(layers.iris_R.gazeX,15);
+assert.equal(layers.iris_hl_R.gazeX,4.5);
+
+// Sample the textured triangles themselves, including interpolated joints.
+function raster(layer, ox, oy, w, h, paint) {
+  const {data:d, triangles:t} = layer;
+  for (let i=0;i<t.length;i+=3) {
+    const a=t[i]*4, b=t[i+1]*4, c=t[i+2]*4;
+    const x=d[a]-ox, y=d[a+1]-oy;
+    const bx=d[b]-d[a], by=d[b+1]-d[a+1];
+    const cx=d[c]-d[a], cy=d[c+1]-d[a+1];
+    const det=bx*cy-by*cx;
+    const left=Math.max(0,Math.ceil(x+Math.min(0,bx,cx)));
+    const right=Math.min(w-1,Math.floor(x+Math.max(0,bx,cx)));
+    const top=Math.max(0,Math.ceil(y+Math.min(0,by,cy)));
+    const bottom=Math.min(h-1,Math.floor(y+Math.max(0,by,cy)));
+    for (let j=top;j<=bottom;j++) for (let k=left;k<=right;k++) {
+      const u=((k-x)*cy-(j-y)*cx)/det, v=((j-y)*bx-(k-x)*by)/det;
+      if (u<0 || v<0 || u+v>1) continue;
+      const tx=Math.floor(layer.w*(d[a+2]*(1-u-v)+d[b+2]*u+d[c+2]*v));
+      const ty=Math.floor(layer.h*(d[a+3]*(1-u-v)+d[b+3]*u+d[c+3]*v));
+      if (tx<layer.w && ty<layer.h) paint(j*w+k,4*(ty*layer.w+tx));
+    }
+  }
+}
+
+function checkCatchlights() {
+  let worst = 0, loss = 0;
+  for (const [side,cx] of [['L',740],['R',933]]) {
+    const iris = layers['iris_'+side], glint = layers['iris_hl_'+side];
+    const original = pixels(iris), base = original.slice(), light = pixels(glint);
+    separateCatchlight({...iris,pixels:base},{...glint,pixels:light});
+
+    // At rest, the two textures must reconstruct the original color.
+    // Away from the upper reflection even the faint rim stays on the iris.
+    const spots = [];
+    for (let j=0;j<base.length;j+=4) {
+      const x = iris.x+j/4%iris.w, y = iris.y+Math.floor(j/4/iris.w);
+      const u = x-glint.x, v = y-glint.y, i = 4*(v*glint.w+u);
+      const a = u>=0 && u<glint.w && v>=0 && v<glint.h ? light[i+3]/255 : 0;
+      assert.equal(base[j+3],original[j+3]);
+      if (a) {
+        assert.ok(Math.abs(x-cx)<=6 && y>=408 && y<=424,'detached rim sparkle');
+        spots.push([j,a]);
+      }
+      for (let c=0;c<3;c++) {
+        const rgb = a ? base[j+c]*(1-a)+light[i+c]*a : base[j+c];
+        worst = Math.max(worst,Math.abs(rgb-original[j+c]));
+      }
+      if (Math.abs(x-cx)<=6 && y>=408 && y<=424) {
+        assert.ok(base[j]<150,'second bright spot on iris');
+      }
+    }
+    assert.ok(spots.filter(([,a])=>a>.8).length>60,'lost primary reflection');
+    // Follow the actual gaze offsets across the pad. Count the fraction
+    // of the reflection falling outside the translated iris silhouette.
+    for (let eyeBallX=-1;eyeBallX<=1;eyeBallX+=.25) for (let eyeBallY=-1;eyeBallY<=1;eyeBallY+=.25) {
+      rig.update({...neutral,eyeBallX,eyeBallY},{});
+      near(glint.gazeX,iris.gazeX*.3);
+      if (eyeBallY<=0) near(glint.gazeY,iris.gazeY*.3);
+      const dx = glint.gazeX-iris.gazeX, dy = glint.gazeY-iris.gazeY;
+      const x = Math.floor(dx), y = Math.floor(dy);
+      let outside = 0, total = 0;
+      for (const [j,a] of spots) {
+        const i = j+4*(y*iris.w+x)+3, k = i+4*iris.w;
+        const top = base[i]*(1-dx+x)+base[i+4]*(dx-x);
+        const bottom = base[k]*(1-dx+x)+base[k+4]*(dx-x);
+        outside += a*(1-(top*(1-dy+y)+bottom*(dy-y))/255);
+        total += a;
+      }
+      loss = Math.max(loss,outside/total);
+    }
+    for (const open of [0,.16,.5,.75,1,1.2]) {
+      rig.update({...neutral,['eyeOpen'+side]:open,eyeBallX:1,angleX:-12},{});
+      assert.deepEqual(glint.opacity,iris.opacity);
+      if (!open) assert.equal(glint.opacity[0],0);
+    }
+  }
+  assert.ok(worst<=.5 && loss<.015,'catchlight reconstruction or coverage '+[worst,loss]);
+  console.log('Catchlights passed. Maximum neutral RGB error '+worst.toFixed(2)+
+    '/255, maximum off-iris alpha '+(100*loss).toFixed(2)+'%.');
+}
+checkCatchlights();
+
+function checkFacePatches() {
+  const {face} = layers;
+  const hair = new Uint8ClampedArray(4*face.w*face.h);
+  // Reproduce the renderer's rest-space source-over alpha without a DOM.
+  for (const l of rig.layers.filter(l => l.group==='hair' && !l.back)) {
+    const data = pixels(l);
+    for (let y=0;y<face.h;y++) for (let x=0;x<face.w;x++) {
+      const u = x+face.x-l.x, v = y+face.y-l.y;
+      if (u<0 || v<0 || u>=l.w || v>=l.h) continue;
+      const i = 4*(y*face.w+x)+3;
+      hair[i] += data[4*(v*l.w+u)+3]*(1-hair[i]/255);
+    }
+  }
+  const poses = {
+    eyes_half:{eyeOpenL:.5,eyeOpenR:.5}, eyes_closed:{eyeOpenL:0,eyeOpenR:0},
+    eyes_smile:{eyeSmile:1}, eyeL_wink:{wink:1}
+  };
+  const fringe = layers.hair_front_C, strands = pixels(fringe);
+  const mouths = ['mouth_A','mouth_I','mouth_U','mouth_E','mouth_O','mouth_smile'];
+  for (const name of [...Object.keys(poses),...mouths]) {
+    const l = layers[name];
+    assert.ok(isFacePatch(l),name);
+    const src = pixels(l), dst = src.slice();
+    maskFacePatch({...l,pixels:dst},layers,hair);
+    if (l.group==='mouth') {
+      // Current vowels clear the hair. The shader still feathers the jaw.
+      assert.deepEqual(dst,src,l.name);
+      continue;
+    }
+    let gold = 0, remaining = 0, ink = 0, retained = 0;
+    for (let i=0;i<src.length;i+=4) {
+      // Measure warm strands and dark lash/iris detail independently.
+      if (src[i+1]-src[i+2]>10) {
+        gold += src[i+3];
+        remaining += dst[i+3];
+      }
+      if (src[i]<120 && src[i+2]>src[i+1]) {
+        ink += src[i+3];
+        retained += dst[i+3];
+      }
+    }
+    assert.ok(gold>0 && remaining<gold*.001,l.name+' retained fringe');
+    assert.ok(ink>0 && retained>ink*.98,l.name+' lost lash detail');
+    if (l === layers.eyes_half) checkHalfLids(l,dst);
+
+    // Move the fringe away from the nose. In the area it vacated, the old
+    // painted tips must no longer show through the deformed patch.
+    const pose = {...neutral,...poses[l.name],angleX:-12,angleY:12};
+    rig.update(pose,{hair_front_C:20});
+    assert.equal(l.opacity[0],1);
+    const live = new Uint8Array(90*120);
+    raster(fringe,760,375,90,120,(j,i) => { live[j] = strands[i+3]; });
+    let exposed = 0, ghost = 0;
+    raster(l,760,375,90,120,(j,i) => {
+      if (live[j]>10 || src[i+3]<180 || src[i+1]-src[i+2]<15) return;
+      exposed++;
+      ghost += dst[i+3];
+    });
+    assert.ok(exposed>100 && ghost<exposed,l.name+' moving fringe');
+  }
+
+  for (const l of rig.faces) {
+    assert.ok(isFacePatch(l));
+    const src = pixels(l), dst = src.slice();
+    maskFacePatch({...l,pixels:dst},layers,hair);
+    let ink = 0, kept = 0;
+    for (let i=0;i<src.length;i+=4) {
+      const x = l.x+i/4%l.w, y = l.y+Math.floor(i/4/l.w);
+      if (y>=611) assert.equal(dst[i+3],0,'second jaw');
+      if (hair[4*((y-face.y)*face.w+x-face.x)+3]>=128 && dst[i+3]) {
+        assert.ok(y>=382 && y<445 && dst[i]<155 && dst[i+1]<=dst[i+2],'only lash ink can bridge a strand');
+      }
+      if (y>=390 && y<470 && src[i]<120 && src[i+2]>src[i+1]) {
+        ink += src[i+3];
+        kept += dst[i+3];
+      }
+    }
+    assert.ok(ink>0 && kept/ink>.99,l.name+' lost lash or iris detail');
+    const alpha = (x,y) => dst[4*((y-l.y)*l.w+x-l.x)+3];
+    if (l.name==='expr_sparkle') {
+      for (const x of [737,933]) assert.ok(alpha(x,430)>245,'missing gold star');
+    }
+    if (l.name==='expr_sad') assert.ok(alpha(958,540)>220,'missing tear');
+    if (l.name==='expr_troubled') assert.ok(alpha(946,547)>220,'missing sweat drop');
+  }
+
+  // A future lock over the lips must attenuate the original feathered
+  // alpha in face coordinates, even with a different patch crop origin.
+  const mouth = {group:'mouth',x:face.x+7,y:face.y+2,w:4,h:1,pixels:new Uint8ClampedArray(16).fill(180)};
+  for (const [i,a] of [0,70,128,255].entries()) hair[4*(2*face.w+7+i)+3] = a;
+  maskFacePatch(mouth,layers,hair);
+  assert.deepEqual([...mouth.pixels.filter((_,i)=>i%4===3)],[180,90,0,0]);
+  rig.update({...neutral,eyeSmile:1,browY:1},{});
+  assert.deepEqual(layers.eyes_smile.data,layers.eyes_smile.rest);
+  assert.notDeepEqual(layers.brow_L.data,layers.brow_L.rest);
+  console.log('Passed expression patch coverage, moving fringe, lash retention and brow independence checks.');
+}
+// These landmark checks measure the procedural face, which can be
+// completely hidden now that the manifest includes painted angles.
+const procedural = syntheticRig([]);
+checkFacePatches();
+
+function checkHalfLids(half, masked) {
+  const cut = masked.slice();
+  openHalfLids({...half,pixels:cut});
+  let blue = 0, remaining = 0;
+  for (let i=0;i<cut.length;i+=4) {
+    const x = half.x+i/4%half.w, y = half.y+Math.floor(i/4/half.w);
+    if (y<417 || y>460 || x<683 || x>=989 || (x>=776 && x<896)) {
+      assert.equal(cut[i+3],masked[i+3],'changed ink outside half-lids');
+    } else if (cut[i+2]-cut[i]>25 && cut[i+2]-cut[i+1]>18) {
+      blue += masked[i+3];
+      remaining += cut[i+3];
+    }
+  }
+  assert.ok(blue>2000*255 && remaining<blue*.01,'stationary iris visible');
+  checkLashTip(procedural,cut);
+
+  // Project a small disk on each pupil through the actual moving aperture.
+  // A second painted iris or an opaque half patch would hide these samples.
+  let worst = 0;
+  for (const open of [.3,.4,.5,.6,.75,.9,1]) for (const gaze of [-1,-.48,0,.48,1]) {
+    rig.update({...neutral,eyeOpenL:open,eyeOpenR:open,eyeBallX:gaze},{});
+    const cover = new Uint8Array(400*100);
+    raster(half,640,380,400,100,(j,i)=>{ cover[j] = cut[i+3]*half.opacity[+(j%400>=195)]; });
+    for (const [side,cx] of [['L',740],['R',932]]) {
+      const iris = layers['iris_'+side];
+      assert.equal(iris.opacity[0],1);
+      const glint = layers['iris_hl_'+side];
+      assert.equal(glint.opacity[0],iris.opacity[0],'reflection must follow iris visibility');
+      let sum = 0, n = 0;
+      raster(iris,640,380,400,100,(j,i)=>{
+        const x = iris.x+i/4%iris.w+.5, y = iris.y+Math.floor(i/4/iris.w)+.5;
+        if ((x-cx)**2+(y-433)**2>16 || cover[j]>20) return;
+        sum += 640+j%400;
+        n++;
+      });
+      assert.ok(n>20,'lost pupil '+side+' at '+open);
+      worst = Math.max(worst,Math.abs(sum/n-(cx+15*gaze)));
+    }
+  }
+  assert.ok(worst<1,'pupil drift '+worst);
+
+  // The half patch spans both eyes. Closing one must not pull the other
+  // along with it, even on diagonal head turns with opposing gaze.
+  for (const side of ['L','R']) {
+    const pose = {...neutral,eyeOpenL:.5,eyeOpenR:.5,angleX:12,angleZ:-12,eyeBallY:1};
+    rig.update(pose,{});
+    const rest = half.data.slice();
+    rig.update({...pose,['eyeOpen'+side]:.2},{});
+    let moved = 0;
+    for (let j=0;j<rest.length;j+=4) {
+      const x = half.rest[j];
+      if (x>790 && x<880) continue;
+      const delta = Math.hypot(half.data[j]-rest[j],half.data[j+1]-rest[j+1]);
+      if ((x<790 ? 'L' : 'R') === side) moved = Math.max(moved,delta);
+      else assert.equal(delta,0,'fellow eyelid moved');
+    }
+    assert.ok(moved>12,'eyelid failed to descend');
+  }
+  for (const sign of [-1,1]) for (let i=0;i<=20;i++) {
+    const pose = {...neutral,eyeOpenL:i/20,eyeOpenR:1-i/20,eyeBallX:-sign,eyeBallY:sign,
+      angleX:12*sign,angleY:-12*sign,angleZ:12*sign};
+    rig.update(pose,{});
+    for (const l of rig.layers) if (l.eye && l.opacity.some(Boolean)) checkTriangles(l,'blink',i);
+    if (!i || i===20) {
+      assert.equal(layers.iris_L.opacity[0],i/20);
+      assert.equal(layers.iris_R.opacity[0],1-i/20);
+      assert.deepEqual(half.opacity,[0,0]);
+    }
+  }
+  rig.update({...neutral,eyeOpenL:.5,eyeOpenR:.5,wink:1},{});
+  assert.deepEqual(half.opacity,[0,1]);
+  assert.equal(layers.iris_L.opacity[0],0);
+  assert.equal(layers.iris_R.opacity[0],1);
+  console.log('Half-lid gaze passed. Maximum pupil error: '+worst.toFixed(2)+' px, remaining blue alpha: '+(100*remaining/blue).toFixed(2)+'%.');
+}
+
+function checkLashTip(rig, cut) {
+  const layers = rig.byName, half = layers.eyes_half;
+  const lash = layers.lash_upper_R, before = cut.slice();
+  matchLashTip({...half,pixels:cut},{...lash,pixels:pixels(lash)});
+  // Measure the thickness of the recovered wing in opaque pixel equivalents.
+  // The surrounding hair, ear, aperture and fellow eye must stay untouched.
+  const widths = new Float64Array(14);
+  for (let i=0;i<cut.length;i+=4) {
+    const x = half.x+i/4%half.w, y = half.y+Math.floor(i/4/half.w);
+    if (x<997 || x>=1018 || y<419 || y>=439) {
+      for (let c=0;c<4;c++) assert.equal(cut[i+c],before[i+c],'lash repair escaped the corner');
+    } else if (x>=1004) {
+      widths[x-1004] += cut[i+3]/255;
+      if (x>=1007 && cut[i+3]>32) {
+        assert.ok(cut[i]<140 && cut[i+1]-cut[i+2]<10,'gold strand in the lash');
+      }
+    }
+  }
+  assert.ok(widths[0]>9 && widths[8]>3 && widths[11]>1 && widths[13]<.5,'missing lash taper');
+  for (let i=1;i<widths.length;i++) assert.ok(widths[i]<widths[i-1],'broken lash contour');
+
+  let gap = 0, clearance = Infinity;
+  for (const angleX of [-12,0,5,12]) for (const angleY of [-12,0,6,12]) {
+    for (const eyeOpenR of [.15,.3,.5,.65,.75,.9]) {
+      rig.update({...neutral,angleX,angleY,eyeOpenR},{});
+      const [x,y] = projected(half,1016,429);
+      if (lash.opacity[0] && half.opacity[1]) {
+        const [u,v] = projected(lash,1021,422);
+        gap = Math.max(gap,Math.hypot(x-u,y-v));
+      }
+      // The temple boundary runs diagonally toward the earlobe.
+      if (angleY>=0) {
+        const [x0,y0] = projected(layers.face,1025,417), [x1,y1] = projected(layers.face,1014,450);
+        clearance = Math.min(clearance,x0+(x1-x0)*(y-y0)/(y1-y0)-x);
+      }
+    }
+  }
+  assert.ok(gap<.5 && clearance>1,'lash registration '+[gap,clearance]);
+  console.log('Half-lid tip passed. Maximum blend gap '+gap.toFixed(2)+
+    ' px, minimum temple clearance '+clearance.toFixed(2)+' px.');
+}
+
+function checkGreetBow() {
+  const {hair_acc:acc, chest_bow:bow, hair_braid:braid} = layers;
+  const hand = rig.armSets.find(s => s.pose==='armR_chest').layers[2];
+  assert.ok(bow.z < hand.z && hand.z < braid.z && hand.z < acc.z);
+  const original = pixels(acc), clean = original.slice(), ribbon = pixels(bow);
+  clearDuplicateBow({...acc,pixels:clean},bow);
+
+  // The duplicate is offset from the body bow. Its crop must be isolated
+  // by transparent padding, with every other accessory byte unchanged.
+  for (let i=0;i<original.length;i+=4) {
+    const x = acc.x+(i/4)%acc.w, y = acc.y+Math.floor(i/4/acc.w);
+    const dx = Math.min(x-bow.x,bow.x+bow.w-1-x);
+    const dy = Math.min(y-bow.y,bow.y+bow.h-1-y);
+    if (Math.min(dx,dy)===0) assert.equal(original[i+3],0,'bow crop cuts painted pixels');
+    if (dx>=0 && dy>=0) assert.equal(clean[i+3],0);
+    else for (let k=0;k<4;k++) assert.equal(clean[i+k],original[i+k]);
+  }
+  rig.update(neutral,{chest_bow:12});
+  assert.deepEqual(acc.data,acc.rest);
+  assert.notDeepEqual(bow.data,bow.rest);
+
+  // Count solid finger pixels crossing the deformed ribbon. Before cleanup
+  // the foreground copy covers them even though the base draw order is right.
+  const actor = new Animator(rig.armSets);
+  actor.play('Greet');
+  for (const t of [.25,.6,1,1.5,2.1]) {
+    const pose = actor.frame(defaults,manual,null,t-actor.time);
+    rig.update(pose,{chest_bow:8,hair_braid:-12});
+    assert.equal(hand.opacity[0],1);
+    const overlap = new Uint8Array(240*260);
+    const sample = (l,paint) => raster(l,800,850,240,260,paint);
+    sample(hand,(j,i) => { overlap[j] = +(hand.pixels[i+3]>240); });
+    sample(bow,(j,i) => { if (ribbon[i+3]>240) overlap[j] |= 2; });
+    let hidden = 0;
+    sample(acc,(j,i) => {
+      if (overlap[j]!==3 || original[i+3]<240) return;
+      hidden++;
+      assert.equal(clean[i+3],0,'Greet finger behind duplicate bow at '+t);
+    });
+    assert.ok(hidden>2000,'expected finger and ribbon overlap at '+t);
+  }
+  console.log('Passed Greet finger visibility, accessory isolation and independent bow motion checks.');
+}
+checkGreetBow();
+
+function checkArms() {
+  assert.equal(rig.debugPoints.length,8);
+  for (const {side,layers:parts,joints} of rig.armSets.filter(s => !s.pose)) {
+    const start = side === 'L' ? 2 : 5;
+    for (let bone=0;bone<3;bone++) {
+      const layer = parts[bone];
+      const {rest,data} = layer;
+      const [cx,cy] = joints[bone];
+      const [px,py] = rig.debugPoints[start+bone];
+      // Test distances to two distinct vertices, including transverse spans.
+      const anchors = [0,rest.length-4];
+      // The resting wrist now blends over the full width of the cuff.
+      const rigid = bone===2 ? 95 : 50;
+      for (const a of anchors) {
+        assert.ok(Math.hypot(rest[a]-cx,rest[a+1]-cy)>rigid);
+        for (let i=0;i<rest.length;i+=4) {
+          const radius = Math.hypot(rest[i]-cx,rest[i+1]-cy);
+          // Even in the bend, vertices must rotate without stretching.
+          assert.ok(Math.abs(radius-Math.hypot(data[i]-px,data[i+1]-py))<.001,
+            layer.name+' slipped off pivot');
+          if (radius<rigid) continue;
+          const length = d => Math.hypot(d[i]-d[a],d[i+1]-d[a+1]);
+          assert.ok(Math.abs(length(rest)-length(data))<.001,layer.name+' changed length');
+        }
+      }
+      // Both painted layers must cover the joint. Check the combined alpha
+      // through a wider disk so holes in either attachment cannot go unnoticed.
+      const coverage = new Uint8Array(65*65);
+      for (const l of [bone ? parts[bone-1] : layers.torso,layer]) {
+        const mask = new Uint8Array(65*65);
+        raster(l,px-32,py-32,65,65,(j,i) => { mask[j] = +(l.pixels[i+3]>=128); });
+        for (let j=0;j<mask.length;j++) coverage[j]+=mask[j];
+      }
+      for (let j=0;j<coverage.length;j++) {
+        const r = Math.hypot(j%65-32,Math.floor(j/65)-32);
+        if (r<=32) assert.ok(coverage[j]>=(r<=15 ? 2 : 1),layer.name+' seam gap at '+j);
+      }
+    }
+  }
+}
+
+for (const {joints:[shoulder,elbow,wrist],layers:[upper,fore,hand]} of rig.armSets.filter(s => !s.pose)) {
+  assert.ok(shoulder[1]>800 && shoulder[1]<930);
+  assert.ok(elbow[1]>1450 && elbow[1]<1530);
+  assert.ok(wrist[1]>1880 && wrist[1]<1905);
+  assert.ok(upper.z<layers.hair_side_L.z && fore.z>layers.torso.z && hand.z>layers.torso.z);
+  // No second ruffle rotating about the elbow.
+  assert.ok(!fore.pixels.subarray(0,(1300-fore.y)*fore.w*4).some((a,i)=>i%4===3 && a>127));
+}
+for (const arm of [0,17,35]) for (const elbow of [0,10,21,32,42]) {
+  rig.update({...neutral,armL:arm,armR:arm,elbowL:elbow,elbowR:elbow,wristL:7,wristR:-7,
+    breath:1,bodyAngleX:10,bodyAngleZ:-8,bow:1,lift:70},{});
+  checkArms();
+}
+
+function checkCuffs() {
+  const resting = rig.armSets.filter(s=>!s.pose);
+  for (const {layers:[,fore,hand]} of resting) {
+    const source = pixels(hand);
+    // Only remove paint backed by the sleeve. Fingers and palm stay intact.
+    let cleared = 0;
+    for (let i=3;i<source.length;i+=4) {
+      if (source[i]===hand.pixels[i]) continue;
+      const x = hand.x+Math.floor(i/4)%hand.w, y = hand.y+Math.floor(i/4/hand.w);
+      assert.ok(y<1900 && source[i]>hand.pixels[i]);
+      if (source[i]<128) continue;
+      assert.ok(fore.pixels[4*((y-fore.y)*fore.w+x-fore.x)+3]>=128,'unsupported wrist');
+      if (!hand.pixels[i]) cleared++;
+    }
+    assert.ok(cleared>5000,hand.name+' still covers cuff');
+  }
+
+  function checkLace({side,points,layers:[,fore,hand]}, checkEdge=false) {
+    // Follow the forearm's painted scallops through the actual triangles.
+    // These source patches sit inside the old opaque hand extensions.
+    const [x,y] = points[2], mask = new Uint8Array(240*240);
+    const sample = (layer,paint) => raster(layer,x-120,y-120,240,240,paint);
+    let shared = 0, covered = 0, lace = 0;
+    sample(fore,(j,i) => {
+      const u = fore.x+i/4%fore.w, v = fore.y+Math.floor(i/4/fore.w);
+      if (v>=1815 && v<=1854 && Math.abs(u-(side==='L'?230:1434))<=22) {
+        mask[j]=1;
+        lace++;
+      }
+      // Track the duplicated skin at the end of the forearm. It should
+      // stay behind the hand even when the wrist turns to its limits.
+      if (!checkEdge || mask[j] || u<hand.x || u>=hand.x+hand.w || v<hand.y) return;
+      const k = 4*((v-hand.y)*hand.w+u-hand.x);
+      if (fore.pixels[i+3]>200 && hand.pixels[k+3]>200) {
+        mask[j]=2;
+        shared++;
+      }
+    });
+    assert.ok(lace>500,side+' cuff missing');
+    sample(hand,(j,i) => {
+      if (mask[j]===1) assert.equal(hand.pixels[i+3],0,side+' hand over lace');
+      if (mask[j]===2 && hand.pixels[i+3]>=128) {
+        mask[j]=0;
+        covered++;
+      }
+    });
+    if (checkEdge) assert.ok(shared>2000 && covered>.98*shared,side+' exposed wrist edge');
+  }
+  for (const wrist of [-18,0,18]) {
+    rig.update({...neutral,armL:35,elbowR:42,wristL:wrist,wristR:wrist},{});
+    checkArms();
+    for (const set of resting) checkLace(set,true);
+  }
+  for (const name of ['Wave','Greet','Welcome']) {
+    const actor = new Animator(rig.armSets);
+    actor.play(name);
+    for (const t of [.1,.18,actor.duration-.18,actor.duration-.1]) {
+      rig.update(actor.frame(defaults,manual,null,t-actor.time),{});
+      for (const set of resting) checkLace(set);
+    }
+  }
+  console.log('Passed cuff lace visibility and wrist bends.');
+}
+checkCuffs();
+
+function checkPoseEdges() {
+  const actor = new Animator(rig.armSets);
+  actor.frame(defaults,manual,null,0);
+  actor.play('Welcome');
+  for (let i=0;i<30;i++) rig.update(actor.frame(defaults,manual,null,.02),{});
+  const gestures = ['armsOpen','armR_chest','armR_wave','armR_wave_in','armR_wave_out'];
+  for (const {pose,layers:parts} of rig.armSets.filter(s=>s.pose)) {
+    const [upper,fore,hand] = parts;
+    if (!gestures.includes(pose)) {
+      assert.deepEqual(hand.pixels,pixels(hand),pose+' hand changed');
+      continue;
+    }
+    const original = parts.map(pixels);
+    // Compare all changed texels in full-canvas coordinates. Only a
+    // single RGBA sample may move. Never replace existing paint or
+    // change either copy of a shared elbow or wrist pixel.
+    const changed = new Set();
+    for (const [k,l] of parts.entries()) {
+      const src = original[k];
+      for (let i=0;i<src.length;i++) {
+        if (src[i]===l.pixels[i]) continue;
+        const p = i>>2;
+        changed.add((l.y+Math.floor(p/l.w))*rig.canvas[0]+l.x+p%l.w);
+      }
+    }
+    const read = (l,bytes,x,y) => {
+      if (x<l.x || x>=l.x+l.w || y<l.y || y>=l.y+l.h) return;
+      const i = 4*((y-l.y)*l.w+x-l.x);
+      if (bytes[i+3]) return bytes.slice(i,i+4);
+    };
+    for (const p of changed) {
+      const x=p%rig.canvas[0], y=Math.floor(p/rig.canvas[0]);
+      const before = parts.map((l,k)=>read(l,original[k],x,y)).filter(Boolean);
+      const after = parts.map(l=>read(l,l.pixels,x,y)).filter(Boolean);
+      assert.equal(before.length,1,pose+' changed joint overlap');
+      assert.deepEqual(after,before,pose+' lost or duplicated ink');
+      assert.ok(!read(hand,original[2],x,y),pose+' changed original hand');
+    }
+
+    // The fingertips are beyond the cuff. Greet intentionally shares
+    // solid finger paint with its forearm, so check only the missing rim.
+    let restored = 0;
+    for (let y=hand.y;y<hand.y+hand.h;y++) for (let x=hand.x;x<hand.x+hand.w;x++) {
+      const finger = pose==='armsOpen' ? y>1745 : pose==='armR_chest' ? x<1005 && y<1040 : y<884;
+      if (!finger || read(hand,original[2],x,y)) continue;
+      const edge = read(upper,original[0],x,y) || read(fore,original[1],x,y);
+      if (!edge) continue;
+      assert.deepEqual(read(hand,hand.pixels,x,y),edge,hand.name+' detached finger edge');
+      restored++;
+    }
+    assert.ok(restored>400,hand.name+' missing edge samples');
+    if (pose!=='armsOpen') continue;
+
+    // At peak extension the old upper-arm outline trails the fingers.
+    // Count samples outside the actual moving hand on both sides.
+    const ox = hand.x-120, oy = hand.y-160, w = hand.w+240, h = hand.h+240;
+    const palm = new Uint8Array(w*h);
+    raster(hand,ox,oy,w,h,(j,i)=>{ palm[j] = hand.pixels[i+3]; });
+    let before = 0, after = 0;
+    raster(upper,ox,oy,w,h,(j,i)=>{
+      if (upper.y+Math.floor(i/4/upper.w)<=1745 || palm[j]) return;
+      if (original[0][i+3]) before++;
+      if (upper.pixels[i+3]) after++;
+    });
+    assert.ok(before>100,hand.name+' missed ghost region');
+    assert.equal(after,0,hand.name+' still leaves a trail');
+    console.log(hand.name+' detached outline at 0.60 s: '+before+' -> '+after+' samples.');
+  }
+}
+checkPoseEdges();
+
+rig.update({...neutral,elbowR:-20},{});
+assert.deepEqual(layers.armR_fore.data,layers.armR_fore.rest);
+rig.update({...neutral,elbowR:42},{});
+assert.deepEqual(layers.armR_upper.data,layers.armR_upper.rest);
+assert.notDeepEqual(layers.armR_fore.data,layers.armR_fore.rest);
+assert.notDeepEqual(layers.armR_hand.data,layers.armR_hand.rest);
+const lag = animator.frame({...defaults,elbowR:15},manual,null,1/60);
+assert.ok(lag.wristR<0 && lag.wristR>=-7);
+assert.equal(animator.frame({...defaults,elbowR:15},manual,null,1).wristR,0);
+animator.reset();
+
+// Silent Happy talk chatters. Check its held vowel with that switched off,
+// then that the chatter stays inside the mouth channel's range.
+animator.chatter = false;
+for (const name of expressionNames) {
+  animator.select(name);
+  const p = animator.frame(defaults,manual,null,.25);
+  rig.update(p,{});
+  assert.equal(animator.weights[name],1);
+  for (const l of rig.layers) assert.ok(l.opacity.every(a => a>=0 && a<=1));
+  if (name === 'Surprised') assert.equal(layers.mouth_O.opacity[0],1);
+  if (name === 'Wink') assert.equal(layers.eyeL_wink.opacity[0],1);
+  if (name === 'Smile') assert.equal(layers.eyes_smile.opacity[0],1);
+  if (name === 'Sleepy') assert.equal(layers.eyes_half.opacity[0],1);
+  if (name === 'Happy talk') assert.equal(layers.mouth_A.opacity[0],1);
+}
+delete animator.chatter;
+{
+  animator.select('Happy talk');
+  animator.frame(defaults,manual,null,.25);
+  let moved = 0, last = -1;
+  for (let i=0;i<600;i++) {
+    const p = animator.frame(defaults,manual,null,1/60);
+    assert.ok(p.mouthOpen>=0 && p.mouthOpen<=1 && p.mouthForm>=0 && p.mouthForm<=4);
+    assert.equal(p.eyeSmile,1);
+    if (Math.abs(p.mouthOpen-last)>.02) moved++;
+    last = p.mouthOpen;
+  }
+  assert.ok(moved>200,'Happy talk should chatter');
+  animator.reset();
+}
+function checkTriangles(layer, name, frame) {
+  const { data:d, triangles:t } = layer;
+  // A sign change or zero area means a folded or collapsed triangle.
+  for (let i=0;i<t.length;i+=3) {
+    const a=t[i]*4, b=t[i+1]*4, c=t[i+2]*4;
+    const area=(d[b]-d[a])*(d[c+1]-d[a+1])-(d[b+1]-d[a+1])*(d[c]-d[a]);
+    if (!(area<0)) assert.fail([name,frame,layer.name,i,area].join(' '));
+  }
+}
+
+// Exercise actual gaze, eyelid and physics meshes during two minutes of
+// idle playback. Use a repeatable sequence and sample the mesh at 10 Hz.
+function checkIdleRig() {
+  let seed = 123;
+  const actor = new Animator(rig.armSets,()=>((seed = (1664525*seed+1013904223)>>>0)/2**32));
+  const auto = { ...manual, idle:true, breath:true, blink:true };
+  const springs = new Springs(rig.layers);
+  let left = 0, right = 0, sighs = 0, previous = neutral;
+  for (let i=0; i<120*60; i++) {
+    const p = actor.frame(defaults,auto,null,1/60);
+    assert.ok(Math.abs(p.eyeBallX)<.7 && Math.abs(p.eyeBallY)<.29 && Math.abs(p.angleX)<=3.2);
+    assert.ok(Math.abs(p.bodyAngleZ)<1.33 && Math.abs(p.bodyAngleX)<2.11);
+    assert.equal(p.eyeOpenL,p.eyeOpenR);
+    if (p.eyeBallX<-.3 && previous.eyeBallX>=-.3) left++;
+    if (p.eyeBallX>.3 && previous.eyeBallX<=.3) right++;
+    if (p.breath>.98 && previous.breath<=.98) sighs++;
+    previous = p;
+    const offsets = springs.frame(p,actor.time,1/60);
+    if (i%6) continue;
+    rig.update(p,offsets);
+    for (const layer of rig.layers) {
+      if (layer.opacity.some(Boolean)) checkTriangles(layer,'Idle',i);
+    }
+  }
+  assert.ok(left>0 && right>0 && left+right>=14 && left+right<=28);
+  assert.ok(sighs>=3 && sighs<=7);
+  console.log('120 s idle playback passed with '+left+' left glances, '+right+' right glances and '+sighs+' sighs.');
+}
+checkIdleRig();
+
+function checkMotion(name, animator, restingArms) {
+  animator.reset();
+  springs.reset();
+  animator.play(name);
+  let changed = false;
+  for (let frame = 0; frame < 190; frame++) {
+    const p = animator.frame(defaults,manual,null,1/60);
+    rig.update(p,springs.frame(p,animator.time,1/60));
+    if (name === 'Wave') {
+      assert.ok(p.armR<=12 && p.elbowR<=20);
+      if (restingArms && frame%10===0) checkArms();
+    }
+    if (Object.keys(p).some(key => key !== 'poses' && p[key] !== neutral[key])) changed = true;
+    for (const layer of rig.layers) {
+      if (!layer.opacity.some(Boolean)) continue;
+      checkTriangles(layer,name,frame);
+    }
+  }
+  assert.ok(changed,name);
+  assert.equal(animator.motion,null);
+  assert.deepEqual(animator.frame(defaults,manual,null,0),neutral);
+}
+for (const name of motionNames) checkMotion(name,animator,true);
+for (const name of ['Wave','Greet','Welcome']) checkMotion(name,new Animator(rig.armSets),false);
+
+function near(actual, expected, tolerance = 1e-6) {
+  assert.ok(Math.abs(actual-expected)<tolerance, actual+' expected '+expected);
+}
+
+function checkSecondaryMotion() {
+  function sample(name, fps) {
+    const actor = new Animator(), frames = [];
+    springs.reset();
+    actor.play(name);
+    for (let i=0;i<=3*fps;i++) {
+      const dt = i ? 1/fps : 0;
+      const pose = actor.frame(defaults,manual,null,dt);
+      const motion = springs.frame(pose,actor.time,dt);
+      if (i%(fps/10)===0) frames.push(motion);
+    }
+    return frames;
+  }
+  // The accessory texture draws over the original braid. Sample the
+  // same patch on both meshes at the tie, despite different crop sizes.
+  function tie(layer) {
+    let x=0, y=0, n=0;
+    raster(layer,1035,865,160,120,(j,i) => {
+      const sx = layer.x+i/4%layer.w, sy = layer.y+Math.floor(i/4/layer.w);
+      if (Math.hypot(sx-1115,sy-924)>7) return;
+      x += j%160;
+      y += Math.floor(j/160);
+      n++;
+    });
+    assert.ok(n>100);
+    return [x/n,y/n];
+  }
+  let drift = 0, tieGap = 0;
+  for (const name of ['Bounce','Shake head','Look around']) {
+    const frames = sample(name,120);
+    for (const m of frames) {
+      rig.update(neutral,m);
+      const [ax,ay] = tie(layers.hair_acc), [bx,by] = tie(layers.hair_braid);
+      tieGap = Math.max(tieGap,Math.hypot(ax-bx,ay-by));
+    }
+    for (const fps of [30,50,60]) {
+      sample(name,fps).forEach((motion,i) => {
+        for (const [key,value] of Object.entries(motion)) {
+          for (const axis of ['x','y','bendX','bendY']) {
+            drift = Math.max(drift,Math.abs(value[axis]-frames[i][key][axis]));
+          }
+        }
+      });
+    }
+    if (name==='Shake head') {
+      // At the reversal the upper braid is returning before the end does.
+      assert.ok(frames[3].hair_braid.bendX < -6 && frames[3].hair_braid.x > 5);
+      assert.ok(frames[5].hair_braid.x < -25 && frames[8].hair_braid.x > 25);
+      assert.ok(Math.abs(frames[20].hair_back_L.x)<2);
+    } else if (name==='Look around') {
+      assert.ok(frames[4].hair_braid.x>10 && Math.abs(frames[10].hair_braid.x)<1);
+      assert.ok(frames[15].hair_ribbon.x < -6 && frames[15].hair_back_R.x < -18);
+      for (const m of frames) {
+        near(m.chest_bow.x,0);
+        near(m.skirt_front.x,0);
+      }
+    } else {
+      // Measure the actual mesh relative to the moving body. Pure lift
+      // should trail downward on ascent and kick up on landing.
+      for (const [index,sign] of [[4,1],[7,-1]]) {
+        const motion = frames[index];
+        near(motion.hair_braid.x,0);
+        rig.update(neutral,motion);
+        assert.deepEqual(layers.lower_body.data,layers.lower_body.rest);
+        for (const [key,minimum] of [['hair_braid',20],['hair_back_L',28],['hair_ribbon',8],
+          ['chest_bow',7],['skirt_front',12]]) {
+          const {data,rest} = layers[key];
+          let peak = 0;
+          for (let i=0;i<data.length;i+=4) {
+            const x = rest[i], y = rest[i+1];
+            const dx = data[i]-x, dy = data[i+1]-y;
+            const pinned = key==='skirt_front' ? y<=1605 :
+              key==='chest_bow' ? y<875 : y<310;
+            if (pinned) near(Math.hypot(dx,dy),0);
+            if (key!=='hair_ribbon' || x>1140 && y<600) peak = Math.max(peak,sign*dy);
+          }
+          assert.ok(peak>minimum,key+' vertical follow-through at '+index/10+' s');
+        }
+      }
+    }
+  }
+  assert.ok(drift<1.5,'spring drift across frame rates: '+drift);
+  assert.ok(tieGap<1,'braid tie split: '+tieGap);
+
+  // A sharp change of direction at the control limits used to fold the
+  // accessory mesh where the braid tie passes the pinned choker region.
+  for (const stiffness of [0,.5,1]) {
+    springs.reset();
+    for (let i=0;i<60;i++) {
+      const d = Math.floor(i/12)%2 ? 1 : -1;
+      const pose = {...neutral,physics:2,wind:1,stiffness,angleX:12*d,angleY:12*d,
+        angleZ:12*d,bodyAngleX:10*d,bodyAngleZ:8*d,lift:-75*d};
+      const m = springs.frame(pose,i*.02,.02);
+      rig.update(pose,m);
+      for (const key of Object.keys(m)) checkTriangles(layers[key],'reversal',i);
+    }
+  }
+  rig.update(neutral,springs.frame({...neutral,physics:0},1.2,.02));
+  for (const l of rig.layers) if (l.group==='hair' || l.group==='body') assert.deepEqual(l.data,l.rest);
+  springs.reset();
+  const rest = springs.frame(neutral,0,0);
+  for (const m of Object.values(rest)) near(Math.hypot(m.x,m.y,m.bendX,m.bendY),0);
+  console.log('Secondary motion passed. Maximum 30/50/60 vs 120 Hz difference: '+drift.toFixed(2)+
+    ' px. Maximum braid tie gap: '+tieGap.toFixed(2)+' px.');
+}
+checkSecondaryMotion();
+
+function checkHeadroom() {
+  const hair = layers.hair_flyaway, rgba = pixels(hair);
+  const height = 1120, middle = rig.canvas[1]/2, scale = .93*height/rig.canvas[1];
+  // Measure painted pixels on a different layer from the camera anchors.
+  // Include negative source coordinates so clipped tips cannot pass.
+  function topEdge() {
+    let top = Infinity;
+    raster(hair,600,-160,460,220,(j,i) => {
+      if (rgba[i+3]>=128) top = Math.min(top,Math.floor(j/460)-160);
+    });
+    assert.ok(Number.isFinite(top));
+    return top;
+  }
+  for (const [name,peak] of [['Welcome',530],['Bounce',440]]) {
+    const actor = new Animator(rig.armSets);
+    actor.play(name);
+    springs.reset();
+    let previous = middle, minimum = Infinity, resting;
+    for (let ms=0;ms<=Math.round(actor.duration*1000);ms+=10) {
+      const dt = ms ? .01 : 0;
+      const pose = actor.frame(defaults,manual,null,dt);
+      rig.update(pose,springs.frame(pose,actor.time,dt));
+      const center = viewCenterY(rig,height,scale,1);
+      const gap = height/2 + (topEdge()-center)*scale;
+      if (!ms) {
+        near(center,middle);
+        resting = gap;
+      }
+      minimum = Math.min(minimum,gap);
+      assert.ok(gap>=20,name+' crown at '+ms+' ms: '+gap);
+      const bottom = center+(height/2-20)/scale;
+      const legs = layers.lower_body.data;
+      for (let i=1;i<legs.length;i+=4) assert.ok(legs[i]<=bottom,'lower body cut off');
+      assert.ok(Math.abs(previous-center)*scale<2,name+' camera jump at '+ms);
+      previous = center;
+      if (ms===peak) {
+        assert.ok(gap<resting-14,name+' lost its lift');
+        near(viewCenterY(rig,height*2,scale*2,1),center);
+        // A narrow stage has spare vertical space. Manual zoom keeps its face anchor.
+        near(viewCenterY(rig,height,scale*.8,1),middle);
+        for (const zoom of [.75,1.5,4]) {
+          near(viewCenterY(rig,height,scale*zoom,zoom),430+(middle-430)/zoom);
+        }
+      }
+    }
+    near(previous,middle);
+    console.log(name+' minimum painted headroom: '+minimum.toFixed(1)+' px at '+height+' px.');
+  }
+}
+checkHeadroom();
+
+// Measure the deformed PNGs independently of the fitted joints. An opacity
+// sum of one used to pass even with two hands a thousand pixels apart.
+function handCenter(layer) {
+  let x = 0, y = 0, n = 0;
+  raster(layer,-500,0,2800,2600,(j,i) => {
+    if (layer.pixels[i+3]<128) return;
+    x += j%2800-500;
+    y += Math.floor(j/2800);
+    n++;
+  });
+  assert.ok(n>10000,layer.name+' collapsed');
+  return [x/n,y/n];
+}
+for (const name of ['Wave','Greet','Welcome']) {
+  const actor = new Animator(rig.armSets);
+  actor.play(name);
+  const end = Math.round(actor.duration*1000);
+  const times = [0,60,80,100,120,140,160,170,180,190,200,220,240];
+  for (const ms of [...times,...times.map(t=>end-t).reverse()]) {
+    const pose = actor.frame(defaults,manual,null,ms/1000-actor.time);
+    rig.update(pose,{});
+    traceDraw(rig,pose);
+    for (const side of name==='Welcome' ? ['L','R'] : ['R']) {
+      const sets = rig.visibleArms[side];
+      near(sets.reduce((n,s)=>n+s.layers[2].opacity[0],0),1);
+      const dt = Math.min(ms,end-ms);
+      if (dt<=140) assert.equal(sets.length,1,name+' ghost at '+ms);
+      if (dt===180) assert.equal(sets.length,2,name+' missing handoff');
+      const [[x,y],other] = sets.map(s=>handCenter(s.layers[2]));
+      if (other) assert.ok(Math.hypot(x-other[0],y-other[1]) < (dt===160 ? 65 : 25),
+        name+' '+side+' split palms at '+ms);
+      if (dt===100) assert.ok(y<1900 && y>1200,name+' missing travel');
+      if (dt===0) assert.equal(sets[0].pose,'');
+    }
+  }
+  rig.update(actor.frame(defaults,manual,null,.5),{});
+  for (const side of ['L','R']) {
+    const hand = layers['arm'+side+'_hand'];
+    assert.deepEqual(hand.data,hand.rest);
+  }
+}
+
+// Cross the elbow and the angle wrap, including a bent manual starting pose.
+for (const [from,to,start] of [
+  ['Wave','Greet',.64], ['Greet','Wave',.64], ['Welcome','Greet',.64], ['Greet','Welcome',.64],
+  ['Wave','Greet',.12], ['Greet','Wave',.12]
+]) {
+  const actor = new Animator(rig.armSets);
+  const base = {...defaults,elbowR:15,bodyAngleZ:-6};
+  actor.play(from);
+  actor.frame(base,manual,null,start);
+  actor.play(to);
+  let last;
+  for (let ms=0;ms<=240;ms+=5) {
+    rig.update(actor.frame(base,manual,null,ms ? .005 : 0),{});
+    let x = 0, y = 0;
+    for (const set of rig.visibleArms.R) {
+      x += set.center[0]*set.layers[2].opacity[0];
+      y += set.center[1]*set.layers[2].opacity[0];
+    }
+    if (last) assert.ok(Math.hypot(x-last[0],y-last[1])<185,from+' to '+to+' flip at '+ms);
+    if (ms===120 && start===.64 && from!=='Welcome' && to!=='Welcome') assert.ok(y<1200);
+    last = [x,y];
+  }
+}
+console.log('Passed gesture rendering, entry, release, palm registration and interrupted arm travel checks.');
+
+// Check the actual painted jewels and distal silhouettes on both sides of
+// the palm turn. A centroid alone misses fingers pointing in opposite directions.
+function checkHandTurns() {
+  const jewels = {
+    armL_fore:[254,1681], armR_fore:[1410,1673], armR_wave_fore:[1405,1156],
+    armR_chest_fore:[1206,1226], armL_open_fore:[286,1501], armR_open_fore:[1378,1499]
+  };
+  let maxGap = 0, maxTip = 0, samples = 0;
+  for (const name of ['Wave','Greet','Welcome']) {
+    const actor = new Animator(rig.armSets);
+    actor.play(name);
+    for (const t of [.18,.185,actor.duration-.185,actor.duration-.18]) {
+      while (t-actor.time>.02) actor.frame(defaults,manual,null,.02);
+      const p = actor.frame(defaults,manual,null,t-actor.time);
+      rig.update(p,{});
+      traceDraw(rig,p);
+      for (const side of name==='Welcome' ? ['L','R'] : ['R']) {
+        const sets = rig.visibleArms[side];
+        assert.equal(sets.length,2);
+        samples++;
+        const [ax,ay,b] = sets[0].handoff;
+        near(Math.hypot(ax,ay),1);
+        const palm = Math.min(t,actor.duration-t)>.182;
+        const [first,second] = sets.map(set=>{
+          assert.deepEqual(set.handoff.slice(0,3),[ax,ay,b]);
+          near(set.handoff[3],Number(Boolean(set.pose)===palm));
+          const [,fore,hand] = set.layers, [jx,jy] = jewels[fore.name];
+          const ox = Math.round(set.center[0])-500, oy = Math.round(set.center[1])-500;
+          let sx=0, sy=0, n=0, tip=0;
+          for (const layer of [fore,hand]) {
+            checkTriangles(layer,name,t);
+            raster(layer,ox,oy,1000,1000,(j,i)=>{
+              if (layer.pixels[i+3]<128) return;
+              const x=ox+j%1000, y=oy+Math.floor(j/1000);
+              if (layer===hand) tip = Math.max(tip,ax*x+ay*y+b);
+              else if (Math.abs(fore.x+i/4%fore.w-jx)<=5 &&
+                       Math.abs(fore.y+Math.floor(i/4/fore.w)-jy)<=5) {
+                sx+=x; sy+=y; n++;
+              }
+            });
+          }
+          assert.ok(n>20 && tip>375,fore.name+' missing jewel or fingers');
+          return [sx/n,sy/n,tip];
+        });
+        maxGap = Math.max(maxGap,Math.hypot(first[0]-second[0],first[1]-second[1]));
+        maxTip = Math.max(maxTip,Math.abs(first[2]-second[2]));
+      }
+    }
+  }
+  console.log(samples+' turns sampled, maximum jewel gap '+maxGap.toFixed(1)+' px, reach difference '+maxTip.toFixed(1)+' px.');
+  assert.ok(maxGap<6 && maxTip<35);
+  // A bent starting elbow can cross the jewel plane during Greet.
+  for (const elbowR of [0,21,42]) for (const wristR of [-18,18]) {
+    for (const weight of [.67,.72,.78,.84,.88,.96]) {
+      rig.update({...neutral,armR:35,elbowR,wristR,bodyAngleZ:-8,poses:{armR_chest:weight}},{});
+      for (const set of rig.visibleArms.R) {
+        for (const layer of set.layers) checkTriangles(layer,'bent Greet',weight);
+      }
+    }
+  }
+  // An interruption can leave two raised drawings in the same turn.
+  rig.update({...neutral,poses:{armR_wave_in:.3,armR_wave_out:.6,armR_chest:.1}},{});
+  const sets = rig.visibleArms.R;
+  assert.equal(sets.length,3);
+  for (const set of sets) {
+    near(set.handoff[3],set.pose==='' ? 0 : set.pose==='armR_wave_in' ? 1/3 : 2/3);
+  }
+  rig.update(neutral,{});
+  assert.ok(rig.armSets.every(set=>!set.handoff));
+}
+checkHandTurns();
+
+// Exercise the fitted manifest poses over a held expression.
+for (const name of ['Greet','Welcome']) {
+  assert.ok(motionNames.includes(name));
+  assert.match(icon(name),/<path /);
+  const actor = new Animator(rig.armSets);
+  actor.select('Wink');
+  const at = t => {
+    const p = actor.frame(defaults,manual,null,t-actor.time);
+    rig.update(p,{});
+    return p;
+  };
+  const held = at(.25);
+  actor.play(name);
+  near(actor.duration,2.4);
+  const anticipation = at(.45);
+  const peak = at(name==='Greet' ? 1.25 : .8);
+  assert.deepEqual(layers.eyes_smile.opacity,[1,1]);
+  assert.deepEqual(layers.mouth_smile.opacity,[1,1]);
+  near(peak.cheek,.8);
+  if (name==='Greet') {
+    assert.deepEqual(peak.poses,{armR_chest:1});
+    assert.equal(layers.armL_hand.opacity[0],1);
+    assert.ok(peak.bow>0 && peak.bow<1 && peak.angleY>0 && peak.bodyAngleX>0 && peak.angleZ!==0);
+    assert.ok(rig.debugPoints[1][1]>manifest.pivots.head_neck[1]);
+  } else {
+    assert.deepEqual(peak.poses,{armsOpen:1});
+    assert.equal(layers.armL_hand.opacity[0],0);
+    assert.ok(anticipation.lift<0 && peak.lift>50 && peak.angleY<0 && peak.bow<0);
+    assert.ok(peak.armR>0 && peak.elbowR>0);
+    assert.equal(peak.armR,peak.armL);
+    assert.equal(peak.elbowR,peak.elbowL);
+  }
+  assert.equal(layers.armR_hand.opacity[0],0);
+  for (const set of rig.armSets.filter(s=>s.pose===Object.keys(peak.poses)[0])) {
+    assert.ok(set.layers.every(l=>l.opacity[0]===1));
+  }
+  assert.deepEqual(at(2.66),held);
+  assert.equal(actor.motion,null);
+  assert.equal(layers.armR_hand.opacity[0],1);
+}
+
+// Simulate future art without changing the manifest. The raised hand is
+// above the elbow and transparent padding moves the joints off crop centers.
+function poseParts(side, pose) {
+  return ['upper','fore','hand'].map((part,i) => {
+    const [x,y,w,h] = [[1090,825,370,100],[1370,525,120,400],[1350,345,160,260]][i];
+    const name = pose.startsWith('armR_wave') ? pose+'_'+part : 'arm'+side+'_'+part;
+    return {name,group:'arm',pose,z:-1,x:side==='R'?x:1664-x-w,y,w,h};
+  });
+}
+const extra = [...poseParts('R','armR_wave'),...poseParts('R','armsOpen'),...poseParts('L','armsOpen'),
+  ...poseParts('R','broken'),poseParts('R','incomplete')[0]];
+function syntheticRig(poses) {
+  const model = new Rig({...manifest,layers:manifest.layers.filter(l=>!l.pose && !l.headView).concat(poses)});
+  for (const l of model.layers) {
+    if (l.group!=='arm' && l.name!=='torso') continue;
+    if (!l.pose) l.pixels = pixels(l);
+    else if (l.pose!=='broken') {
+      l.pixels = new Uint8ClampedArray(l.w*l.h*4);
+      for (let y=10;y<l.h-10;y++) for (let x=10;x<l.w-30;x++) l.pixels[4*(y*l.w+x)+3]=255;
+    }
+  }
+  model.fitArms();
+  return model;
+}
+
+// Follow a point in a drawing through its actual mesh, including the
+// interpolation between vertices of differently sized face and eye crops.
+function projected({rest:r,data:d,triangles:t},x,y) {
+  for (let i=0;i<t.length;i+=3) {
+    const a=4*t[i], b=4*t[i+1], c=4*t[i+2];
+    const bx=r[b]-r[a], by=r[b+1]-r[a+1], cx=r[c]-r[a], cy=r[c+1]-r[a+1];
+    const det=bx*cy-by*cx;
+    const u=((x-r[a])*cy-(y-r[a+1])*cx)/det;
+    const v=((y-r[a+1])*bx-(x-r[a])*by)/det;
+    if (u>=0 && v>=0 && u+v<=1) return [0,1].map(j=>d[a+j]*(1-u-v)+d[b+j]*u+d[c+j]*v);
+  }
+  assert.fail('Missing landmark '+x+','+y);
+}
+const projectedX = (layer,x,y) => projected(layer,x,y)[0];
+const projectedY = (layer,x,y) => projected(layer,x,y)[1];
+
+function checkSplitParts() {
+  const delivered = JSON.parse(readFileSync(new URL('../split_parts.json',import.meta.url)));
+  for (const {name,file,x,y,w,h} of delivered.parts) {
+    assert.equal(rig.layers.filter(l=>l.name===name).length,1);
+    for (const [key,value] of Object.entries({file,x,y,w,h})) assert.equal(layers[name][key],value);
+  }
+  const order = traceDraw(rig,neutral);
+  for (const [a,b] of [['lower_body','skirt_front'],['skirt_front','torso'],['face','choker'],
+    ['choker','hair_braid'],['hair_ribbon','hair_braid'],['hair_braid','hair_crescent'],
+    ['hair_braid','earring_R'],['earring_R','hair_front_C']]) {
+    assert.ok(order.includes(layers[a]) && order.indexOf(layers[a])<order.indexOf(layers[b]),a+' behind '+b);
+  }
+  const parts = {};
+  for (const key of ['hair_acc','neck','hair_ribbon','lower_body','skirt_front']) {
+    parts[key] = {...layers[key],pixels:pixels(layers[key])};
+  }
+  const {hair_acc:acc,neck,hair_ribbon:ribbon,lower_body:legs,skirt_front:skirt} = parts;
+  const at = (l,x,y) => 4*((y-l.y)*l.w+x-l.x);
+  const original = acc.pixels.slice(), stockings = legs.pixels.slice();
+  separateParts(parts);
+  for (const {name,x,y,w,h} of delivered.parts) {
+    if (name==='skirt_front') continue;
+    const draw = pixels(layers[name]);
+    for (let i=0;i<draw.length;i+=4) {
+      if (draw[i+3]<120) continue;
+      const sx = x+i/4%w, sy = y+Math.floor(i/4/w);
+      if (sx>=acc.x+acc.w) continue;
+      assert.equal(acc.pixels[at(acc,sx,sy)+3],0,name+' duplicate at '+[sx,sy]);
+    }
+  }
+  for (let y=500;y<635;y++) for (let x=640;x<725;x++) {
+    const i = at(acc,x,y);
+    assert.equal(acc.pixels[i+3],original[i+3],'lost left earring');
+  }
+  // The ribbon cutout itself contained another gold star and chain.
+  for (let y=291;y<358;y++) for (let x=1102;x<=1110;x++) {
+    const i = at(ribbon,x,y);
+    assert.ok(ribbon.pixels[i+2]>ribbon.pixels[i] && ribbon.pixels[i+3]>240,'star on ribbon');
+  }
+  for (let y=675;y<767;y++) for (let x=819;x<865;x++) {
+    const i = at(neck,x,y);
+    assert.ok(neck.pixels[i]>195 && neck.pixels[i+3]===255,'second pendant or hole');
+  }
+  for (let y=1610;y<2065;y++) for (let x=210;x<1450;x++) {
+    assert.equal(legs.pixels[at(legs,x,y)+3],0,'static skirt');
+  }
+  for (let y=2246;y<2496;y++) for (const x of [636,832,960]) {
+    const i = at(legs,x,y);
+    assert.deepEqual(legs.pixels.subarray(i,i+210),stockings.subarray(i,i+210));
+  }
+  // Rasterize the two meshes separately. Check coverage over the whole
+  // lace/garter join, including the narrow rear panel between the legs.
+  for (const x of [-40,0,40]) for (const y of [-38,0,38]) {
+    rig.update(neutral,{skirt_front:{x,y,bendX:-x,bendY:-y}});
+    assert.deepEqual(legs.data,legs.rest);
+    checkTriangles(skirt,'hem',x+','+y);
+    const alpha = new Uint8Array(720*210);
+    for (const l of [legs,skirt]) raster(l,472,2100,720,210,(j,i)=>{
+      alpha[j] = Math.max(alpha[j],l.pixels[i+3]);
+    });
+    const hole = alpha.findIndex(a=>a<200);
+    assert.equal(hole,-1,'gap at '+[472+hole%720,2100+Math.floor(hole/720),x,y]);
+  }
+  for (const [name,cx,cy,tx,ty,travel] of [
+    ['hair_ribbon',1105,280,1184,570,28],['hair_crescent',1072,246,1106,333,15],
+    ['earring_R',1009,511,1009,581,22],['choker',842,693,842,745,8],
+    ['skirt_front',838,1580,830,2150,20]
+  ]) {
+    const l = layers[name];
+    rig.update(neutral,{[name]:travel});
+    near(projectedX(l,cx,cy),cx,.01);
+    near(projectedY(l,cx,cy),cy,.01);
+    assert.ok(projectedX(l,tx,ty)>tx+.38*travel,name+' stuck');
+    for (const {name:other} of delivered.parts) {
+      if (other!==name) assert.deepEqual(layers[other].data,layers[other].rest,other+' coupled to '+name);
+    }
+  }
+  rig.update(neutral,{});
+  console.log('Five split drawings passed paint isolation, anchored swing and nine hem coverage checks.');
+}
+rig.update(neutral,{});
+checkSplitParts();
+
+function checkProceduralYaw(rig) {
+  const layers = rig.byName;
+  const {face,mouth,hair_acc:acc,hair_front_C:fringe} = layers;
+  const advance = (layer,x,y) => projectedX(layer,x,y)-x;
+  const width = (layer,x) => (projectedX(layer,x+45,430)-projectedX(layer,x-45,430))/90;
+  let studGap=0, pupilGap=0;
+  for (const sign of [-1,1]) {
+    let previous = 0;
+    for (let angle=1;angle<=12;angle++) {
+      const angleX = sign*angle;
+      rig.update({...neutral,angleX},{});
+      const nose = sign*advance(face,837,508);
+      assert.ok(nose>previous && nose-previous<5,'nose jumped at '+angleX);
+      previous = nose;
+      for (const x of [670,1008]) {
+        studGap = Math.max(studGap,Math.abs(advance(face,x,511)-advance(x===670 ? acc : layers.earring_R,x,511)));
+      }
+      if (angle===12) {
+        const lips = sign*advance(mouth,838,565), chin = sign*advance(face,839,642);
+        const cheek = sign*advance(face,sign<0?708:970,559);
+        assert.ok(nose>lips+2 && lips>chin && chin>cheek+15,'flat jaw at '+angleX);
+        assert.ok(Math.abs(advance(face,840,722))<2,'neck pulled with chin');
+        near(advance(fringe,832,431),sign*40,3);
+        const left = width(layers.eye_white_L,730), right = width(layers.eye_white_R,945);
+        const [far,close] = sign<0 ? [left,right] : [right,left];
+        assert.ok(far>.74 && far<.86 && close>.97 && close<1.07,'eye widths '+[left,right]);
+      }
+      // The iris mask samples the white at the source point plus gaze.
+      // Both meshes must still project that point to the same pixel.
+      for (const gaze of [-1,1]) {
+        rig.update({...neutral,angleX,angleY:12*gaze,angleZ:-angleX,eyeBallX:gaze,
+          eyeOpenL:.5,eyeOpenR:.5,bow:.6,mouthOpen:1},{});
+        for (const [side,x] of [['L',740],['R',932]]) {
+          const iris = layers['iris_'+side], white = layers['eye_white_'+side];
+          pupilGap = Math.max(pupilGap,Math.abs(projectedX(iris,x,433)-projectedX(white,x+15*gaze,433)));
+        }
+        for (const l of [face,layers.neck,fringe,acc,layers.eyes_half,layers.mouth_A]) {
+          checkTriangles(l,'diagonal yaw',angleX);
+        }
+      }
+    }
+  }
+  assert.ok(studGap<1.25 && pupilGap<.5,'yaw registration '+[studGap,pupilGap]);
+  console.log('Procedural yaw passed. Maximum stud gap '+studGap.toFixed(2)+
+    ' px, pupil mask gap '+pupilGap.toFixed(2)+' px.');
+}
+checkProceduralYaw(procedural);
+
+function checkProceduralPitch(rig) {
+  const layers = rig.byName;
+  const {face,mouth,hair_acc:acc,hair_front_C:fringe,hair_flyaway:crown,lash_upper_R:lash} = layers;
+  const travel = (layer,x,y) => projectedY(layer,x,y)-y;
+  let previous, studGap=0, maskGap=0, clearance=Infinity;
+  for (let angleY=-12;angleY<=12;angleY++) {
+    rig.update({...neutral,angleY},{});
+    const nose = travel(face,837,508);
+    if (previous!=null) assert.ok(nose>previous && nose-previous<5,'pitch jump at '+angleY);
+    previous = nose;
+    if (Math.abs(angleY)===12) {
+      const sign = Math.sign(angleY);
+      const eye = sign*travel(layers.eye_white_R,935,433);
+      const lips = sign*travel(mouth,838,565), chin = sign*travel(face,839,642);
+      assert.ok(sign*nose>lips+6 && lips>chin+8 && chin>12,'flat pitch at '+angleY);
+      assert.ok(eye>sign*travel(crown,832,8)+25 && eye>chin+14,'head slid at '+angleY);
+      near(sign*travel(fringe,832,431),eye,6);
+      near(travel(face,840,722),0,2);
+    }
+  }
+  const gap = (a,b) => Math.hypot(a[0]-b[0],a[1]-b[1]);
+  for (const angleY of [-12,-6,6,12]) for (let angleX=-12;angleX<=12;angleX+=2) {
+    rig.update({...neutral,angleX,angleY},{});
+    for (const x of [670,1008]) {
+      studGap = Math.max(studGap,gap(projected(face,x,511),projected(x===670 ? acc : layers.earring_R,x,511)));
+    }
+    if (angleY>0) {
+      // Intersect the painted temple edge with the height of the lash tip.
+      const [x,y] = projected(lash,1022,423);
+      const [x0,y0] = projected(face,1025,417), [x1,y1] = projected(face,1014,450);
+      assert.ok(y0<y && y<y1);
+      clearance = Math.min(clearance,x0+(x1-x0)*(y-y0)/(y1-y0)-x);
+    }
+    for (const gaze of [-1,1]) {
+      rig.update({...neutral,angleX,angleY,angleZ:12*gaze,bow:.6,eyeBallX:gaze,eyeBallY:-gaze,
+        eyeOpenL:.5,eyeOpenR:.5,mouthOpen:1},{});
+      for (const [side,x] of [['L',740],['R',932]]) {
+        maskGap = Math.max(maskGap,gap(projected(layers['iris_'+side],x,433),
+          projected(layers['eye_white_'+side],x+15*gaze,433-9*gaze)));
+      }
+      for (const l of [face,layers.neck,fringe,acc,layers.eyes_half,layers.mouth_A]) {
+        checkTriangles(l,'diagonal pitch',angleY);
+      }
+    }
+  }
+  assert.ok(studGap<2 && maskGap<.5 && clearance>1,'pitch registration '+[studGap,maskGap,clearance]);
+  console.log('Procedural pitch passed. Maximum stud gap '+studGap.toFixed(2)+
+    ' px, pupil mask gap '+maskGap.toFixed(2)+' px, minimum lash clearance '+clearance.toFixed(2)+' px.');
+}
+checkProceduralPitch(procedural);
+
+function checkPaintedViews() {
+  const {face,neck,mouth,hair_acc:acc,lash_upper_R:lash} = layers;
+  const center = {...face,pixels:pixels(face)};
+  const marks = new Map();
+  assert.equal(rig.headViews.length,8);
+  for (const view of [face,...rig.headViews]) {
+    const base = center.pixels;
+    const tex = view===face ? base : fitFace({...view,pixels:pixels(view)},center);
+    assert.equal(tex.length,base.length);
+    // Locate the actual nose ink independently of the registration rows.
+    // A second nose, missing ink or an imported ear edge fails this check.
+    let sx=0, sy=0, count=0, changed=0;
+    for (let i=0;i<tex.length;i+=4) {
+      const x = face.x+i/4%face.w, y = face.y+Math.floor(i/4/face.w);
+      if (tex[i+3]!==base[i+3]) assert.fail(view.name+' changed silhouette');
+      if (tex[i+1]!==base[i+1]) {
+        assert.ok(y<633 && (y<460 || x>667 && x<1008),view.name+' moved ear or neck');
+        changed++;
+      }
+      if (x>=702 && x<=976 && y>=436 && y<535 && tex[i+1]<195) {
+        assert.ok(Math.abs(x-837)<5 && Math.abs(y-509)<6,view.name+' stray nose ink');
+        sx += x+.5;
+        sy += y+.5;
+        count++;
+      }
+    }
+    assert.ok(count>=8 && count<=20,view.name+' nose stroke '+count);
+    if (view!==face) assert.ok(changed>1000,view.name+' lost painted shading');
+    marks.set(view,[sx/count,sy/count]);
+  }
+  assert.deepEqual(center.pixels,pixels(face));
+
+  let worst=0, collar=0, seam=0, clearance=Infinity;
+  for (let angleX=-12;angleX<=12;angleX+=3) for (let angleY=-12;angleY<=12;angleY+=3) {
+    for (const angleZ of [-12,0,12]) {
+      rig.update({...neutral,angleX,angleY,angleZ,bow:angleZ ? .8 : 0,mouthOpen:1},{});
+      const [nx,ny] = projected(face,...marks.get(face));
+      for (const view of rig.visibleHead) {
+        assert.deepEqual(view.data,face.data,view.name+' jaw seam');
+        const [x,y] = projected(face,...marks.get(view));
+        worst = Math.max(worst,Math.hypot(x-nx,y-ny));
+      }
+      if (Math.abs(angleX)===6 && Math.abs(angleY)===6) assert.equal(rig.visibleHead.length,4);
+      for (const layer of [face,neck,acc,lash,layers.mouth_A]) checkTriangles(layer,'painted turn',angleX);
+      for (const x of [766,916]) for (let y=605;y<=685;y+=10) {
+        const [fx,fy] = projected(face,x,y), [bx,by] = projected(neck,x,y);
+        seam = Math.max(seam,Math.hypot(fx-bx,fy-by));
+      }
+      for (const x of [766,916]) for (const y of [665,679,693]) {
+        collar = Math.max(collar,Math.abs(projectedX(face,x,y)-projectedX(layers.choker,x,y)));
+      }
+      if (angleZ) continue;
+      const [mx,my] = projected(mouth,838,565);
+      assert.ok(Math.abs(nx-mx)<9 && my-ny>40 && my-ny<70,'nose and lips '+[angleX,angleY]);
+      if (Math.abs(angleX)===12) {
+        assert.ok((nx-837)*Math.sign(angleX)>43,'reversed or flat turn');
+      }
+      if (angleY>=0) {
+        const [x,y] = projected(lash,1022,423);
+        const [x0,y0] = projected(face,1025,417), [x1,y1] = projected(face,1014,450);
+        clearance = Math.min(clearance,x0+(x1-x0)*(y-y0)/(y1-y0)-x);
+      }
+    }
+  }
+  assert.ok(worst<1 && seam<1 && collar<3 && clearance>.9,
+    'painted registration '+[worst,seam,collar,clearance]);
+  console.log('Eight painted views passed. Maximum nose error '+worst.toFixed(2)+
+    ' px, neck seam '+seam.toFixed(2)+' px, horizontal choker gap '+collar.toFixed(2)+' px.');
+}
+checkPaintedViews();
+
+function checkHeadViews() {
+  const grid = [
+    ['yawLUp','pitchUp','yawRUp'],
+    ['yawL','face','yawR'],
+    ['yawLDown','pitchDown','yawRDown']
+  ];
+  // Put a synthetic nose at the projected landmark on differently padded
+  // drawings. The right-down view also has a local artist correction.
+  const drawings = [], marks = {face:[832,450]};
+  for (let j=-1;j<=1;j++) for (let i=-1;i<=1;i++) {
+    if (!i && !j) continue;
+    const headView = grid[j+1][i+1];
+    const pin = headView==='yawRDown';
+    drawings.push({name:'face',group:'head',z:99,headView,x:560+i*7,y:80+j*5,w:540-i*4,h:670+j*8,
+      headPins:pin ? [[832,450,12,-6,180]] : []});
+    marks[headView] = [832+29*i+(pin?12:0),450+22*j-(pin?6:0)];
+  }
+  const model = syntheticRig([...drawings.reverse(),drawings[0],{...drawings[0],headView:'unknown'},
+    ...poseParts('L','armsOpen'),...poseParts('R','armsOpen')]);
+  const {face,eye_white_L:eye} = model.byName;
+  assert.equal(model.headViews.length,8);
+  assert.ok(!face.headView && model.headViews.every(l=>l.z===face.z && l.z<eye.z));
+  const at = (angleX,angleY,extra={}) => model.update({...neutral,angleX,angleY,...extra},{});
+  for (let j=-1;j<=1;j++) for (let i=-1;i<=1;i++) {
+    at(i*12,j*12);
+    const key = grid[j+1][i+1], [only] = model.visibleHead;
+    assert.equal(model.visibleHead.length,1);
+    assert.equal(only.headView || only.name,key);
+    assert.deepEqual(only.opacity,[1,1]);
+    // No double turn at a painted endpoint, including the pinned neck.
+    for (let k=0;k<only.data.length;k++) near(only.data[k],only.rest[k],.001);
+  }
+  const weights = () => Object.fromEntries(model.visibleHead.map(l=>[l.headView||l.name,l.opacity[0]]));
+  at(-3,9);
+  assert.deepEqual(weights(),{face:.1875,yawL:.0625,pitchDown:.5625,yawLDown:.1875});
+  at(12,-6);
+  assert.deepEqual(weights(),{yawR:.5,yawRUp:.5});
+  at(6,6,{wink:1,mouthOpen:1,eyeBallX:.5});
+  assert.deepEqual(weights(),{face:.25,yawR:.25,pitchDown:.25,yawRDown:.25});
+  assert.equal(model.byName.eyeL_wink.opacity[0],1);
+  assert.equal(model.byName.mouth_A.opacity[0],1);
+  assert.equal(model.byName.iris_R.gazeX,7.5);
+
+  // Rasterize a small ink disk on each contributing texture. A dissolve
+  // would put these four marks up to 44 px apart in the blended frame.
+  let worst = 0;
+  for (const layer of model.visibleHead) {
+    const [u,v] = marks[layer.headView || layer.name];
+    let n=0, x=0, y=0;
+    raster(layer,780,400,140,120,(j,k) => {
+      const dx = layer.x+k/4%layer.w+.5-u;
+      const dy = layer.y+Math.floor(k/4/layer.w)+.5-v;
+      if (dx*dx+dy*dy>36) return;
+      x += 780+j%140;
+      y += 400+Math.floor(j/140);
+      n++;
+    });
+    assert.ok(n>85);
+    const error = Math.hypot(x/n-(832+29*.5+12*.25),y/n-(450+22*.5-6*.25));
+    worst = Math.max(worst,error);
+    assert.ok(error<1,layer.name+' landmark error '+error);
+  }
+  // The eyes must be drawn once, after the accumulated head.
+  const draws = traceDraw(model,neutral);
+  assert.deepEqual(draws.filter(l=>l.group==='head'),model.visibleHead);
+  assert.equal(draws[draws.indexOf('composite')+1],model.byName.eye_white_R);
+  assert.equal(draws.filter(l=>l===model.byName.eye_white_R).length,1);
+  // Welcome can reuse the accumulation buffer twice before the face.
+  const welcome = {...neutral,angleX:6,angleY:6,poses:{armsOpen:.84}};
+  model.update(welcome,{});
+  const combined = traceDraw(model,welcome);
+  assert.equal(combined.filter(l=>l==='composite').length,3);
+  assert.equal(combined[combined.lastIndexOf('composite')+1],model.byName.eye_white_L);
+  for (let x=-12;x<=12;x+=3) for (let y=-12;y<=12;y+=3) {
+    at(x,y,{angleZ:x,bodyAngleZ:y/2,bow:.6});
+    near(model.visibleHead.reduce((s,l)=>s+l.opacity[0],0),1);
+    for (const l of model.visibleHead) checkTriangles(l,'head',x+','+y);
+  }
+  // A failed optional decode should only remove that cell. Its share
+  // returns to the live procedural mesh, including gaze and mouth controls.
+  const lost = model.headViews.find(l=>l.headView==='yawRDown');
+  model.dropView(lost);
+  assert.ok(!model.layers.includes(lost));
+  at(6,6);
+  assert.deepEqual(weights(),{face:.5,yawR:.25,pitchDown:.25});
+  const pose = {...neutral,angleX:12,angleY:12,angleZ:-7,eyeBallX:1,mouthOpen:1};
+  model.update(pose,{});
+  const base = syntheticRig([]);
+  base.update(pose,{});
+  assert.deepEqual(weights(),{face:1});
+  for (const l of base.layers) {
+    const other = model.byName[l.name];
+    assert.deepEqual(other.opacity,l.opacity);
+    if (l.opacity.some(Boolean)) assert.deepEqual(other.data,l.data,l.name);
+  }
+  // Only the diagonal is missing here. Halfway down, the procedural
+  // correction must be halfway between the registered and unpainted turns.
+  at(-6,6);
+  const registered = projectedX(eye,730,430);
+  const registeredY = projectedY(eye,730,430);
+  model.dropView(model.headViews.find(l=>l.headView==='yawLDown'));
+  at(-6,6);
+  base.update({...neutral,angleX:-6,angleY:6},{});
+  const unpainted = projectedX(base.byName.eye_white_L,730,430);
+  const unpaintedY = projectedY(base.byName.eye_white_L,730,430);
+  assert.ok(Math.abs(unpainted-registered)>3);
+  assert.ok(Math.abs(unpaintedY-registeredY)>3);
+  near(projectedX(eye,730,430),(registered+unpainted)/2,.001);
+  near(projectedY(eye,730,430),(registeredY+unpaintedY)/2,.001);
+  console.log('Head grid, fallback and four-way blend passed. Maximum landmark error: '+worst.toFixed(2)+' px.');
+}
+checkHeadViews();
+
+// Trace the real draw loop. Each arm drawing must be assembled at full
+// opacity before its weight is added to the same target used for head views.
+function traceDraw(model,pose) {
+  let target=null, additive=false, opacity, bound, image, sum=0;
+  const clearPlane = [0,0,0,0];
+  let handoff = clearPlane;
+  let cut = clearPlane, expectedSum;
+  const arms = Object.values(model.visibleArms).filter(sets=>sets.length>1);
+  const pending = arms.flat();
+  const parts = [];
+  const draws = [];
+  for (const l of model.layers) l.vao = l;
+  const gl = {
+    ONE:1, ONE_MINUS_SRC_ALPHA:2,
+    bindFramebuffer(_,buffer){ target=buffer; },
+    blendFunc(src,dst){ assert.equal(src,1); additive=dst===1; },
+    clear(){ if (target==='arm') parts.length=0; else sum=0; },
+    bindTexture(_,texture){ image=texture; }, bindVertexArray(vao){ bound=vao; },
+    activeTexture(){}, bindBuffer(){}, bufferSubData(){},
+    uniform1i(){}, uniform1f(){}, uniform2f(_,x){ opacity=x; },
+    uniform4f(key,...args){
+      if (key==='handoff') handoff=args;
+      if (key==='faceCut') cut=args;
+    },
+    uniform2fv(_,value){ opacity=value[0]; },
+    drawElements(){
+      assert.deepEqual(cut,bound.cut ?? clearPlane,'expression mask leaked into '+bound.name);
+      if (bound.group==='face_expr' && model.visibleFaces.length>1) {
+        assert.equal(target,'sum');
+        assert.ok(additive);
+        expectedSum = model.visibleFaces.reduce((a,l)=>a+l.opacity[0],0);
+        sum += opacity;
+      } else if (bound.group==='head' && model.visibleHead.length>1) {
+        assert.equal(target,'sum');
+        assert.ok(additive);
+        sum += opacity;
+      } else if (bound.group==='arm' && model.visibleArms[bound.side].length>1) {
+        assert.equal(target,'arm');
+        assert.ok(!additive);
+        assert.equal(opacity,1);
+        parts.push(bound);
+      } else assert.ok(!target && !additive);
+      draws.push(bound);
+    },
+    drawArrays(){
+      if (!draws.length) return; // sky
+      if (target==='sum') {
+        assert.equal(image,'arm');
+        assert.ok(additive);
+        const set = pending.shift();
+        assert.deepEqual(parts,set.layers);
+        assert.deepEqual(handoff,set.handoff || clearPlane);
+        near(opacity,set.weight);
+        sum += opacity;
+        return;
+      }
+      assert.equal(image,'sum');
+      assert.deepEqual(handoff,clearPlane,'finger mask leaked into final composite');
+      assert.equal(target,null);
+      assert.equal(additive,false);
+      near(opacity,1);
+      near(sum,expectedSum ?? 1);
+      expectedSum = undefined;
+      draws.push('composite');
+    }
+  };
+  const renderer = Object.assign(Object.create(Renderer.prototype),{
+    gl,rig:model,targets:['sum','arm'].map(buffer=>({buffer,image:buffer})),
+    u:{handoff:'handoff',faceCut:'faceCut'},background:{},canvas:{width:960,height:1120},resize(){}
+  });
+  renderer.resetCamera();
+  globalThis.window = {devicePixelRatio:1};
+  try {
+    renderer.draw(pose,false);
+  } finally {
+    for (const l of model.layers) delete l.vao;
+    delete globalThis.window;
+  }
+  assert.equal(pending.length,0);
+  assert.equal(draws.filter(l=>l==='composite').length,
+    arms.length+Number(model.visibleHead.length>1)+Number(model.visibleFaces.length>1));
+  return draws;
+}
+
+function checkPaintedExpressions() {
+  const actor = new Animator(rig.armSets,()=>.5);
+  const step = (dt,base=defaults,audio=null,auto=manual) => {
+    const pose = actor.frame(base,auto,audio,dt);
+    rig.update(pose,{});
+    return pose;
+  };
+  for (const name of paintedFaces) {
+    actor.select(name);
+    const face = layers['expr_'+name.toLowerCase()];
+    const draws = traceDraw(rig,step(.25));
+    assert.deepEqual(rig.visibleFaces,[face]);
+    assert.ok(draws.indexOf(face)>draws.indexOf(layers.face));
+    assert.ok(draws.indexOf(face)<draws.indexOf(layers.hair_side_L));
+    assert.ok(!draws.some(l => l.group==='eye' || l.group==='mouth'));
+    assert.deepEqual(face.cut.slice(0,3),[0,0,0]);
+    for (const angleX of [-12,0,12]) for (const angleY of [-12,0,12]) {
+      for (const eyeOpenL of [1,.5,.25,0]) {
+        step(0,{...defaults,angleX,angleY,angleZ:12,eyeOpenL});
+        checkTriangles(face,name,[angleX,angleY,eyeOpenL]);
+        if (!eyeOpenL) {
+          assert.deepEqual(face.cut.slice(0,3),[1,0,0]);
+          assert.deepEqual(layers.eyes_closed.opacity,[1,0]);
+          // Compare mesh projections, not just matching layer offsets.
+          for (const [x,y,ref] of [[738,443,layers.eyes_closed],[958,542,layers.face]]) {
+            const [u,v] = projected(face,x,y), [a,b] = projected(ref,x,y);
+            assert.ok(Math.hypot(u-a,v-b)<2,name+' slipped at '+[x,y,angleX,angleY]);
+          }
+        }
+      }
+    }
+    actor.idle.blinkTime = .08;
+    step(0,defaults,null,{...manual,blink:true});
+    assert.deepEqual(face.cut.slice(0,3),[1,1,0]);
+    assert.deepEqual(layers.eyes_closed.opacity,[1,1]);
+    const audio = {open:1,form:4,weights:[0,0,0,0,1]};
+    const speech = traceDraw(rig,step(.22,defaults,audio));
+    assert.ok(speech.indexOf(layers.mouth_O)>speech.indexOf(face));
+    step(0,defaults,{...audio,open:0});
+    assert.deepEqual(face.cut.slice(0,3),[0,0,1]);
+    assert.equal(layers.mouth.opacity[0],1);
+    assert.equal(layers.mouth_O.opacity[0],0);
+    step(0);
+    assert.equal(face.cut[2],0);
+  }
+  actor.select('Sad');
+  const half = step(.125);
+  assert.deepEqual(half.faceWeights,[0,0,.5,0,0,.5]);
+  actor.select('Smug');
+  assert.deepEqual(step(0).faceWeights,half.faceWeights);
+  const three = step(.125,{...defaults,angleX:6,angleY:-6});
+  assert.deepEqual(three.faceWeights,[0,0,.25,0,.5,.25]);
+  assert.equal(traceDraw(rig,three).filter(l=>l.group==='face_expr').length,3);
+  actor.play('Greet');
+  step(.6);
+  assert.equal(rig.visibleFaces.length,0);
+  assert.equal(layers.eyes_smile.opacity[0],1);
+  step(2);
+  assert.deepEqual(rig.visibleFaces,[layers.expr_smug]);
+  actor.select('Normal');
+  step(.25);
+  assert.equal(rig.visibleFaces.length,0);
+  assert.equal(layers.brow_R.opacity[0],1);
+  console.log('Passed six painted expressions, diagonal blinks, speech, interrupted fades and Greet recovery.');
+}
+checkPaintedExpressions();
+// Measure the actual shoulder turn from two vertices outside the seam.
+function rotation({rest,data}) {
+  const n = rest.length-4;
+  const angle = d => Math.atan2(d[n+1]-d[1],d[n]-d[0]);
+  return (angle(data)-angle(rest))*180/Math.PI;
+}
+const swap = syntheticRig(extra);
+assert.equal(swap.armSets.length,5);
+const raised = swap.armSets.find(s => s.pose==='armR_wave');
+assert.deepEqual(raised.joints.slice(1),[[1405,875],[1420,565]]);
+assert.ok(raised.layers[0].z<swap.byName.hair_side_R.z && raised.layers[1].z>swap.byName.torso.z);
+const player = new Animator(swap.armSets);
+function advance(dt) {
+  const p = player.frame(defaults,manual,null,dt);
+  swap.update(p,{});
+  return p;
+}
+player.play('Wave');
+assert.equal(advance(.12).poses.armR_wave,.5);
+assert.equal(raised.layers[1].opacity[0],0);
+assert.equal(swap.byName.armR_fore.opacity[0],1);
+assert.equal(swap.byName.armL_hand.opacity[0],1);
+assert.equal(swap.debugPoints.length,8);
+const midLift = swap.byName.armR_hand.data.slice();
+assert.notDeepEqual(midLift,swap.byName.armR_hand.rest);
+advance(.06);
+near(raised.layers[1].opacity[0]+swap.byName.armR_fore.opacity[0],1);
+assert.ok(swap.visibleArms.R.every(set=>!set.handoff),'calibration applied to replacement art');
+assert.equal(swap.debugPoints.length,11);
+near(rotation(raised.layers[0]),0,1e-4);
+const raisedPose = advance(.63);
+assert.equal(raisedPose.armR,0);
+assert.ok(raisedPose.wristR>0 && raisedPose.elbowR>0);
+assert.equal(raised.layers[2].opacity[0],1);
+assert.equal(swap.byName.armR_hand.opacity[0],0);
+assert.notDeepEqual(raised.layers[2].data,raised.layers[2].rest);
+player.play('Nod','armsOpen');
+advance(.12);
+assert.deepEqual(swap.visibleArms.R.map(s=>s.pose),['']);
+assert.notDeepEqual(swap.byName.armL_hand.data,swap.byName.armL_hand.rest);
+advance(.13);
+assert.equal(swap.byName.armL_upper.opacity[0],0);
+assert.equal(swap.byName.armR_upper.opacity[0],0);
+advance(1);
+assert.ok(swap.armSets.every(s => s.layers.every(l => l.opacity[0]===Number(!s.pose))));
+player.play('Wave','broken');
+assert.ok(advance(.75).armR>0);
+player.reset();
+player.play('Wave');
+near(advance(2.66).poses.armR_wave,.5);
+assert.equal(raised.layers[1].opacity[0],0);
+// Wave's elbow/wrist tracks are already active on the way up.
+assert.ok(swap.byName.armR_hand.data.every((v,i)=>Math.abs(v-midLift[i])<12));
+advance(.2);
+assert.equal(raised.layers[1].opacity[0],0);
+assert.equal(swap.byName.armR_fore.opacity[0],1);
+assert.deepEqual(swap.byName.armR_upper.data,swap.byName.armR_upper.rest);
+
+const waveIn = poseParts('R','armR_wave_in'), waveOut = poseParts('R','armR_wave_out');
+const sequence = [...extra,...waveIn,...waveOut];
+function waveFrames(model) {
+  const actor = new Animator(model.armSets);
+  actor.play('Wave');
+  const frames = [];
+  for (let ms=0;ms<=2800;ms+=10) {
+    const p = actor.frame(defaults,manual,null,ms/1000-actor.time);
+    model.update(p,{});
+    const weights = {};
+    for (const set of model.armSets.filter(s=>s.side==='R')) {
+      const w = weights[set.pose] = set.layers[0].opacity[0];
+      assert.ok(w>=0 && w<=1);
+      assert.ok(set.layers.every(l=>l.opacity.every(a=>a===w)));
+      const limit = ms>=240 && ms<=2540 ? .16 : .25;
+      if (frames.length) assert.ok(Math.abs(w-frames.at(-1)[set.pose])<limit);
+      if (w && ms>=240 && ms<=2540) near(rotation(set.layers[0]),0);
+    }
+    near(Object.values(weights).reduce((a,b)=>a+b),1);
+    if (ms>=240 && ms<=2540) near(weights[''],0);
+    if (ms===530) assert.ok(p.wristR<0 && p.elbowR<3 && weights.armR_wave_out===1);
+    if (ms===810) assert.ok(p.wristR>0 && p.elbowR>5 && p.elbowR<=6 && weights.armR_wave_in===1);
+    frames.push(weights);
+  }
+  assert.equal(actor.motion,null);
+  return frames;
+}
+const complete = syntheticRig(sequence);
+const frames = waveFrames(complete);
+assert.deepEqual(waveFrames(syntheticRig(sequence.slice().reverse())),frames);
+
+// Independent matches on the painted jewel, lace tip and trim, bow loop,
+// gathered pearls and front scallop. The scallop changes mesh ownership.
+function waveCuffGap(sets) {
+  const marks = {
+    armR_wave:     [[1405,1156],[1541,1052],[1539,1053],[1343,1144],[1340,1243],[1420,998]],
+    armR_wave_in:  [[1393,1150],[1525,1039],[1522,1042],[1331,1141],[1333,1240],[1401,992]],
+    armR_wave_out: [[1388,1151],[1522,1043],[1520,1045],[1326,1140],[1326,1240],[1400,993]]
+  };
+  const points = sets.map(({pose,layers:[,fore,hand]}) => marks[pose].map(([x,y]) => {
+    const layer = [hand,fore].find(l => x>=l.x && x<l.x+l.w && y>=l.y && y<l.y+l.h &&
+      l.pixels[4*((y-l.y)*l.w+x-l.x)+3]>=128);
+    assert.ok(layer,pose+' missing cuff paint');
+    return projected(layer,x,y);
+  }));
+  assert.ok(points.length>=2);
+  return Math.max(...points.slice(1).flatMap(row => row.map(([x,y],i) =>
+    Math.hypot(x-points[0][i][0],y-points[0][i][1]))));
+}
+
+function checkWaveHands() {
+  // At 1.50 s the old blend shared just 58% of the two silhouettes.
+  // Exclude the lower palm and cuff so they can't hide split fingers.
+  const actor = new Animator(rig.armSets);
+  actor.play('Wave');
+  let minimum = 1, maxGap = 0;
+  for (const center of [360,640,920,1200,1480,1760,2040,2360]) {
+    for (let ms=center-40;ms<=center+40;ms+=20) {
+      while (ms/1000-actor.time > .02) actor.frame(defaults,manual,null,.02);
+      const pose = actor.frame(defaults,manual,null,ms/1000-actor.time);
+      rig.update(pose,{});
+      traceDraw(rig,pose);
+      const mask = new Uint8Array(500*300);
+      assert.equal(rig.visibleArms.R.length,2);
+      const gap = waveCuffGap(rig.visibleArms.R);
+      assert.ok(gap<1.5,'Wave cuff separation at '+ms+': '+gap);
+      maxGap = Math.max(maxGap,gap);
+      for (const [i,set] of rig.visibleArms.R.entries()) {
+        const hand = set.layers[2];
+        raster(hand,1200,545,500,300,(j,k) => {
+          if (hand.pixels[k+3]>=128) mask[j] |= 1<<i;
+        });
+      }
+      let shared = 0, area = 0;
+      for (const m of mask) {
+        if (m) area++;
+        if (m===3) shared++;
+      }
+      assert.ok(area>25000 && shared/area>.91,'Wave finger separation at '+ms);
+      if (ms===1500) console.log('Wave finger overlap at 1.50 s: '+(100*shared/area).toFixed(1)+'%.');
+      minimum = Math.min(minimum,shared/area);
+    }
+  }
+
+  // The faintest drawing travels furthest. Exercise each direction at
+  // both wrist limits, including a direct switch after restarting Wave.
+  const waves = rig.armSets.filter(s=>s.pose.startsWith('armR_wave'));
+  for (const a of waves) for (const b of waves) {
+    if (a===b) continue;
+    for (const wristR of [-18,18]) {
+      rig.update({...neutral,armR:35,elbowR:42,bodyAngleZ:-8,wristR,
+        poses:{[a.pose]:.001,[b.pose]:.999}},{});
+      assert.ok(waveCuffGap([a,b])<1.5,'detached Wave lace at wrist limit');
+      const [,fore,hand] = a.layers;
+      for (const layer of [fore,hand]) checkTriangles(layer,a.pose+' to '+b.pose,wristR);
+      const [x,y] = a.points[2], mask = new Uint8Array(400*400);
+      raster(fore,x-200,y-200,400,400,(j,k) => { mask[j] = +(fore.pixels[k+3]>=128); });
+      let shared = 0, covered = 0;
+      raster(hand,x-200,y-200,400,400,(j,k) => {
+        const u = hand.x+k/4%hand.w-fore.x, v = hand.y+Math.floor(k/4/hand.w)-fore.y;
+        if (u<0 || v<0 || u>=fore.w || v>=fore.h) return;
+        if (hand.pixels[k+3]<128 || fore.pixels[4*(u+v*fore.w)+3]<128) return;
+        shared++;
+        covered += mask[j];
+      });
+      assert.ok(shared>2800 && covered>.99*shared,a.pose+' detached from cuff');
+    }
+  }
+  // Interrupted Wave with the resting arm still fading out. The cuff
+  // must follow the normalized raised weights and meet the handoff plane.
+  for (const weight of [.75,.86,.9,.95]) {
+    rig.update({...neutral,elbowR:6,wristR:-8,poses:{armR_wave_in:weight/3,armR_wave_out:weight*2/3}},{});
+    const raised = rig.visibleArms.R.filter(s=>s.waveHand);
+    // The palm turn also squeezes the outer trim. Allow two source
+    // pixels (less than one display pixel at the 1120 px fit).
+    assert.ok(waveCuffGap(raised)<2,'cuff split during palm turn');
+    for (const set of raised) {
+      const [ax,ay,b] = set.handoff;
+      const [jx,jy] = projected(set.layers[1],...set.waveHand.cuff);
+      near(ax*jx+ay*jy+b,0,.1);
+    }
+  }
+  console.log('Wave maximum cuff gap across 40 blend samples: '+maxGap.toFixed(2)+' px.');
+  console.log('Wave minimum finger overlap across 40 blend samples: '+(100*minimum).toFixed(1)+'%.');
+}
+if (['armR_wave','armR_wave_in','armR_wave_out'].every(pose=>rig.armSets.some(s=>s.pose===pose))) {
+  waveFrames(rig);
+  checkWaveHands();
+}
+for (const [ms,from,to] of [[360,'armR_wave','armR_wave_out'],[640,'armR_wave_out','armR_wave_in'],
+  [920,'armR_wave_in','armR_wave_out'],[2360,'armR_wave_out','armR_wave']]) {
+  const i = ms/10;
+  near(frames[i-5][from],1);
+  near(frames[i][from],.5);
+  near(frames[i][to],.5);
+  near(frames[i+5][to],1);
+}
+const partial = syntheticRig([...extra,...waveIn,...waveOut.slice(0,2)]);
+const single = new Animator(partial.armSets);
+single.play('Wave');
+for (const t of [.53,.81,1.2,2.04]) {
+  const p = single.frame(defaults,manual,null,t-single.time);
+  assert.deepEqual(p.poses,{armR_wave:1});
+  if (t===.81) assert.ok(p.elbowR>9 && p.wristR>11);
+}
+// Interrupt halfway through a switch. Preserve both weights and fade a
+// third target in while one articulated arm carries the hand between poses.
+const interrupted = new Animator(complete.armSets);
+interrupted.play('Wave');
+const middle = interrupted.frame(defaults,manual,null,.64);
+interrupted.play('Welcome');
+assert.deepEqual(interrupted.frame(defaults,manual,null,0),middle);
+const overlap = interrupted.frame(defaults,manual,null,.12);
+near(overlap.poses.armR_wave_out,.25);
+near(overlap.poses.armR_wave_in,.25);
+near(overlap.poses.armsOpen,.5);
+complete.update(overlap,{});
+for (const side of ['L','R']) {
+  const hand = complete.visibleArms[side][0].layers[2];
+  near(hand.opacity[0],1);
+  assert.notDeepEqual(hand.data,hand.rest);
+}
+
+// Synthetic analyser data avoids opening a microphone during tests.
+const mic = new LipSync();
+const spectrum = new Uint8Array(1024);
+const wave = new Float32Array(2048);
+spectrum[9] = 180;
+assert.equal(vowel(spectrum,25),2);
+spectrum[9] = 0;
+spectrum[85] = 200;
+assert.equal(vowel(spectrum,25),1);
+Object.assign(mic,{stream:{},context:{sampleRate:51200},spectrum,wave,
+  open:0,form:0,held:0,target:0,floor:.005,
+  analyser:{fftSize:2048,getFloatTimeDomainData(){},getByteFrequencyData(){}}});
+assert.equal(mic.sample(.016).open,0);
+for (let i=0;i<wave.length;i++) wave[i] = .14*Math.sin(i*.25);
+for (let i=0;i<18;i++) mic.sample(1/60);
+assert.ok(mic.open>.8 && mic.form>.9);
+wave.fill(0);
+for (let i=0;i<60;i++) mic.sample(1/60);
+assert.equal(mic.sample(.016).open,0);
+function checkSpeech() {
+  const actor = new Animator();
+  // Hold the vowel: the silent chatter has its own check above.
+  actor.chatter = false;
+  actor.select('Happy talk');
+  const silence = actor.frame(defaults,manual,mic.sample(.016),.5);
+  assert.equal(silence.mouthOpen,0);
+  assert.equal(silence.eyeSmile,1);
+  assert.equal(actor.frame(defaults,manual,null,0).mouthOpen,1);
+  const peaks = [[750,1250],[300,2350],[350,950],[525,2050],[500,1000]];
+  // Measure the painted lips, independently of the registration pins.
+  const mouths = vowels.map(v => layers['mouth_'+v]);
+  const ink = mouths.map(pixels);
+  function lipBox(i) {
+    const box = [190,145,0,0];
+    raster(mouths[i],744,503,190,145,(j,k) => {
+      const x=j%190, y=Math.floor(j/190);
+      if (y<27 || y>100 || x<34 || x>145 || ink[i][k+1]>178 || ink[i][k+3]<100) return;
+      box[0]=Math.min(x,box[0]); box[1]=Math.min(y,box[1]);
+      box[2]=Math.max(x,box[2]); box[3]=Math.max(y,box[3]);
+    });
+    assert.ok(box[2]>box[0] && box[3]>box[1]);
+    return box;
+  }
+  let gap = 0;
+  wave.fill(.15);
+  function speak(i) {
+    spectrum.fill(0);
+    const [a,b] = peaks[i];
+    spectrum[a/25] = 205;
+    spectrum[b/25] = 184;
+    return mic.sample(.02);
+  }
+  for (const from of vowels.keys()) for (const to of vowels.keys()) {
+    if (from===to) continue;
+    const half = vowels.map((_,i) => i===from || i===to ? .5 : 0);
+    rig.update({...neutral,mouthOpen:1,vowelWeights:half},{});
+    const a=lipBox(from), b=lipBox(to);
+    gap = Math.max(gap,...a.map((v,i)=>Math.abs(v-b[i])));
+    mic.reset();
+    for (let i=0;i<20;i++) speak(from);
+    assert.equal(mic.weights[from],1);
+    assert.equal(speak(to).form,from,'unstable form changed on a single frame');
+    for (let i=0;i<15;i++) {
+      const voice = speak(to);
+      near(voice.weights.reduce((sum,w)=>sum+w,0),1);
+      if (i===2) assert.ok(voice.weights[from]>0 && voice.weights[to]>0);
+      const pose = actor.frame({...defaults,angleX:12,angleZ:-12,angleY:12},manual,voice,.02);
+      rig.update(pose,{});
+      for (const j of vowels.keys()) {
+        const l = layers['mouth_'+vowels[j]];
+        if (j!==from && j!==to) assert.equal(l.opacity[0],0,'unrelated vowel visible');
+        if (l.opacity[0]) checkTriangles(l,'lip-sync',i);
+      }
+    }
+    assert.equal(mic.weights[to],1);
+  }
+  actor.play('Greet');
+  const greeting = actor.frame(defaults,manual,speak(4),.8);
+  assert.equal(greeting.eyeSmile,1);
+  assert.equal(greeting.smile,0);
+  assert.equal(actor.frame(defaults,manual,null,0).smile,1);
+  assert.ok(gap<=2,'vowel outlines split by '+gap+' px');
+  console.log('Passed 20 speech transitions, Happy talk rests and Greet recovery. Maximum midpoint lip edge gap: '+gap+' px.');
+}
+checkSpeech();
+await checkTimeline(rig);
+await import('./camera.mjs');
+console.log('Passed rigid arm lengths, joint coverage, Greet, Welcome, keyform sequences, moving pose fades, neutral mesh, eyelids, gaze, vowels, expressions, motion geometry and synthetic audio checks.');
