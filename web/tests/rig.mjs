@@ -1653,6 +1653,11 @@ function checkSplitParts() {
   const at = (l,x,y) => 4*((y-l.y)*l.w+x-l.x);
   const original = acc.pixels.slice(), stockings = legs.pixels.slice();
   separateParts(parts);
+  // The same loose tip is drawn on both sides of the face in z order.
+  // Only the front copy should pass over the rear curls during yaw.
+  const loop = parts.hair_back_L, front = layers.hair_front_L;
+  assert.ok(pixels(loop)[at(loop,484,531)+3]>160 && pixels(front)[at(front,484,531)+3]>160);
+  assert.equal(loop.pixels[at(loop,484,531)+3],0);
   for (const [l,x,outer] of [[parts.hair_back_L,299,218],[parts.hair_back_R,1362,1454]]) {
     const source = pixels(l);
     const cut = at(l,x,1575)+3;
@@ -1943,6 +1948,45 @@ function checkSkullTurn() {
 }
 checkSkullTurn();
 
+// Horizontal displacements measured on ART-02, before the live springs.
+// Test the rendered triangles, including the nose's local texture shift.
+function checkTurnPaintings() {
+  const marks = [
+    // layer, neutral x/y, left/right travel, allowed registration error
+    ['iris_L',737,431,-45,67,4], ['iris_R',933,430,-56,57,5],
+    ['brow_L',727,337,-45,73,9], ['brow_R',930,337,-53,65,12],
+    ['mouth',806,559,-49,63,7], ['mouth',871,559,-53,61,8],
+    ['face',839,642,-47,54,7], ['earring_R',1008,583,-22,14,2],
+    ['hair_front_L',476,399,-3,35,3], ['hair_side_R',606,466,-21,51,4],
+    ['hair_braid',1034,299,-22,33,6], ['hair_acc',1115,924,-6,0,3],
+    ['hair_crescent',1038,221,-23,37,2], ['hair_ribbon',1106,266,-19,16,2],
+    ['hair_ribbon',1193,581,-16,-13,4]
+  ];
+  let previous;
+  for (let angleX=-12;angleX<=12;angleX++) {
+    rig.update({...neutral,angleX},{});
+    const tip = projectedX(layers.face,837+rig.noseOffset,509);
+    if (previous!=null) assert.ok(tip>previous && tip-previous<9,'nose paint jumped at '+angleX);
+    previous = tip;
+    if (!angleX) near(rig.noseOffset,0);
+    if (Math.abs(angleX)!==12) continue;
+    near(tip,angleX<0 ? 760 : 929,2);
+    for (const [name,x,y,left,right,tolerance] of marks) {
+      const delta = projectedX(layers[name],x,y)-x;
+      assert.ok(Math.abs(delta-(angleX<0 ? left : right))<tolerance,
+        name+' at '+angleX+' moved '+delta+' px');
+    }
+  }
+  rig.update({...neutral,angleX:12,angleY:12},{});
+  const [x,y] = projected(layers.lash_upper_R,1022,423);
+  const [u,v] = projected(layers.face,1025,417), [a,b] = projected(layers.face,1014,450);
+  const clearance = u+(a-u)*(y-v)/(b-v)-x;
+  assert.ok(clearance>10,'lash crowded the ear');
+  console.log('ART-02 landmarks passed. Down-right lash clearance '+clearance.toFixed(2)+' px.');
+  rig.update(neutral,{});
+}
+checkTurnPaintings();
+
 function checkLookAround() {
   const actor = new Animator(rig.armSets);
   actor.play('Look around');
@@ -2150,7 +2194,7 @@ function traceDraw(model,pose) {
   const clearPlane = [0,0,0,0];
   let handoff = clearPlane;
   let cut = clearPlane, expectedSum;
-  let starCenters, starSweep, jawShadow;
+  let starCenters, starSweep, jawShadow, noseOffset;
   const arms = Object.values(model.visibleArms).filter(sets=>sets.length>1);
   const pending = arms.flat();
   const parts = [];
@@ -2176,7 +2220,7 @@ function traceDraw(model,pose) {
       if (key==='mode') mode=n;
       if (key==='bangs') sampler=n;
     },
-    uniform1f(){}, uniform2f(key,x,y){
+    uniform1f(key,n){ if (key==='noseOffset') noseOffset=n; }, uniform2f(key,x,y){
       if (key==='jawShadow') jawShadow=[x,y];
       else { opacity=x; over=y; }
     },
@@ -2227,6 +2271,7 @@ function traceDraw(model,pose) {
         return;
       }
       assert.equal(mode,bound.group==='head' ? 5 : 0,'shadow on '+bound.name);
+      if (mode===5 || bound.cut) assert.equal(noseOffset,model.noseOffset,'stale nose registration');
       if (mode===5) {
         assert.deepEqual(jawShadow,bound.profile || bound===model.byName.face ? model.jawShadow : [0,0]);
       }
@@ -2280,7 +2325,7 @@ function traceDraw(model,pose) {
     gl,rig:model,targets:['sum','arm'].map(buffer=>({buffer,image:buffer})),
     fringe:{image:'fringe',buffer:'fringe'},
     u:{handoff:'handoff',faceCut:'faceCut',starCenters:'starCenters',starSweep:'starSweep',
-      mode:'mode',bangs:'bangs',fringe:'fringe',jawShadow:'jawShadow'},
+      mode:'mode',bangs:'bangs',fringe:'fringe',jawShadow:'jawShadow',noseOffset:'noseOffset'},
     background:{},canvas:{width:960,height:1120},resize(){}
   });
   renderer.resetCamera();

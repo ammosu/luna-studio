@@ -42,6 +42,7 @@ uniform sampler2D eyeWhite;
 uniform sampler2D bangs;
 uniform vec4 fringe;
 uniform vec2 jawShadow;
+uniform float noseOffset;
 uniform vec4 maskRect;
 uniform float maskWeight;
 uniform bool mouthPatch;
@@ -85,6 +86,11 @@ void main(){
   vec2 uv = tex;
   float bias = 0.;
   if (mode == ${skinPass}) {
+    // Shift the paint and the matching hole in each expression.
+    // Keep the iris, tears and lip contour at their original UVs.
+    float shift = noseOffset*smoothstep(470.,482.,skin.y)*(1.-smoothstep(516.,534.,skin.y));
+    float weight = 1.-smoothstep(10.,94.,abs(skin.x-837.-shift));
+    uv.x -= shift*weight/float(textureSize(art,0).x);
     // Only the interior of the painted neck. Keep the jaw ink, both
     // outlines and the overlap below the lace at their original UVs.
     float d = skin.x-838.;
@@ -99,10 +105,14 @@ void main(){
     offset.y = min(offset.y,max(0.,skin.y-edge));
     uv -= offset / vec2(textureSize(art,0));
     // At a steep diagonal the mip filter can average away the entire
-    // jaw stroke. Keep some of the finer mip only along that stroke.
-    float line = abs(skin.y+.51*abs(d)-643.);
-    bias = -.8*(1.-smoothstep(3.,10.,line))*(1.-smoothstep(75.,115.,abs(d)))
-            *smoothstep(0.,7.,jawShadow.y);
+    // jaw stroke. Widen that stroke around its measured curve and
+    // keep some of the finer mip, leaving the neck shadow alone.
+    float side = abs(d);
+    float line = skin.y+.35*side+.002*side*side-643.;
+    float dip = smoothstep(0.,7.,jawShadow.y)*(1.-smoothstep(72.,100.,side));
+    float ink = dip*(1.-smoothstep(3.,11.,abs(line)));
+    uv.y -= .38*line*ink/float(textureSize(art,0).y);
+    bias = -.6*ink;
   }
   vec4 pixel = texture(art,uv,bias);
   if (mode == ${maskPass}) {
@@ -124,6 +134,20 @@ void main(){
       color = pixel * ink * opacity.y * texture(bangs,hairUV).a;
     }
     return;
+  }
+  if (faceCut.w > 0.) {
+    // Carry the single opening through the blush. Crossfade just the
+    // borders of this strip so the diagonal hatching stays straight.
+    float band = smoothstep(469.,483.,skin.y)*(1.-smoothstep(513.,533.,skin.y));
+    float shift = noseOffset*(1.-smoothstep(10.,102.,abs(skin.x-837.-noseOffset)));
+    vec2 cheekUV = tex-vec2(shift/float(textureSize(art,0).x),0.);
+    pixel = mix(pixel,texture(art,cheekUV),band);
+  }
+  if (faceCut.w > 0. || mouthPatch) {
+    // The expression follows the mouth while the far jaw rolls
+    // into the neck. Release its lower corners before the outline.
+    float lower = skin.y+.56*abs(skin.x-838.);
+    pixel *= 1.-smoothstep(0.,15.,abs(noseOffset))*smoothstep(551.,574.,skin.y)*smoothstep(602.,618.,lower);
   }
   if (faceCut.w > 0.) {
     // Neutral canvas coordinates stay registered as the mesh turns and
@@ -262,7 +286,7 @@ export class Renderer {
     const prog = program(gl);
     this.u = {};
     for (const key of ['view','mode','opacity','handoff','maskRect','maskWeight','mouthPatch','faceCut',
-      'starCenters','starSweep','pointSize','blush','eyeWhite','bangs','fringe','jawShadow']) {
+      'starCenters','starSweep','pointSize','blush','eyeWhite','bangs','fringe','jawShadow','noseOffset']) {
       this.u[key] = gl.getUniformLocation(prog,key);
     }
     gl.uniform1i(this.u.eyeWhite,1);
@@ -523,6 +547,7 @@ export class Renderer {
       gl.bufferSubData(gl.ARRAY_BUFFER,0,l.data);
     }
     this.fringeMask(p,viewport);
+    gl.uniform1f(u.noseOffset,rig.noseOffset);
     if (rig.stars) gl.uniform4f(u.starCenters,...rig.stars.centers);
     else gl.uniform4f(u.starSweep,0,0,0,0);
     // Keep the painted resting lashes intact. Engage the alpha mask over

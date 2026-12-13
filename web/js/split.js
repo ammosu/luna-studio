@@ -133,6 +133,17 @@ function fitShoulders(torso,neck,upperL,upperR) {
 // Feather just those cuts into the complete curls on hair_back_center.
 // The outer ringlets exist only on the side crops.
 function clearCurlEdge(l) {
+  // The back-left cutout repeats the entire loop in the temple lock.
+  // Its lower tip peels away during yaw. Keep the complete rear layer
+  // underneath and let the foreground crops own this loop.
+  if (l.name==='hair_back_L') {
+    for (let y=330;y<620;y++) {
+      const fade = smooth(330,400,y)*(1-smooth(585,620,y));
+      for (let x=430;x<590;x++) {
+        l.pixels[index(l,x,y)+3] *= 1-fade*(1-smooth(540,590,x));
+      }
+    }
+  }
   for (let y=1350;y<1650;y++) {
     const edge = 322-.29*(y-1500);
     const weight = smooth(1350,1410,y);

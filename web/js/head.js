@@ -10,7 +10,7 @@ const grid = new Map([
 
 // Release the sides into the neck before the chin. Spread the bend over
 // the cheek as well, so the ink doesn't turn a corner just above the lace.
-export const jawFollowX = (dx,y) => 1-smooth(591,729,y+Math.min(22,.28*Math.abs(dx-7)));
+export const jawFollowX = (dx,y) => 1-smooth(590,729,y+Math.min(18,.18*Math.abs(dx-7)));
 export const jawFollowY = (dx,y) => (1-smooth(592,731,y+Math.min(28,.31*Math.abs(dx-7))))*
   (1-smooth(130,228,Math.abs(dx))*smooth(408,602,y));
 
@@ -36,7 +36,7 @@ export function neckChain(body,[hx,hy],lean,roll,[yaw,pitch]) {
     const w = neckWeight(y);
     // The front of the neck travels farther than its axis. Apply this
     // only to the released part of the jaw, in the torso's frame.
-    const twist = 16*yaw*smooth(730,590,y);
+    const twist = 13*yaw*smooth(730,590,y);
     return [bx+ox*w+c*twist,by+oy*w+s*twist];
   }
   function head(x,y) {
@@ -56,38 +56,42 @@ export function proceduralTurn(yaw,pitch,views) {
   return [yaw,pitch];
 }
 
-// Horizontal section of the face, in projected pixels at full yaw. Keep
-// the eye sockets relatively flat and let the cheeks recede more quickly
-// toward the jaw. All crops share the same surface in canvas coordinates.
-function faceDepth(dx,y) {
-  const distance = Math.abs(dx);
-  const socket = 44 - .00048*Math.min(215,distance)**2 - 10*smooth(125,220,distance);
-  const jaw = 4 + 40*(1-smooth(48,170,distance));
-  const nose = 6*(1-smooth(0,65,distance))*smooth(450,494,y)*(1-smooth(494,550,y));
-  return mix(socket,jaw,smooth(435,630,y)) + nose;
+// ART-02, screen left / right. Positions are relative to the head pivot,
+// which already travels 2.4 px. Interpolate the odd (depth) and even
+// (foreshortening) terms separately for a continuous velocity through zero.
+// The reference rolls neither the eye plane nor the chin.
+function studTravel(dx,yaw) {
+  // The right ring lands at x=986 / 1022. The other ring is almost
+  // hidden in the left turn, then comes out from under the curl.
+  return dx>0 ? 16-4*yaw : 14+9*yaw;
 }
 
-// Horizontal travel of the studs and hair clip at full yaw in source px.
-const stud = -6, clip = 14;
-
 function faceTurn(dx,y,yaw,eye,feature) {
-  const d = Math.abs(dx);
-  const base = faceDepth(dx,y)-.07*yaw*dx;
-  if (feature) {
-    if (!eye) return base;
-    // Spread the shortening across the socket to preserve the lash tip.
-    // The lower center of a painted expression shares the live lip mesh.
-    const mouth = smooth(465,525,y)*(1-smooth(56,116,d));
-    return mix(44-.087*d-10*smooth(128,212,d)-.09*yaw*dx,base,mouth);
+  const x = dx-5, d = Math.abs(x);
+  // Both corners of the mouth and every vowel share the same plane.
+  const lips = 51+1.8*yaw-.048*yaw*x;
+  if (eye) {
+    // Far eyes in ART-02 are about four fifths of the frontal width.
+    // Spread that reduction across the socket, then tuck the wing under
+    // the temple. Use the same curve on the live and painted drawings.
+    const far = smooth(-1,1,yaw*clamp(x/50,-1,1));
+    const socket = 55+5*yaw+8*far-.078*d-.102*yaw*x-8*smooth(126,205,d);
+    return mix(socket,lips,smooth(452,489,y)*(1-smooth(45,107,d)));
   }
-  // Turn the upper ear into the temple and the stud away from the cheek.
-  // Carry the cheek around a wider arc below the ear so the far jaw
-  // doesn't pinch where the lower face starts to follow the neck.
-  const shortening = .022*yaw*dx;
-  const ear = mix(6,stud,smooth(398,505,y))-shortening;
-  const temple = mix(base,ear,smooth(55,166,d)*smooth(190,360,y));
-  const jaw = mix(44,stud,smooth(4,173,d))-shortening;
-  return mix(temple,jaw,smooth(460,530,y)*smooth(0,55,d));
+  if (feature) return lips;
+
+  // The upper ear turns into the temple, while the lower lobe stays on
+  // its stud. The moving jaw and neck share this entire cross section.
+  const ear = studTravel(dx,yaw);
+  const lift = 1-smooth(428,507,y);
+  const far = smooth(-.3,1,yaw*Math.sign(x));
+  const temple = ear + (2+21*far)*lift;
+  // Roll the far ear behind the cheek above its attachment.
+  const fold = far*smooth(164,237,d)*(.22+.78*lift);
+  const nose = 7*(1-smooth(10,76,d))*smooth(450,490,y)*(1-smooth(510,550,y));
+  const center = 49.5+(12+2*yaw)*smooth(548,640,y)*(1-smooth(0,128,d));
+  const rim = temple-29*fold;
+  return mix(center,rim,smooth(0,180,d)) + nose;
 }
 
 function cubic(a,b,c,d,t) {
@@ -95,43 +99,46 @@ function cubic(a,b,c,d,t) {
   return s*s*s*a + 3*s*t*(s*b+t*c) + t*t*t*d;
 }
 
-// The same locks occur in several crops, sometimes on opposite sides of
-// the face in draw order. Fit the crown in canvas space. Each cubic Bezier
-// row runs from the part to the outside of the skull. The four rows give
-// horizontal travel in source px at full yaw before cosine shortening.
+// In ART-02 the moon and knot move together but the ornament turns
+// edge-on toward screen right. Keep the star on hair_acc inside the moon.
+function clipTravel(dx,yaw) {
+  return 15-2*yaw-(.18+.12*yaw)*(dx-274);
+}
+
+// Fit all overlapping locks to one crown. ART-02's part moves -34 / +55
+// and the left temple lock moves -31 / +60. Keep the center lock closer
+// to its roots than the paintings so it clears both live inner corners.
 function hairTurn(dx,y,yaw,pitch,layer) {
   if (!yaw) return 0;
-  if (layer.name==='earring_R') return yaw*(stud-.022*yaw*dx);
+  if (layer.name==='earring_R') return yaw*studTravel(dx,yaw);
   if (layer.name==='hair_crescent' || layer.name==='hair_ribbon') {
-    return yaw*(clip-.022*yaw*dx);
+    return yaw*clipTravel(dx,yaw);
   }
-  const d = Math.abs(dx);
-  const u = clamp(d/330), v = clamp((y+24*pitch)/600);
+  const u = clamp(Math.abs(dx)/360), v = clamp((y+12*pitch)/600);
+  const left = dx<0;
   let depth = cubic(
-    cubic(34,36, 0, -9,u),
-    cubic(49,52,14,-15,u),
-    cubic(39,44,11,-22,u),
-    cubic(32,38, 0,-25,u),v);
-  let width = dx;
+    cubic(33,32, 8, 0,u),
+    cubic(51,57,23, 2,u),
+    cubic(40,60,39, left ? 24 : -8,u),
+    cubic(34,48,29, left ? 15 : -9,u),v);
+  // The large loop to screen left advances about 34 px in one painting
+  // but hardly moves in the other. Ease that asymmetry out at the part.
+  const side = left ? 17*yaw : -10+4*yaw;
+  depth += side*smooth(0,230,Math.abs(dx))*smooth(0,300,y);
   if (layer.back) {
-    // Beyond the skull the long curls pass behind the shoulders.
-    // Let the ends hang free instead of spinning the entire hairstyle.
-    const behind = smooth(155,650,y)*smooth(120,285,d);
-    depth = mix(depth,-32,behind)*(1-.85*smooth(780,1780,y));
-    width *= 1-smooth(410,950,y);
+    const behind = smooth(left ? 475 : 190,625,y)*smooth(120,285,Math.abs(dx));
+    depth = mix(depth,-30,behind)*(1-.85*smooth(780,1780,y));
   } else {
-    const fall = smooth(420,850,y);
-    depth = mix(depth,22,fall)*(1-.65*smooth(940,1410,y));
-    width *= 1-.75*fall;
+    // The braid above the ear turns with the skull. At the tie ART-02
+    // shows just -6 / 0 px of travel. Leave the rest to the spring.
+    const fall = smooth(310+135*smooth(0,105,-dx),670,y)*smooth(70,180,Math.abs(dx));
+    depth = mix(depth,2-3*yaw,fall)*(1-.65*smooth(940,1410,y));
     if (layer.name==='hair_acc') {
-      // One crop carries the left earring, the star inside the crescent
-      // and the braid tie. Blend only in the empty space between them.
-      const right = smooth(-96,154,dx);
-      depth = mix(stud,mix(clip,depth,smooth(255,570,y)),right);
-      width = mix(dx,width,right);
+      const clip = mix(clipTravel(dx,yaw),depth,smooth(255,570,y));
+      depth = mix(studTravel(dx,yaw),clip,smooth(-96,154,dx));
     }
   }
-  return yaw*(depth-.022*yaw*width);
+  return yaw*depth;
 }
 
 // Vertical travel at full pitch, in source pixels. Depth moves the nose
@@ -181,7 +188,7 @@ export function headTurn(x,y,[hx,hy],yaw,pitch,views,layer,back=0,
   if (eye) {
     if (fallbackPitch>0) tx -= Math.sign(dx)*13*fallbackPitch*smooth(108,198,Math.abs(dx));
     // The exposed right wing grazes the ear early in a rightward turn.
-    tx -= 8*smooth(0,.45,fallbackYaw)*smooth(125,193,dx);
+    tx -= 7*smooth(0,.32,fallbackYaw)*smooth(125,193,dx);
   }
   for (const view of views) {
     for (const [cx,cy,ox,oy,r] of view.headPins) {

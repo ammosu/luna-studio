@@ -262,6 +262,10 @@ export class Rig {
     const yaw = clamp(p.angleX/12,-1,1), pitch = clamp(p.angleY/12,-1,1), roll = p.angleZ*rad;
     const views = blendHead(this.byName.face,this.headViews,yaw,pitch);
     const fallback = proceduralTurn(yaw,pitch,views);
+    // ART-02's nose stroke lands at x=760 / 929, well ahead of the
+    // bridge. On the fitted skin these points sample x=816 / 877. Keep
+    // the extra relief local to the paint so it cannot pull on the lids.
+    this.noseOffset = fallback[0]*(30.5+9.5*yaw);
     // Sample the painted V toward the turn so the shadow falls on the
     // trailing side of the neck. On a tilt it stays under the jaw.
     this.jawShadow = [18*fallback[0]-32*Math.sin(roll), 7*fallback[1]];

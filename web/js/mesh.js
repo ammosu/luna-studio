@@ -12,11 +12,14 @@ function resolution(layer) {
   if (layer.group === 'eye' && layer.variant) return [Math.ceil(layer.w / 10), 8];
   if (layer.group === 'mouth' && layer.variant) return [32, 24];
   if (layer.group === 'arm') return [Math.ceil(layer.w / 16), Math.ceil(layer.h / 16)];
-  if (layer.group === 'hair') return [Math.max(10, Math.ceil(layer.w / 86)), Math.max(12, Math.ceil(layer.h / 64))];
+  // Preserve the matched rows through the braid tie. Sample the other
+  // locks more closely around the part and the loop over the temple.
+  if (layer.name === 'hair_acc' || layer.name === 'hair_braid') return [10, Math.ceil(layer.h / 64)];
+  if (layer.group === 'hair') return [Math.max(10, Math.ceil(layer.w / 56)), Math.max(12, Math.ceil(layer.h / 46))];
   // Match the triangle spacing across the overlapping neck outlines
-  // (about 16 x 21 source pixels). All fitted heads share the face grid.
-  if (layer.group === 'head') return [28, 30];
-  if (layer.name === 'neck') return [44, 22];
+  // (about 13 x 15 source pixels). All fitted heads share the face grid.
+  if (layer.group === 'head') return [36, 40];
+  if (layer.name === 'neck') return [56, 30];
   // The fitted ART-01 paint uses the same UVs as the resting bodice.
   if (layer.name === 'torso' || layer.torsoView) return [36, 42];
   if (layer.group === 'body') return [16, 20];

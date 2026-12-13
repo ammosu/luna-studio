@@ -142,7 +142,11 @@ On each long lock and the ribbon, the tip responds to the movement of the bend a
 
 ## Optional head views
 
-With automatic motion off, drag **Yaw** slowly through zero. Follow the parting above the center bang, then watch the curls behind the shoulders move the opposite way. In `js/head.js`, `hairTurn` samples a 4×4 Bézier surface in source coordinates so the overlapping crown and braid crops turn together. The longer locks ease away from this surface below the ears. Compare the [yaw sweep](./_review/yaw-2351/after.png) and [four diagonals](./_review/yaw-2351/diagonals.png).
+The [ART-02 comparison](./_review/yaw-0016/fit.webp) shows the painted references above the live layers. The two turns have different silhouettes. Watch the loose loop on the left move inward as the crescent narrows on the right. The knot follows the braid near the temple, while the lower tie stays close to the shoulder. Compare [Shake head before and after](./_review/yaw-0016/shake.webp).
+
+The two paintings supply measurements only. The eyes, brows and mouth still use their own meshes. The skin shader moves the nose stroke and highlight farther than the bridge and shifts the opening in the expression paint with them. In a level turn, the stroke is near x=760 on the left and x=929 on the right. Check **Shy** for continuous blush, then **Sparkle** for [a single lash through closure](./_review/yaw-0016/blink.webp).
+
+With automatic motion off, drag **Yaw** slowly through zero. Follow the parting above the center bang, then watch the curls behind the shoulders move the opposite way. In `js/head.js`, `hairTurn` samples a 4×4 Bézier surface in source coordinates so the overlapping crown and braid crops turn together. The longer locks ease away from this surface below the ears. Compare the [yaw sweep](./_review/yaw-0016/after.webp) and [four diagonals](./_review/yaw-0016/diagonals.webp).
 
 Luna blends eight painted angles with the center face. At load time, `js/face-fit.js` maps each drawing's skin onto the center face using rows of measured landmarks from forehead to chin. The two cheeks scale independently around the nose. The right-down source faces left, so the loader reads its skin in reverse. The drawings share one moving jaw, both ears and the neck overlap. The live mesh supplies perspective for the face, eyes, brows, mouth and fringe.
 
