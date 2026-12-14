@@ -257,6 +257,15 @@ export function headTurn(x,y,[hx,hy],yaw,pitch,views,layer,back=0,
   const registered = (feature ? 30 : 12 + 17*(1-across*across)) - compression;
   let tx = dx + (yaw-fallbackYaw)*registered;
   if (fallbackYaw) tx += fallbackYaw*faceTurn(dx,y,yaw,eye,feature);
+  if (field?.lift && !feature && y>495 && y<663) {
+    // ART-08 widens the jaw most between the ear and the chin.
+    // Give both neck crops the same turn and leave the collar anchored.
+    const cheek = smooth(495,560,y)*(1-smooth(625,663,y));
+    const side = x-839;
+    const far = smooth(0,1,fallbackYaw*clamp(side/70,-1,1));
+    const width = 10-17*far*(1-smooth(545,613,y));
+    tx += field.lift*cheek*width*clamp(side/51,-1,1)*(1-smooth(115,163,Math.abs(side)));
+  }
   // Looking down brings the eye corners onto the narrower part of the
   // cheek. Keep the lash tips inside the ear line across all eye crops.
   if (eye) {

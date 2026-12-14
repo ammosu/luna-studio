@@ -39,7 +39,9 @@ export function connectPad(button, x, y) {
   const axes = [x,y];
   function sync() {
     for (const [i,input] of axes.entries()) {
-      const ratio = (input.valueAsNumber-input.min)/(input.max-input.min);
+      // Keep neutral at the crosshair even when pitch has more room up.
+      const value = input.valueAsNumber;
+      const ratio = .5+.5*value/(value<0 ? -input.min : +input.max);
       button.style.setProperty(i ? '--y' : '--x',ratio*100+'%');
     }
     button.setAttribute('aria-label',button.title+' · '+axes.map(input => input.getAttribute('aria-valuetext')).join(', '));
@@ -52,11 +54,14 @@ export function connectPad(button, x, y) {
     input.valueAsNumber = +(min + steps*step).toFixed(6);
     input.dispatchEvent(new Event('input',{bubbles:true}));
   }
+  function fromCenter(input,t) {
+    set(input,t*(t<0 ? -input.min : +input.max));
+  }
   function move(event) {
     const {left,top,width,height} = button.firstElementChild.getBoundingClientRect();
     if (!width || !height) return;
-    set(x,+x.min + (event.clientX-left)/width*(x.max-x.min));
-    set(y,+y.min + (event.clientY-top)/height*(y.max-y.min));
+    fromCenter(x,2*(event.clientX-left)/width-1);
+    fromCenter(y,2*(event.clientY-top)/height-1);
   }
   let pointer = null;
   button.onpointerdown = event => {

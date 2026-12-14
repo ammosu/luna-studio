@@ -76,7 +76,14 @@ filter.accept(readFace(result(28,-30,-39,{
   eyeLookUpRight:1, mouthPucker:1
 })),520);
 const other = filter.sample(530,1);
-for (const key of ['angleX','angleY','angleZ']) near(other[key],-12,.001);
+for (const key of ['angleX','angleZ']) near(other[key],-12,.001);
+near(other.angleY,-20,.001);
+const lift = new FaceFilter();
+lift.accept(readFace(result()),0);
+lift.accept(readFace(result(0,-20)),10);
+near(lift.sample(20,1).angleY,-15.64,.001);
+lift.accept(readFace(result(0,30)),30);
+near(lift.sample(40,1).angleY,12,.001);
 assert.ok(other.eyeOpenL>.99 && other.eyeOpenR<.01);
 assert.ok(other.eyeBallX<-.99 && other.eyeBallY<-.99 && other.vowelWeights[2]>.99);
 

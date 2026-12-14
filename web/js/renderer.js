@@ -43,6 +43,8 @@ uniform sampler2D eyeWhite;
 uniform sampler2D bangs;
 uniform vec4 fringe;
 uniform vec2 jawShadow;
+uniform vec4 jawLeft;
+uniform vec4 jawRight;
 uniform float noseOffset;
 uniform float earSlide;
 uniform float ringCut;
@@ -107,15 +109,21 @@ void main(){
     float edge = 649.-.44*abs(d-offset.x);
     offset.y = min(offset.y,max(0.,skin.y-edge));
     uv -= offset / vec2(textureSize(art,0));
-    // At a steep diagonal the mip filter can average away the entire
-    // jaw stroke. Widen that stroke around its measured curve and
-    // keep some of the finer mip, leaving the neck shadow alone.
-    float side = abs(d);
-    float line = skin.y+.35*side+.002*side*side-643.;
-    float dip = smoothstep(0.,7.,jawShadow.y)*(1.-smoothstep(72.,100.,side));
-    float ink = dip*(1.-smoothstep(3.,11.,abs(line)));
-    uv.y -= .38*line*ink/float(textureSize(art,0).y);
-    bias = -.6*ink;
+    // Restore the original stroke width along the compressed side.
+    // Interpolate the probes in rest space, including across the tip.
+    float dx = skin.x-839.;
+    float side = abs(dx);
+    float line = skin.y+.414*side+.0014*side*side-644.;
+    vec4 widths = mix(jawLeft,jawRight,smoothstep(-10.,10.,dx));
+    vec3 weights = clamp((side-vec3(10.,34.,58.))/24.,0.,1.);
+    float scale = widths.x+dot(widths.yzw-widths.xyz,weights);
+    float dip = smoothstep(0.,5.,jawShadow.y)*(1.-smoothstep(78.,112.,side));
+    float ink = dip*(1.-smoothstep(5.,14.,abs(line)));
+    // Leave 25% extra width for the dip. At fit zoom the original
+    // three-pixel stroke approaches a single screen pixel.
+    float correction = (1.-.8*scale)*ink;
+    uv.y -= correction*line/float(textureSize(art,0).y);
+    bias = -.75*ink;
   }
   vec4 pixel = texture(art,uv,bias);
   if (mode == ${earPass}) {
@@ -333,7 +341,7 @@ export class Renderer {
     this.u = {};
     for (const key of ['view','mode','opacity','handoff','maskRect','maskWeight','mouthPatch','faceCut',
       'starCenters','starSweep','pointSize','blush','eyeWhite','bangs','fringe','jawShadow','noseOffset',
-      'earSlide','ringCut']) {
+        'earSlide','ringCut','jawLeft','jawRight']) {
       this.u[key] = gl.getUniformLocation(prog,key);
     }
     gl.uniform1i(this.u.eyeWhite,1);
@@ -597,6 +605,8 @@ export class Renderer {
       gl.bufferSubData(gl.ARRAY_BUFFER,0,l.data);
     }
     this.fringeMask(p,viewport);
+    gl.uniform4f(u.jawLeft,...rig.jawScale[0]);
+    gl.uniform4f(u.jawRight,...rig.jawScale[1]);
     gl.uniform1f(u.noseOffset,rig.noseOffset);
     if (rig.stars) gl.uniform4f(u.starCenters,...rig.stars.centers);
     else gl.uniform4f(u.starSweep,0,0,0,0);

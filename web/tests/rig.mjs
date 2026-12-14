@@ -1842,7 +1842,7 @@ function checkProceduralPitch(rig) {
   let previous, studGap=0, maskGap=0, clearance=Infinity;
   // ART-04 covers 47 px between +4 and +12. Sample half degrees to
   // catch a jump through either pitch key as well as the deeper dip.
-  for (let angleY=-12;angleY<=12;angleY+=.5) {
+  for (let angleY=-20;angleY<=12;angleY+=.5) {
     rig.update({...neutral,angleY},{});
     const nose = travel(face,837,508);
     if (previous!=null) assert.ok(nose>previous && nose-previous<(angleY<=4 ? 2.5 : 3.3),'pitch jump at '+angleY);
@@ -1858,7 +1858,7 @@ function checkProceduralPitch(rig) {
     }
   }
   const gap = (a,b) => Math.hypot(a[0]-b[0],a[1]-b[1]);
-  for (const angleY of [-12,-6,6,12]) for (let angleX=-12;angleX<=12;angleX+=2) {
+  for (const angleY of [-20,-16,-12,-6,6,12]) for (let angleX=-12;angleX<=12;angleX+=2) {
     rig.update({...neutral,angleX,angleY},{});
     for (const x of [670,1008]) {
       studGap = Math.max(studGap,gap(projected(face,x,511),projected(x===670 ? acc : layers.earring_R,x,511)));
@@ -1973,13 +1973,14 @@ function checkSkullTurn() {
     const [u,v] = projected(a,x,y), [s,t] = projected(b,x,y);
     return Math.hypot(u-s,v-t);
   };
-  let rootGap=0, drift=0;
-  for (const angleY of [-12,-6,0,6,12]) {
+  let rootGap=0, drift=0, count=0;
+  for (const angleY of [-20,-12,-6,0,6,12]) {
     rig.update({...neutral,angleY},{});
     const level = [[layers.eye_white_L,736,430],[layers.eye_white_R,932,430],[face,839,642]];
     const heights = level.map(args=>projectedY(...args));
     let previous, previousTip;
     for (let angleX=-12;angleX<=12;angleX+=.5) {
+      count++;
       rig.update({...neutral,angleX,angleY},{});
       const part = shift(bangs,838,92);
       if (previous!=null) assert.ok(part>previous && part-previous<4,'jump at the part');
@@ -2012,7 +2013,7 @@ function checkSkullTurn() {
     }
   }
   assert.ok(rootGap<1.5 && drift<.01,'skull registration '+[rootGap,drift]);
-  console.log('245 yaw poses passed. Maximum part separation '+rootGap.toFixed(2)+
+  console.log(count+' yaw poses passed. Maximum part separation '+rootGap.toFixed(2)+
     ' px, vertical eye and chin drift '+drift.toFixed(3)+' px.');
   rig.update(neutral,{});
 }
@@ -2330,6 +2331,92 @@ function checkLeftEar() {
 }
 checkLeftEar();
 
+// ART-08 lifts the nose almost twice as far as ART-03. Check the
+// projection of each identifiable detail and the wider jaw by row.
+function checkLift() {
+  const csv = readFileSync(new URL('./head-landmarks.csv',import.meta.url),'utf8');
+  const [columns,...rows] = csv.trim().split(/\r?\n/).map(line=>line.split(','));
+  const col = columns.indexOf('lift_du');
+  const vertical = [], contour = [];
+  rig.update({...neutral,angleY:-20},{});
+  for (const row of rows) {
+    const [mark,name,sx,sy] = row;
+    const edge = name==='contour' && mark.startsWith('jaw_');
+    if (name==='reference' || name==='contour' && !edge) continue;
+    assert.ok(row[col] && row[col+1],mark+' missing ART-08 reference');
+    const x = Number(sx), y = Number(sy);
+    const [u,v] = projected(edge ? layers.face : layers[name],x,y);
+    const dx = u-x-Math.round(Number(row[col])*196);
+    const dy = v-y-Math.round(Number(row[col+1])*196);
+    if (edge) contour.push(Math.hypot(dx,dy));
+    else vertical.push(Math.abs(dy));
+  }
+  const mean = a => a.reduce((s,v)=>s+v,0)/a.length;
+  assert.equal(vertical.length,48);
+  assert.equal(contour.length,20);
+  assert.ok(mean(vertical)<1 && Math.max(...vertical)<3);
+  assert.ok(mean(contour)<1.6 && Math.max(...contour)<4);
+  // The inner lower lid rises by about six pixels more than the
+  // outer half, even though the iris is still aimed at the viewer.
+  for (const [white,inner,outer] of [[layers.eye_white_L,763,730],[layers.eye_white_R,907,943]]) {
+    const rise = projectedY(white,outer,459)-projectedY(white,inner,459);
+    assert.ok(rise>4 && rise<9,'lifted lower lid '+rise);
+  }
+  // No return of the neutral skin above the old limit, even halfway
+  // through a turn. The part must keep rising while the collar stays put.
+  for (const angleX of [-12,-6,0,6,12]) {
+    let previous;
+    for (let angleY=-10;angleY>=-20;angleY-=.5) {
+      rig.update({...neutral,angleX,angleY},{});
+      const heights = [[layers.hair_front_C,838,92],[layers.hair_front_C,848,238],
+        [layers.iris_L,738,431],[layers.face,839,642]].map(args=>projectedY(...args));
+      if (previous) heights.forEach((v,i)=>assert.ok(v<previous[i] && previous[i]-v<2));
+      previous = heights;
+      if (angleY<=-12) {
+        assert.ok(rig.visibleHead.every(l=>l.axes?.[1]===-1));
+        near(rig.visibleHead.reduce((n,l)=>n+l.opacity[0],0),1);
+      }
+      if (!angleX) near(projectedY(layers.choker,840,690),690,1);
+    }
+  }
+  const actor = new Animator(rig.armSets), base = {...defaults,angleY:-16};
+  actor.play('Nod');
+  const rise = actor.frame(base,manual,null,.085);
+  assert.ok(rise.angleY < -16.8 && rise.angleY > -17.15);
+  actor.play('Shake head');
+  near(actor.frame(base,manual,null,0).angleY,rise.angleY);
+  near(actor.frame(base,manual,null,2).angleY,-16);
+  console.log('ART-08 mean vertical error '+mean(vertical).toFixed(2)+
+    ' px, mean jaw error '+mean(contour).toFixed(2)+' px.');
+  rig.update(neutral,{});
+}
+checkLift();
+
+// Independently project a short cross-section at each side of the chin.
+// A rigid roll changes screen-space heights but not stroke thickness.
+function checkJawWidth() {
+  const width = (x,y,m) => {
+    const point = (u,v) => projected(layers.face,x+u,y+v);
+    const [a,b] = point(-5,-5*m), [c,d] = point(5,5*m);
+    const [u,v] = point(0,-4), [p,q] = point(0,4);
+    return Math.abs((q-v)*(c-a)-(p-u)*(d-b))*Math.hypot(1,m)/(8*Math.hypot(c-a,d-b));
+  };
+  for (const sign of [-1,1]) for (const angleZ of [-12,0,12]) {
+    const pose = {...neutral,angleX:sign*12,angleY:12,angleZ};
+    rig.update(pose,{});
+    for (const side of [-1,1]) {
+      const scales = rig.jawScale[+(side>0)];
+      near(scales[1],width(839+side*34,629,-side*.51),.08);
+      near(scales[2],width(839+side*58,615,-side*.58),.09);
+      if (angleZ===sign*12) assert.ok(side===sign ? scales[1]<.75 : scales[1]>1.15);
+    }
+    traceDraw(rig,pose);
+  }
+  rig.update(neutral,{});
+  assert.deepEqual(rig.jawScale,[[1,1,1,1],[1,1,1,1]]);
+}
+checkJawWidth();
+
 function checkPitchFollow() {
   const actor = new Animator(rig.armSets), sim = new Springs(rig.layers);
   const {hair_side_L:side,hair_back_center:back} = layers;
@@ -2410,7 +2497,7 @@ checkLookAround();
 function checkNeckChain() {
   const {face,neck,choker,torso} = layers;
   let minArea = 1, seam = 0, lace = 0, count = 0;
-  for (const angleX of [-12,0,12]) for (const angleY of [-12,0,12]) {
+  for (const angleX of [-12,0,12]) for (const angleY of [-20,-16,-12,0,12]) {
     for (const angleZ of [-12,0,12]) for (const bow of [0,1,1.45,1.96]) for (const bodyAngleZ of [-8,8]) {
       const body = {...neutral,bodyAngleZ,bodyAngleX:-15*Math.sign(bodyAngleZ),bow};
       rig.update(body,{});
@@ -2487,6 +2574,9 @@ function checkHeadViews() {
   assert.deepEqual(weights(),{face:.1875,yawL:.0625,pitchDown:.5625,yawLDown:.1875});
   at(12,-6);
   assert.deepEqual(weights(),{yawR:.5,yawRUp:.5});
+  at(6,-20);
+  assert.deepEqual(weights(),{pitchUp:.5,yawRUp:.5});
+  for (const l of model.visibleHead) checkTriangles(l,'extended lift',-20);
   at(6,6,{wink:1,mouthOpen:1,eyeBallX:.5});
   assert.deepEqual(weights(),{face:.25,yawR:.25,pitchDown:.25,yawRDown:.25});
   assert.equal(model.byName.eyeL_wink.opacity[0],1);
@@ -2559,6 +2649,12 @@ function checkHeadViews() {
   assert.ok(Math.abs(unpaintedY-registeredY)>3);
   near(projectedX(eye,730,430),(registered+unpainted)/2,.001);
   near(projectedY(eye,730,430),(registeredY+unpaintedY)/2,.001);
+  model.dropView(model.headViews.find(l=>l.headView==='yawRUp'));
+  at(6,-20);
+  assert.deepEqual(weights(),{face:.5,pitchUp:.5});
+  at(12,-20);
+  base.update({...neutral,angleX:12,angleY:-20},{});
+  assert.deepEqual(face.data,base.byName.face.data);
   console.log('Head grid, fallback and four-way blend passed. Maximum landmark error: '+worst.toFixed(2)+' px.');
 }
 checkHeadViews();
@@ -2574,6 +2670,7 @@ function traceDraw(model,pose) {
   let handoff = clearPlane;
   let cut = clearPlane, expectedSum;
   let starCenters, starSweep, jawShadow, noseOffset, earSlide, ringCut=0;
+  const widths = [];
   const arms = Object.values(model.visibleArms).filter(sets=>sets.length>1);
   const pending = arms.flat();
   const parts = [];
@@ -2609,6 +2706,8 @@ function traceDraw(model,pose) {
       else { opacity=x; over=y; }
     },
     uniform4f(key,...args){
+      if (key==='jawLeft') widths[0] = args;
+      if (key==='jawRight') widths[1] = args;
       if (key==='fringe') {
         const {data} = model.visibleHead[0];
         assert.deepEqual(args.slice(0,2),[data[data.length/2-2],data[data.length/2-1]]);
@@ -2673,6 +2772,7 @@ function traceDraw(model,pose) {
       assert.equal(ringCut,ring ? (draws.includes(bound) ? ring : -ring) : 0,'ring mask on '+bound.name);
       if (mode===5 || bound.cut) assert.equal(noseOffset,model.noseOffset,'stale nose registration');
       if (mode===5) {
+        assert.deepEqual(widths,model.jawScale);
         assert.equal(earSlide,bound.profile || bound===model.byName.face ? model.earSlide : 0);
         assert.deepEqual(jawShadow,bound.profile || bound===model.byName.face ? model.jawShadow : [0,0]);
       }
@@ -2727,7 +2827,7 @@ function traceDraw(model,pose) {
     fringe:{image:'fringe',buffer:'fringe'},
     u:{handoff:'handoff',faceCut:'faceCut',starCenters:'starCenters',starSweep:'starSweep',
       mode:'mode',bangs:'bangs',fringe:'fringe',jawShadow:'jawShadow',noseOffset:'noseOffset',
-      earSlide:'earSlide',ringCut:'ringCut'},
+      earSlide:'earSlide',ringCut:'ringCut',jawLeft:'jawLeft',jawRight:'jawRight'},
     background:{},canvas:{width:960,height:1120},resize(){}
   });
   renderer.resetCamera();
@@ -2764,7 +2864,7 @@ function checkPaintedExpressions() {
     assert.ok(draws.indexOf(face)<draws.indexOf(layers.hair_side_L));
     assert.ok(!draws.some(l => l.group==='eye' || l.group==='mouth'));
     assert.deepEqual(face.cut.slice(0,3),[0,0,0]);
-    for (const angleX of [-12,0,12]) for (const angleY of [-12,0,12]) {
+    for (const angleX of [-12,0,12]) for (const angleY of [-20,-12,0,12]) {
       for (const eyeOpenL of [1,.5,.25,0]) {
         step(0,{...defaults,angleX,angleY,angleZ:12,eyeOpenL});
         checkTriangles(face,name,[angleX,angleY,eyeOpenL]);

@@ -110,8 +110,8 @@ export async function checkTimeline(rig) {
   // Replay between samples on a faster display. O to A must never pass
   // through E, U or I, even if a whole source frame was skipped.
   const a = take.frames[0], b = take.frames[1];
-  const start = {...a.pose,angleX:-8,bodyAngleX:-15,poses:{armR_wave:1},mouthForm:4,vowelWeights:[0,0,0,0,1]};
-  const end = {...b.pose,angleX:12,bodyAngleX:15,poses:{armR_wave_out:1},mouthForm:0,vowelWeights:[1,0,0,0,0],
+  const start = {...a.pose,angleX:-8,angleY:-20,bodyAngleX:-15,poses:{armR_wave:1},mouthForm:4,vowelWeights:[0,0,0,0,1]};
+  const end = {...b.pose,angleX:12,angleY:12,bodyAngleX:15,poses:{armR_wave_out:1},mouthForm:0,vowelWeights:[1,0,0,0,0],
     faceWeights:[0,1,0,0,0,0]};
   const pair = new Timeline(rig.armSets,springs);
   pair.record();
@@ -125,6 +125,7 @@ export async function checkTimeline(rig) {
   pair.playback(100);
   const {pose,swing} = pair.playback(110);
   assert.equal(pose.angleX,-3);
+  assert.equal(pose.angleY,-12);
   assert.equal(pose.bodyAngleX,-7.5);
   rig.update(pose,swing);
   assert.deepEqual(rig.torsoViews.map(l=>l.opacity[0]),[.5,0]);
@@ -202,6 +203,7 @@ export async function checkTimeline(rig) {
   for (const change of [
     d => d.version++, d => d.frames.pop(), d => d.frames[0].ms = 1,
     d => d.frames[1].ms = 0, d => d.frames[1].pose.angleX = 13,
+    d => d.frames[1].pose.angleY = -20.1, d => d.frames[1].pose.angleY = 12.1,
     d => d.frames[1].pose.bodyAngleX = 15.1,
     d => delete d.frames[1].pose.wristR, d => d.frames[1].pose.poses = {unknown:1},
     d => d.frames[1].pose.poses = {armR_wave:1,armR_chest:.1},

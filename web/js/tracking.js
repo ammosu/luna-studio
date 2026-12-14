@@ -1,4 +1,4 @@
-import { clamp, mix, smooth } from './params.js';
+import { clamp, mix, pitchMin, smooth } from './params.js';
 
 // MediaPipe sends a column-major transform of the canonical face. Extract
 // Rz Ry Rx without its uniform scale or translation. The camera pixels are
@@ -32,7 +32,7 @@ function targets(face, zero) {
   const delta = key => face[key]-zero[key];
   const turn = (key,gain) => {
     const angle = (delta(key)+540)%360-180;
-    return clamp(Math.sign(angle)*Math.max(0,Math.abs(angle)-.45)*gain,-12,12);
+    return clamp(Math.sign(angle)*Math.max(0,Math.abs(angle)-.45)*gain,key==='pitch' ? pitchMin : -12,12);
   };
   // A blink during calibration mustn't prevent subsequent full closures.
   const lid = key => 1-smooth(.08,.62,face[key]-Math.min(.18,zero[key]));

@@ -136,12 +136,13 @@ const counterTurns = {
   Nod: { angle:'angleY', gaze:'eyeBallY', gain:.032 },
   'Shake head': { angle:'angleX', gaze:'eyeBallX', gain:.043 }
 };
-const limits = Object.fromEntries(controls.map(([key,,,max]) => [key,max]));
+const limits = Object.fromEntries(controls.map(([key,,min,max]) => [key,[-min,max]]));
 
 // A held turn or departing motion can already use part of this axis.
 // Keep the initial speed, then compress a full turn into the remaining
 // angle. A swing back toward center has the full range available.
-function fitTurn(base,delta,limit) {
+function fitTurn(base,delta,[negative,positive]) {
+  const limit = delta<0 ? negative : positive;
   const used = clamp(Math.sign(delta)*base/limit);
   if (!used) return delta;
   const room = limit*(1-used);

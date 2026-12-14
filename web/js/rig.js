@@ -5,7 +5,7 @@ import { blendHead, headTurn, jawFollowX, jawFollowY, neckChain, proceduralTurn,
 import { anchor, attach, bindPatch, mesh, regionIndices } from './mesh.js';
 import { pitchField } from './pitch.js';
 import { poseLips } from './lips.js';
-import { clamp, mix, paintedFaces, smooth, torsoBend, torsoTurn } from './params.js';
+import { clamp, mix, paintedFaces, pitchMin, smooth, torsoBend, torsoTurn } from './params.js';
 
 const rad = Math.PI / 180;
 const sides = ['L', 'R'];
@@ -221,6 +221,23 @@ function setOpacity(layers, p, faces) {
   return eyes;
 }
 
+// Sample how much a strip across the painted jaw narrows after the neck
+// bends. Divide its area by the length of the new tangent to recover
+// the perpendicular width. Sample across triangles to avoid seams.
+function jawProbe(face,dx) {
+  const x = 839+dx, y = 644-.414*Math.abs(dx)-.0014*dx*dx;
+  const slope = -.414*Math.sign(dx)-.0028*dx;
+  const a = anchor(face,x-8,y-8*slope), b = anchor(face,x+8,y+8*slope);
+  const c = anchor(face,x,y-6), d = anchor(face,x,y+6);
+  if (!a || !b || !c || !d) return () => 1;
+  const rest = Math.hypot(1,slope)/12;
+  return () => {
+    const tx = 16+b(0)-a(0), ty = 16*slope+b(1)-a(1);
+    const area = tx*(12+d(1)-c(1))-ty*(d(0)-c(0));
+    return clamp(rest*area/Math.max(.01,Math.hypot(tx,ty)),.3,1.25);
+  };
+}
+
 export class Rig {
   constructor(manifest) {
     this.canvas = manifest.canvas;
@@ -229,6 +246,8 @@ export class Rig {
     // The stud sits above the ring where the pendant spring starts.
     this.attachStud = attach(this.byName.face,this.byName.earring_R,1008,511);
     const {face,hair_acc} = this.byName;
+    this.jawProbes = [-1,1].map(side=>[10,34,58,82].map(d=>jawProbe(face,side*d)));
+    this.jawScale = [[1,1,1,1],[1,1,1,1]];
     if (face.file==='assets/face.png' && hair_acc?.file==='assets/hair_acc.png') {
       this.leftLobe = anchor(face,670,511);
       face.earIndices = regionIndices(face,611,408,695,534);
@@ -304,8 +323,10 @@ export class Rig {
     }
     this.visibleFaces = this.faces.filter(l => l.opacity[0]);
     const [wx, wy] = this.pivots.body_waist, [hx] = this.pivots.head_neck;
-    const yaw = clamp(p.angleX/12,-1,1), pitch = clamp(p.angleY/12,-1,1), roll = p.angleZ*rad;
-    const views = blendHead(this.byName.face,this.headViews,yaw,pitch);
+    // Keep the original skin grid at ±12°. Above it, stay on the top
+    // row while the measured projection continues to the ART-08 lift.
+    const yaw = clamp(p.angleX/12,-1,1), pitch = clamp(p.angleY,pitchMin,12)/12, roll = p.angleZ*rad;
+    const views = blendHead(this.byName.face,this.headViews,yaw,Math.max(-1,pitch));
     this.visibleHead = this.byName.face.opacity[0] ? [this.byName.face,...views] : views;
     const fallback = proceduralTurn(yaw,pitch,views);
     const field = pitchField(pitch,yaw,fallback);
@@ -475,6 +496,10 @@ export class Rig {
         data[i] = x;
         data[i+1] = y;
       }
+    }
+    // Read the completed face once for all the fitted skins.
+    for (let i=0;i<2;i++) for (let j=0;j<4;j++) {
+      this.jawScale[i][j] = fallback[1]>0 ? this.jawProbes[i][j]() : 1;
     }
     // The ear releases into the neck during roll. The whole drop follows
     // the released point, preserving the independent swing below the ring.

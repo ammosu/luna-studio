@@ -1,38 +1,38 @@
 import { clamp, mix, smooth } from './params.js';
 
-// ART-03 through ART-05 in the neutral eye frame, x right and y down.
+// ART-03 through ART-05 and ART-08 in the neutral eye frame, y down.
 // The deep dip moves the nose 60 px but the chin only 29. Keep the
 // independent gaze control even though the painted pupils look down.
 const eyeX = 835, eyeY = 430, spacing = 196;
-// Vertical travel in source px at -10, +4 and +12. Jaw rows are before
+// Vertical travel in source px at -20, -10, +4 and +12. Jaw rows are before
 // release into the neck. At the chin the head retains about 71%.
 const keys = {
-  brow:    [-25, 14, 65],
-  upper:   [-25, 22, 71],
-  lower:   [-28,  9, 46],
-  wing:    [-18, 14, 49],
-  nose:    [-39, 13, 60],
-  lips:    [-32, 11, 47],
-  jaw:     [-15,  9, 27],
-  chin:    [-19, 10, 42],
-  stud:    [ -2,  4, 21],
-  crown:   [  0,  6, 26],
-  crownR:  [ 10,  3,  9],
-  part:    [ -6,  9, 45],
-  fringe:  [-26, 12, 62],
-  edge:    [-19, 15, 54],
-  temple:  [ -5,  6, 24],
-  curl:    [-18, 10, 43],
-  braid:   [ -3,  7, 40],
-  plait:   [  0,  5, 19],
-  moon:    [ -3,  7, 31],
-  tie:     [  0,  5, 14],
-  ribbon:  [  4,  7, 20],
-  back:    [  2,  2,  6]
+  brow:    [-50,-25, 14, 65],
+  upper:   [-46,-25, 22, 71],
+  lower:   [-54,-28,  9, 46],
+  wing:    [-35,-18, 14, 49],
+  nose:    [-77,-39, 13, 60],
+  lips:    [-63,-32, 11, 47],
+  jaw:     [-28,-15,  9, 27],
+  chin:    [-43,-19, 10, 42],
+  stud:    [ -3, -2,  4, 21],
+  crown:   [  0,  0,  6, 26],
+  crownR:  [ 14, 10,  3,  9],
+  part:    [ -8, -6,  9, 45],
+  fringe:  [-50,-26, 12, 62],
+  edge:    [-36,-19, 15, 54],
+  temple:  [ -7, -5,  6, 24],
+  curl:    [-32,-18, 10, 43],
+  braid:   [ -5, -3,  7, 40],
+  plait:   [  0,  0,  5, 19],
+  moon:    [ -3, -3,  7, 31],
+  tie:     [  0,  0,  5, 14],
+  ribbon:  [  6,  4,  7, 20],
+  back:    [  3,  2,  2,  6]
 };
 
 // Monotone Hermite interpolation. Share the tangent across neutral and
-// across the shallow down drawing. Keep it flat at a change of direction.
+// both intermediate drawings. Keep it flat at a change of direction.
 const slope = (a,b) => a*b>0 ? 2*a*b/(a+b) : 0;
 function arc(a,b,va,vb,t) {
   return mix(a,b,smooth(0,1,t)) + t*(1-t)*mix(va,-vb,t);
@@ -43,16 +43,22 @@ export function pitchField(pitch,yaw=0,[liveYaw,livePitch]=[yaw,pitch]) {
   const degrees = 12*pitch;
   const field = {};
   for (const name in keys) {
-    const [up,down,deep] = keys[name];
-    const a = -up/10, b = down/4, c = (deep-down)/8;
-    const zero = slope(a,b), dip = slope(b,c);
-    const value = degrees < -10 ? degrees*a :
-      degrees < 0 ? arc(up,0,10*a,10*zero,1+degrees/10) :
+    const [lift,up,down,deep] = keys[name];
+    const h = (up-lift)/10, a = -up/10, b = down/4, c = (deep-down)/8;
+    const rise = slope(h,a), zero = slope(a,b), dip = slope(b,c);
+    const value = degrees < -10 ? arc(lift,up,10*h,10*rise,2+degrees/10) :
+      degrees < 0 ? arc(up,0,10*rise,10*zero,1+degrees/10) :
       degrees < 4 ? arc(0,down,4*zero,4*dip,degrees/4) :
       arc(down,deep,8*dip,8*c,(degrees-4)/8);
-    // neckChain already translates the pivot by 2 px at full pitch.
+    // neckChain already translates the pivot by 2 px per 12 degrees.
     field[name] = value - 2*pitch;
   }
+  // The sides of the lifted jaw move apart by 19 px at y=570.
+  // At the intermediate drawing the change is only 7 px.
+  field.lift = smooth(0,-20,degrees)*livePitch/pitch;
+  field.high = smooth(-10,-20,degrees);
+  field.collar = smooth(0,-3,degrees);
+  field.rest = -2*pitch;
   // The two ART-04 turns are not the same dip. The left nose is at
   // (760,517), close to +3° on ART-02 left. The right is at (868,558),
   // a partial turn at about +10°. Only apply their measured residuals
@@ -103,7 +109,14 @@ export function facePitch(f,x,y,feature) {
   // the lower lid falls 7. Open about the gaze axis, keeping the slope
   // constant across the different iris, white and catchlight grids.
   const open = (f.deepLeft+f.deepRight)*clamp((y-eyeY)*.215,-6,7);
-  const lid = mix(f.upper,f.lower,t-.76*t*(1-t))+open;
+  // On the high lift the iris stays near the viewer while the lower
+  // lid rises across it. Keep the same curve through all lid states.
+  const arch = f.high*smooth(.24,.5,u)*(1-smooth(.50,.70,u));
+  const pupil = 3.8*arch*16*t*t*(1-t)*(1-t);
+  // The inner third of the lower edge cuts across the iris in the
+  // lift. Carry the lash and white with it, tapering out by the nose.
+  const inner = 6*f.high*(1-smooth(.36,.55,u))*smooth(428,459,y)*(1-smooth(461,503,y));
+  const lid = mix(f.upper,f.lower,t-.76*t*(1-t))+open+pupil-inner;
   const socket = mix(lid,f.wing,smooth(.60,.96,u));
   const forehead = mix(f.brow,socket,smooth(-.45,-.18,v));
   const mid = mix(forehead,f.nose,smooth(.04,.32,v)*(1-smooth(.16,.48,u)));
@@ -111,7 +124,10 @@ export function facePitch(f,x,y,feature) {
   if (feature) return lips;
   // Each jaw row releases more into the neck. Compensate by height,
   // so the innermost point doesn't pull its neighbors into a crease.
-  const jaw = mix(f.jaw,f.chin,smooth(589,650,y));
+  // In ART-08 the chin rises clear of a stationary band of lace.
+  // Release the lift between the chin and the first lace scallop.
+  const chin = mix(f.jaw,f.chin,smooth(589+9*f.high,650,y));
+  const jaw = mix(chin,f.rest,f.collar*smooth(650,669,y));
   const cheek = mix(lips,jaw,smooth(.70,1.05,v+.36*u));
   return mix(cheek,f.stud,smooth(.50,.84,u)*smooth(-.74,.40,v));
 }
@@ -142,11 +158,14 @@ export function hairPitch(f,x,y,layer,pitch) {
   const edge = front ? f.edge : rim;
   const width = front ? .9 : u>0 ? 1 : 1.22;
   const dome = mix(f.fringe,edge,smooth(.28,width,d));
-  const roots = mix(cap,dome,smooth(-1.72,-.82,v));
+  // Less crown is visible in ART-08. The high reflection on the
+  // center lock travels 35 px while the free tips rise 50 px.
+  const root = smooth(-1.72,-.82,v);
+  const roots = mix(cap,dome,mix(root,clamp((y-92)/222),f.high));
   if (front) return roots;
   const braid = smooth(.24,.68,u)*smooth(80,149,y);
   const skull = mix(roots,plait,braid);
-  const rest = -2*pitch;
+  const rest = f.rest;
   if (layer.back) {
     const back = mix(skull,f.back,smooth(-.65,1.12,v));
     return mix(back,rest,smooth(1.1,3.3,v));
@@ -168,7 +187,7 @@ export function hairDrape(x,y,layer,pitch,f) {
   const reach = smooth(540,860,y)*(1-smooth(865,1340,y));
   const drape = -11*reach*smooth(.27,1,pitch)*clamp((x-eyeX)/135,-1,1);
   if (layer.name==='hair_ribbon') {
-    return -5*left-7*right + smooth(320,570,y)*(24*right-(pitch>0 ? 8*pitch : -5*pitch));
+    return -5*left-7*right + smooth(320,570,y)*(24*right-(pitch>0 ? 8*pitch : Math.min(6,-5*pitch)));
   }
   if (layer.name==='hair_crescent') return -5*left-7*right;
   if (layer.name==='earring_R') return 0;

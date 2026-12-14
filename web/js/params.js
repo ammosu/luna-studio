@@ -10,6 +10,8 @@ export const paintedFaces = ['Angry','Shy','Sad','Troubled','Smug','Sparkle'];
 export const armLimits = { arm: 35, elbow: 42, wrist: 18 };
 // Body turn limit in degrees and travel of the two spring roots in px.
 export const torsoTurn = { limit:15, neck:26, bow:48 };
+// ART-08 raises the nose 77 px, almost twice ART-03 at -10 degrees.
+export const pitchMin = -20;
 
 // The motion track describes effort, not a vertical scale. Preserve the
 // shallow nods through Greet's .2, then ease into a shorter projected
@@ -30,11 +32,11 @@ export function torsoBend(p) {
 }
 
 // Key, display name, min, max, neutral, step, unit
-const angle = (key, label, limit = 12) => [key, label, -limit, limit, 0, .1, '°'];
+const angle = (key, label, limit = 12, min = -limit) => [key, label, min, limit, 0, .1, '°'];
 const unit = (key, label, value = 0, min = 0, max = 1) => [key, label, min, max, value, .01, ''];
 export const panels = {
   'Face & gaze': {
-    'Head rotation': [angle('angleX', 'Yaw'), angle('angleY', 'Pitch'), angle('angleZ', 'Roll')],
+    'Head rotation': [angle('angleX', 'Yaw'), angle('angleY', 'Pitch', 12, pitchMin), angle('angleZ', 'Roll')],
     'Eyes & brows': [
       unit('eyeOpenL', 'Left eye', 1, 0, 1.2), unit('eyeOpenR', 'Right eye', 1, 0, 1.2),
       unit('eyeSmile', 'Eye smile'), unit('eyeBallX', 'Gaze X', 0, -1),

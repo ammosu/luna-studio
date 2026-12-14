@@ -103,10 +103,21 @@ Delivered files are raw. Cropping, masking, registering and adding manifest entr
   - Notes: the turn is eased and the irises now look toward the viewer, but the model eased less than asked: the screen-left ear is still fully exposed with the curl behind it, and the screen-right ear stays hidden by the braid. Measure the nose before trusting the target of x=929. Reading across ART-02 right, ART-05 right and this frame, the painter consistently shows the near ear in front of the curl on right turns, so treat that as the intended overlap rather than waiting for a frame that hides it.
   - Integrated 2026-12-14, 07:46 run. The nose measured (959,553), within two pixels of ART-05 right. Used the [near ear and lock](web/_review/ear-0746/fit.webp) for local depth and shape, retaining the level turn's nose x=929. The original face and accessory crops supply the ear and swinging star.
 
-- [~] ART-08 Stronger front chin lift
+- [x] ART-08 Stronger front chin lift
   - Why: ART-03 up lifts the nose by 39 px and the chin by only 15. The remaining upward travel needs a reference for the underside of the jaw, the eyelids and the hairline as the skull tips back.
   - Want: Raise the chin about another ten degrees from ART-03 up, centered without yaw or roll. Show more neck above the collar and less crown. Carry the bangs, braid, crescent and ear rims with the skull. Keep the small closed smile and both blue eyes open toward the viewer. Keep the shoulders still.
   - Reference: Edit `src/art_in/ART-03/head_pitch_up.png`. Use `src/art_in/ART-02/ref_neutral.jpg` for the expression, proportions and lighting.
   - Must match: 1664×2496 canvas. Aim for the nose stroke near (837,442), pupils around (738,385) and (933,385), chin near (839,610), parting around (838,78). Preserve the full crown and keep the lace near (840,690) and chest jewel at (843,835).
   - Deliver as: One opaque full frame on the same grey as ART-03 for landmark and contour measurement.
+  - Delivered 2026-12-14 08:15 (Nano Banana 3, edited from ART-03 up):
+    - `src/art_in/ART-08/head_pitch_up_strong.png`: opaque 1664x2496, same grey, body unchanged.
+  - Notes: the features sit higher, the jaw is a wider and flatter curve, the fringe is shorter over the forehead and the upper lids arch more. It is stronger than ART-03 up but again milder than the prompt asked for (the prompt asked for about 60 px more travel); measure it. The underside of the jaw is only hinted, and the neck gain is modest. This is likely the practical limit for a front look-up in this style, so plan the upward range around what this frame measures.
+  - Integrated 2026-12-14, 08:12 run. The [front lift](web/_review/lift-0812/fit.webp) raises the nose by 77 source px, chin by 30, pupils by 44–45 and parting by 8. The new key sits at an estimated −20° with ART-03 retained at −10°. The painting supplied measurements for the existing layers.
+
+- [ ] ART-09 Left and right turns with the chin raised
+  - Why: ART-08 shows the high lift only from the front. The [raised turns](web/_review/lift-0812/turns.webp) still have a steep far cheek below the ear and a tight gap between the far lash and braid. We need the painted silhouette, ear overlap and eye shape before extending yaw.
+  - Want: Keep the ART-08 lift and turn the whole head about 20° toward screen left and screen right. Keep both eyes open toward the viewer and the small closed smile. Let the far ear recede naturally and the far cheek curve into the raised chin. Carry the bangs, crown, plait, earrings and crescent around the skull. Keep roll zero and shoulders square.
+  - Reference: Edit `src/art_in/ART-08/head_pitch_up_strong.png` for both. Use `src/art_in/ART-02/head_turn_screen_left.png` and `head_turn_screen_right.png` for the amount of turn.
+  - Must match: Full 1664×2496 canvas. Keep the nose stroke near y=432, aiming for x=760 on the left and x=929 on the right. Keep the chin near y=612, the parting near y=84, the collar near (840,690) and the chest jewel at (843,835).
+  - Deliver as: Two opaque full frames on the same grey as ART-08 for landmark and contour measurement.
 

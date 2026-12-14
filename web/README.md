@@ -109,7 +109,8 @@ For [Nod](./_review/head-beats-2321/nod.webp) and [Shake head](./_review/head-be
 
 | Group | Keys | Range |
 | --- | --- | --- |
-| Head | `angleX`, `angleY`, `angleZ` | −12° to 12° for yaw, pitch and roll |
+| Yaw and roll | `angleX`, `angleZ` | −12° to +12° |
+| Pitch | `angleY` | −20° up to +12° down |
 | Eyelids | `eyeOpenL`, `eyeOpenR` | 0 closed, 0.5 half, 1 open, 1.2 wide |
 | Gaze and brows | `eyeBallX`, `eyeBallY`, `browY` | −1 to 1 |
 | Expression | `eyeSmile`, `cheek`, `mouthOpen` | 0 to 1 |
@@ -142,14 +143,19 @@ On each long lock and the ribbon, the tip responds to the movement of the bend a
 
 ## Measured head pitch
 
-With automatic animation off, sweep **Pitch** from −12° to +12°. Compare the [pitch sweep](./_review/dip-0149/pitch.webp) with the [ART-03](./_review/pitch-0126/fit.webp) and [ART-04](./_review/dip-0149/fit.webp) paintings. On a deep dip, the parting rolls forward, the upper lashes descend farther than the lower lids and the chin approaches the lace. **Gaze** still moves the pupils independently. Try [Nod and Shake head](./_review/dip-0149/play.webp) with Pitch at 0° and +5° respectively.
+With automatic animation off, drag **Face direction** up from the center. Halfway to the top reaches −10°, and the top reaches −20°. The lower half still covers 0° to +12°. The **Pitch** slider uses a linear degree scale, with zero at 62.5% of the track. Camera tracking and replay use the same limits. Existing takes retain their recorded degree values.
 
-The ART-03 nose stroke moves 39 source pixels up and 13 down. Its keys sit at −10° and +4°. ART-04 adds a 60 px dip at +12°. These are slider positions estimated from the drawings. The skin drawings blend over the full ±12° grid. `js/pitch.js` interpolates the measured motion separately, sharing the slope through neutral and the shallow dip. Bow uses that same crown motion as it brings the head forward.
+Compare the [lift sweep](./_review/lift-0812/pitch.webp) against [ART-03 and ART-08](./_review/lift-0812/fit.webp). The angles are estimates from the paintings. At −10° the nose rises 39 source pixels. At −20° it rises 77, the chin rises 30 and the parting rises only 8. The jaw widens and the inner lower lids rise across the irises. **Gaze** remains independent. Try [Look around or Shake head](./_review/lift-0812/play.webp) at −20°, then compare [both rolls](./_review/lift-0812/corners.webp). The upper diagonals combine the front lift with the measured level turns.
 
-The [landmark table](./tests/head-landmarks.csv) records ART-02 through ART-05 against `src/art_in/ART-02/ref_neutral.jpg`. The source coordinates `x,y` are pixels. The neutral coordinates `u,v` have origin (835,430), positive right and down, with one unit equal to 196 pixels. Each `du,dv` pair is a displacement in that same frame. Multiply by 196 and add to the neutral pixel position to recover the painted position. Blank cells mark uncertain matches.
+On the [downward sweep](./_review/dip-0149/pitch.webp), ART-03 adds a 13 px dip at +4° and ART-04 adds a 60 px dip at +12°. The parting rolls forward and the chin approaches the lace. The skin drawings blend over the original ±12° grid. Beyond −12° the top row holds its shading while `js/pitch.js` continues the projection to the measured lift. The interpolation shares slopes through the intermediate drawings and neutral. Bow uses the same crown motion as it brings the head forward.
 
-| ART-04 columns | Yaw | Pitch | Painted nose in source pixels |
+The [landmark table](./tests/head-landmarks.csv) records ART-02 through ART-05 and ART-08 against `src/art_in/ART-02/ref_neutral.jpg`. The source coordinates `x,y` are pixels. The neutral coordinates `u,v` have origin (835,430), positive right and down, with one unit equal to 196 pixels. Each `du,dv` pair is a displacement in that same frame. Multiply by 196 and add to the neutral pixel position to recover the painted position. Blank cells mark uncertain matches.
+
+| Reference | Yaw | Pitch | Painted nose in source pixels |
 | --- | ---: | ---: | --- |
+| ART-08 `lift` | 0° | −20° | (837,432) |
+| ART-03 `up` | 0° | −10° | (837,470) |
+| ART-03 `down` | 0° | +4° | (837,522) |
 | `dip` | 0° | +12° | (837,569) |
 | `dip_left` | −12° | +2.8° | (760,517) |
 | `dip_right` | +4.5° | +10.3° | (868,558) |
@@ -157,6 +163,8 @@ The [landmark table](./tests/head-landmarks.csv) records ART-02 through ART-05 a
 The [ART-05 paintings](./_review/turn-0214/fit.webp) start from the front dip. The `deep_left` nose is at (768,563) and `deep_right` at (959,555). The right painting turns considerably farther than the level drawing. For the two bottom corners, multiply the change from `dip` by 77/69 on the left or 92/122 on the right, then add it back to `dip`. This matches the level turns at x=760 and 929. For facial features, align the nose heights before scaling. Compare jaw intersections at equal heights above the chin. Hair stays in canvas coordinates.
 
 The rig tests project the landmarks through the rendered triangles. Gaze stays independent of the painted pupils. The `reference` rows supply extra visual landmarks. The `contour` rows measure the inner edge of the jaw ink and the outer colored silhouette at fixed canvas heights. These intersections can fall on different strands in different views.
+
+At +12° pitch, compare [jaw close-ups](./_review/lift-0812/jaw.webp) and [half-size samples](./_review/lift-0812/small.webp) while rolling the head. The rig measures how much the mesh compresses across the jaw at four points on each side. The skin shader uses those measurements to adjust the width of the original painted stroke. All fitted views share the correction.
 
 Hold **Pitch** at +12° and [sweep Yaw](./_review/turn-0214/sweep.webp), then play **Shake head**. The lashes separate slightly as the face turns away from the deep front dip. Try **Sparkle** and [close the right eye](./_review/turn-0214/spark.webp) while speaking. In a [rolled turn](./_review/turn-0214/roll.webp), follow the right stud at (1008,511). It follows the projected ear triangle while the star swings below the ring. The accessory layer supplies the jewel on the [braid tie](./_review/turn-0214/braid.webp). The braid itself supplies the full plait through the shoulder.
 
