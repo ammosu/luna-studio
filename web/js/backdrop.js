@@ -65,3 +65,45 @@ export function sky(width, height) {
   }
   return canvas;
 }
+
+export function solid(width, height, color) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = color;
+  ctx.fillRect(0,0,width,height);
+  return canvas;
+}
+
+// Cover-fit a painted or uploaded picture. A soft vignette keeps the
+// character the brightest thing on stage.
+export function picture(image, width, height) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  const iw = image.naturalWidth || image.width, ih = image.naturalHeight || image.height;
+  const s = Math.max(width/iw, height/ih);
+  ctx.drawImage(image,(width-iw*s)/2,(height-ih*s)/2,iw*s,ih*s);
+  const r = Math.hypot(width,height)/2;
+  const shade = ctx.createRadialGradient(width/2,height*.45,r*.35,width/2,height*.45,r);
+  shade.addColorStop(0,'#0a0b2000');
+  shade.addColorStop(1,'#0a0b2073');
+  ctx.fillStyle = shade;
+  ctx.fillRect(0,0,width,height);
+  return canvas;
+}
+
+// View uniform for the full-screen backdrop quad, which is drawn in clip
+// space: gl_Position = (pos - view.xy) * view.zw. dx, dy: the camera's shift
+// from the fitted view in clip units (y down); zoom: its zoom factor.
+// A flat keying colour never moves.
+export const depth = { zoom: .18, travel: .2, overscan: 1.03 };
+export function backdropView(kind, dx, dy, zoom) {
+  if (kind === 'green') return [0,0,1,1];
+  const k = depth.overscan*(1 + depth.zoom*(zoom-1));
+  const room = 1 - 1/k;
+  const clamp = v => Math.max(-room, Math.min(room, v));
+  return [clamp(dx*depth.travel), clamp(-dy*depth.travel), k, k];
+}

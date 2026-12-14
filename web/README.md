@@ -298,3 +298,14 @@ The Node rig suite also checks the snapshot clock and tab handling. Run `python 
 - Framing follows the face loosely, pushes in quickly and pulls out slowly (critically damped springs), and adds a slight hand-held drift inside tighter shots.
 
 Manual zoom other than 100% and motion replay switch it off. WebM recordings include the camera moves. `tests/director.mjs` covers shot choice, smoothness and the ease-out.
+
+## Backgrounds
+
+The **Background · 背景** menu switches the stage backdrop; WebM recordings use the same picture.
+
+- **Starry sky · 星空**: the drawn sky from `js/backdrop.js` (default).
+- **Observatory · 天文台**: `assets/bg_observatory.jpg`, painted with Nano Banana 3 in the character's style from `src/art_in/BG-01/ref_style.jpg` (raw output kept as `observatory_raw.png`), then softened with a 2.2 px blur so it reads as out of focus.
+- **Green screen · 綠幕**: flat `#00b140` for chroma keying in streaming software. It never moves with the camera.
+- **Upload image… · 上傳圖片**: any local picture, cover-fitted with a soft vignette. It stays in the browser and lasts for this visit only.
+
+The choice of a built-in background is remembered in `localStorage`. Pictures move with the cinematic camera at a fifth of its travel and zoom (`depth` in `js/backdrop.js`), which gives the push-ins some depth.

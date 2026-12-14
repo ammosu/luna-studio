@@ -416,6 +416,7 @@ export function studio(renderer, animator, springs, audio, timeline) {
     else animator.select('Normal');
   };
   const syncMotion = motionControls(timeline);
+  backdropControls(renderer);
   ui.sync = () => {
     expressions(animator.expression);
     motions(animator.motion);
@@ -436,4 +437,52 @@ export function studio(renderer, animator, springs, audio, timeline) {
     refresh();
   };
   return ui;
+}
+
+// Background menu. Painted scenes load on first use; the choice of a built-in
+// background is remembered, an uploaded picture only for this visit.
+export const backdropFiles = { observatory: 'assets/bg_observatory.jpg' };
+function backdropControls(renderer) {
+  const select = $('#backdrop'), file = $('#backdropFile');
+  let current = 'sky', custom = null;
+  const load = src => new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('Could not load the background image.'));
+    image.src = src;
+  });
+  async function choose(kind) {
+    try {
+      if (kind === 'custom') {
+        if (!custom) return file.click();
+        renderer.setBackdrop('custom', custom);
+      } else {
+        renderer.setBackdrop(kind, backdropFiles[kind] ? await load(backdropFiles[kind]) : null);
+        try { localStorage.setItem('luna.backdrop', kind); } catch {}
+      }
+      current = kind;
+    } catch (e) {
+      console.error(e);
+    }
+    select.value = current;
+  }
+  select.onchange = () => {
+    // Picking Upload again replaces the uploaded picture.
+    if (select.value === 'custom') { select.value = current; file.click(); }
+    else choose(select.value);
+  };
+  file.onchange = async () => {
+    const picked = file.files[0];
+    file.value = '';
+    if (!picked) return;
+    const url = URL.createObjectURL(picked);
+    try {
+      custom = await load(url);
+      choose('custom');
+    } catch (e) { console.error(e); }
+    finally { URL.revokeObjectURL(url); }
+  };
+  let saved = 'sky';
+  try { saved = localStorage.getItem('luna.backdrop') || 'sky'; } catch {}
+  if (saved !== 'sky' && saved in backdropFiles || saved === 'green') choose(saved);
 }

@@ -93,6 +93,10 @@ body.expanded .stage { position: fixed; inset: 0; z-index: 2 }
 .toggles [aria-pressed=true] svg { color: #bca9ff }
 #mic[aria-pressed=true], #camera[aria-pressed=true] { border-color: #67d9b1; color: #98ffdf; background: #1b3e40 }
 .sources { display: flex; align-items: center; gap: 7px }
+.backdrop { display: flex; align-items: center; gap: 7px; height: 39px; padding: 0 6px 0 12px; color: var(--dim); border: 1px solid #3b3d55; border-radius: 12px }
+.backdrop svg { width: 16px; flex: none }
+.backdrop select { height: 29px; max-width: 13em; font: inherit; font-size: 13px; color: #dbd2ff; background: #202238; border: 1px solid #3b3d55; border-radius: 8px; padding: 0 6px; cursor: pointer }
+.backdrop:focus-within { border-color: #6654a3 }
 #level {
   width: 60px; height: 12px; flex: none;
   background: linear-gradient(to right,transparent var(--level,0%),#43445e var(--level,0%)),

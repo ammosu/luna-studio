@@ -1,4 +1,4 @@
-import { sky } from './backdrop.js';
+import { sky, picture, solid, backdropView } from './backdrop.js';
 import { fitFace } from './face-fit.js';
 import { separateParts } from './split.js';
 import {
@@ -390,6 +390,7 @@ export class Renderer {
     this.resetCamera();
   }
   resetCamera() {
+    this.backdrop ??= { kind:'sky', image:null };
     this.zoom = 1;
     this.pan = [0,0];
     this.shot = null;
@@ -476,7 +477,10 @@ export class Renderer {
     const dpr = window.devicePixelRatio || 1;
     const width = Math.max(1,Math.round(canvas.clientWidth*dpr));
     const height = Math.max(1,Math.round(canvas.clientHeight*dpr));
-    if (this.sky && canvas.width === width && canvas.height === height) return;
+    if (this.sky && canvas.width === width && canvas.height === height) {
+      if (this.skyKey !== this.backdrop) this.bakeBackdrop(width,height);
+      return;
+    }
     canvas.width = width;
     canvas.height = height;
     gl.viewport(0,0,width,height);
@@ -487,8 +491,19 @@ export class Renderer {
       }
       this.targets = null;
     }
+    this.bakeBackdrop(width,height);
+  }
+  // kind: 'sky' (drawn), 'green' (keying), or a painted/uploaded image.
+  setBackdrop(kind, image = null) {
+    this.backdrop = { kind, image };
+  }
+  bakeBackdrop(width, height) {
+    const {gl} = this, {kind,image} = this.backdrop;
     if (this.sky) gl.deleteTexture(this.sky);
-    this.sky = texture(gl,sky(width,height),false);
+    const art = kind === 'green' ? solid(width,height,'#00b140') :
+      image ? picture(image,width,height) : sky(width,height);
+    this.sky = texture(gl,art,false);
+    this.skyKey = this.backdrop;
   }
   // Add weighted premultiplied RGBA so overlapping keyforms stay opaque.
   // A head view is one draw. An arm needs source-over within each pose first.
@@ -567,13 +582,9 @@ export class Renderer {
     gl.uniform1f(u.pointSize,Math.max(8,10*window.devicePixelRatio));
     gl.uniform2f(u.opacity,1,1);
     gl.uniform4f(u.maskRect,0,0,0,0);
-    gl.uniform4f(u.view,0,0,1,1);
-    gl.bindVertexArray(this.background.vao);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D,rig.byName.eye_white_L.texture);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D,this.sky);
-    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     const [cw,ch] = rig.canvas;
     // Make room for an extended hand on portrait stages. Respect manual zoom.
     let left = 0, right = cw;
@@ -601,6 +612,11 @@ export class Renderer {
     this.cssScale = scale/window.devicePixelRatio;
     const centerY = viewCenterY(rig,h,scale,this.zoom);
     const [x,y,s] = applyShot(center,centerY,scale,this.zoom === 1 ? this.shot : null);
+    // The backdrop follows the camera at a fraction of its travel, for depth.
+    gl.uniform4f(u.view,...backdropView(this.backdrop.kind,(x-center)*2*scale/w,(y-centerY)*2*scale/h,s/scale));
+    gl.bindVertexArray(this.background.vao);
+    gl.bindTexture(gl.TEXTURE_2D,this.sky);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     gl.uniform4f(u.view,x-this.pan[0],y-this.pan[1],2*s/w,-2*s/h);
     this.drawLayers(p,debug);
   }
