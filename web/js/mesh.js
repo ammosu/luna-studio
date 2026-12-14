@@ -112,6 +112,11 @@ export function mesh(layer) {
     [463,483,505,528,552,576,600,622,648,670,688,710,730] : wisp && [688,710,730]);
   let heights = stations(divisions,layer.y,layer.h,longCurl ?
     [330,355,380,399,416,432,450,475,500,525,550,565,585,610,625,640,680,720,745] : wisp && [500,525,550,565]);
+  // Sample the bend where the rear lock emerges from behind the ribbon.
+  if (layer.name==='hair_back_R') {
+    heights = stations(divisions,layer.y,layer.h,
+      [300,325,350,375,400,420,440,460,480,500,525,550,575,600,625,650]);
+  }
   // Leave room for the lids to travel across the round iris during
   // a dip. The transparent rim clamps outside the source texture.
   if (layer.name.startsWith('iris_')) {

@@ -32,9 +32,11 @@ const aperture = [0,0,0,0,2.7,4.4,4,2.5,2];
 // Right wing travel at level pitch relative to the corner chord.
 // The near eye opens out before the left turn reaches the stop.
 const wingArc = [0,3.6,.8,0,0,0,0];
-// Extra width behind the plait on each yaw column. The ribbon hides
-// most of the outer gold strand near +8, then clears it at the stop.
-const braidSide = [51,38,20,0,20,30,51];
+// Outward travel in source pixels on each yaw column. The ribbon
+// covers the upper lock. Carrying the same spread down to the shoulder
+// makes the left turn look hollow at the ear and heavy below it.
+const braidSide = [8,8,6,0,19,31,46];
+const behindRibbon = [84,65,39,0,30,47,66];
 // Silhouette offsets from the registered hair at the two temples.
 // Each pair is [screen left, screen right], for the two yaw limits.
 // The painted dome counterturns relative to the part, particularly
@@ -78,7 +80,8 @@ const keys = rows.flatMap((y,j)=>columns.map((x,col)=>{
   cheek[1][0] -= leftTemple[j]*smooth(0,-1,t);
   rightCheek.forEach((offset,i)=>{ cheek[i+1][1] += offset[j]*rightTurn; });
   return {
-    axes, field:pitchField(axes[1],t), rim, cheek, spread:braidSide[col],
+    axes, field:pitchField(axes[1],t), rim, cheek,
+    spread:braidSide[col], ribbon:behindRibbon[col],
     lock:parting[j]*rightTurn, arc:earArc[j]*rightTurn, plait:plait[j]*rightTurn,
     gather:(9+9*smooth(0,1,axes[1]))*rightTurn, tuck:smooth(.4,1,axes[1])
   };
@@ -138,25 +141,36 @@ function curtain(x,y,yaw,dx) {
 // braid side some of their width disappears behind the ribbon. On
 // the other side they gather under the exposed ear. Release the outer
 // ends later than the inner strands that meet the shoulder cut.
-function sideDrape(layer,x,y,{axes:[yaw,pitch],spread}) {
-  if (!yaw || y<235 || y>865) return 0;
+function sideDrape(layer,x,y,{axes:[yaw,pitch],spread,ribbon}) {
+  if (y<155 || y>865) return 0;
   const turn = Math.abs(yaw);
   if (layer.name==='hair_back_R') {
     const reach = mix(756,865,smooth(1070,1260,x));
-    const fall = smooth(235,445,y)*(1-smooth(yaw>0 ? 545 : 485,reach,y));
-    return spread*fall*smooth(976,1132,x);
+    const width = yaw<0 ? mix(ribbon,spread,smooth(315,711,y))
+      : mix(ribbon,spread,smooth(488,726,y));
+    // At the front dip the ribbon covers the strand down to the tip.
+    // Keep a little of this extra width at the down-right stop too.
+    const dip = smooth(0,1,pitch)*mix(33,yaw>0 ? 5 : 0,smooth(0,.88,turn));
+    const fall = smooth(155,489,y)*(1-smooth(yaw>0 ? 567 : 520,reach,y));
+    return (width+dip)*fall*smooth(976,1132,x);
   }
   if (layer.name==='hair_back_L') {
     const reach = mix(865,756,smooth(397,574,x));
     const fall = smooth(393,567,y)*(1-smooth(570,reach,y));
-    return (yaw>0 ? 33 : 16)*turn*fall*(1-smooth(510,640,x));
+    const tuck = 15*smooth(0,1,yaw)*smooth(315,431,y)*(1-smooth(488,578,y));
+    const lower = yaw>0 ? 33 : 8+6*smooth(0,1,Math.abs(pitch));
+    return tuck*(1-smooth(535,640,x)) + lower*turn*fall*(1-smooth(510,640,x));
   }
   if (layer.longCurl) {
     // Bend about the measured crossing at (476,399). Carry the lower
     // tip in with the loop while the long strand passes behind the ear.
     const bend = smooth(360,514,y)-smooth(360,514,399)*smooth(235,350,y);
     const loop = bend*(1-smooth(490,605,x))*(1-smooth(570,655,y));
-    return turn*loop*(yaw>0 ? 21+7*pitch : 25);
+    // Open the inside of the loop on a left turn. Keep the two
+    // measured crossings at (476,399) and (606,466) in place.
+    const lock = smooth(483,514,x)*(1-smooth(536,602,x))
+      *smooth(255,395,y)*(1-smooth(463,568,y));
+    return turn*loop*(yaw>0 ? 21+7*pitch : 25) + 16*lock*smooth(0,-1,yaw);
   }
   return 0;
 }

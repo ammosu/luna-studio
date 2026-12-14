@@ -1803,6 +1803,7 @@ function checkVisibleHair(parts) {
   const line = new Uint8Array(1000);
   function scan(y) {
     line.fill(0);
+    let ribbonTip=-1;
     function draw(l,value) {
       raster(l,332,y,line.length,1,(i,j)=>{
         if (l===face) {
@@ -1817,7 +1818,10 @@ function checkVisibleHair(parts) {
             }
           }
         }
-        if (l.pixels[j+3]>127) line[i]=value;
+        if (l.pixels[j+3]>127) {
+          line[i]=value;
+          if (l===hair_ribbon) ribbonTip=Math.max(ribbonTip,i);
+        }
       });
     }
     for (const l of back) draw(l,1);
@@ -1829,18 +1833,24 @@ function checkVisibleHair(parts) {
     for (const l of [face,neck,hair_acc,earring_R]) draw(l,0);
     let delta=0;
     for (let i=0;i<500;i++) delta+=line[i]-line[999-i];
-    return {delta,outer,left:332+line.indexOf(1)};
+    return {delta,outer,ribbonTip,left:332+line.indexOf(1)};
   }
   let mismatch=0, step=0, reversal=0, bulge=0;
   for (const angleY of [-20,-10,0,6,12]) {
     let first, last, peak=-Infinity;
     for (let angleX=-12;angleX<=12;angleX++) {
       rig.update({...neutral,angleX,angleY},{});
-      let sum=0, count=0, loop=Infinity, widest=0;
+      let sum=0, count=0, loop=Infinity, widest=0, ear=0, below=0;
       for (let y=425;y<755;y+=10) {
-        const {delta,outer,left} = scan(y);
+        const {delta,outer,ribbonTip,left} = scan(y);
         sum+=delta;
         count++;
+        if (y<520) ear+=delta;
+        else if (y<620) below+=delta;
+        if (Math.abs(angleX)===12 && y<=505) {
+          assert.ok(ribbonTip>=0 && outer-ribbonTip>=4,
+            'ribbon swallowed the rear strand '+[angleX,angleY,y,outer-ribbonTip]);
+        }
         if (y<530) loop=Math.min(loop,left);
         if (y<610) {
           widest=Math.max(widest,outer);
@@ -1855,7 +1865,13 @@ function checkVisibleHair(parts) {
       last=width;
       // The outer arc in ART-07 reaches x=499 near row 480.
       if (angleX===12 && angleY===12) near(loop,499,3);
+      if (!angleX && angleY===12) assert.ok(Math.abs(width)<30,'center dip hair balance');
       if (Math.abs(angleX)!==12) continue;
+      // Ten samples per band. An excess on one side above the lobe
+      // used to cancel out the opposite excess immediately below it.
+      assert.ok(Math.abs(ear/10)<(angleX<0 ? 12 : 53) &&
+        Math.abs((ear-below)/10)<(angleX<0 ? 110 : 20),
+        'ear to neck hair balance '+[angleX,angleY,ear/10,below/10]);
       // The deep sheet must not show a second gold line in either
       // opening between the two painted shoulder strands.
       for (const [l,x] of [[parts.hair_back_L,430],[parts.hair_back_R,1225]]) {
@@ -1870,7 +1886,7 @@ function checkVisibleHair(parts) {
   }
   console.log('Visible hair across 125 turns. End mismatch '+mismatch.toFixed(1)+
     ' px, maximum step '+step.toFixed(1)+' px, reversal '+reversal.toFixed(1)+' px, bulge '+bulge+' px.');
-  assert.ok(mismatch<10 && step<11 && reversal<2 && bulge<4);
+  assert.ok(mismatch<6 && step<11 && reversal<2 && bulge<4);
   rig.update(neutral,{});
 }
 
