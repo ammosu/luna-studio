@@ -137,7 +137,7 @@ Delivered files are raw. Cropping, masking, registering and adding manifest entr
   - Integrated 2026-12-14, 09:11 run. Measured nose near (837,577) and chin near y=675. Used the [open eyes](web/_review/head-0911/dip.webp) to fit the lids and iris projection for upward gaze at the existing +12° dip. Kept the ART-04 head stop and lace clearance.
 
 
-- [ ] ART-11 Clean rear hair behind the screen-left curl
+- [~] ART-11 Clean rear hair behind the screen-left curl
   - Why: The gold cheek tips and long shoulder curl are also painted into the back hair. When the ear turns out, a second gold sweep shows through below the star in the [down-right view](web/_review/contour-0941/hair.webp). Removing it would leave a hole in the blue and lavender strands.
   - Want: Paint the uninterrupted rear hair behind the screen-left ear and long side curl. Continue the warm gold, blue and lavender locks from the surrounding rear layer. Remove only the three cheek tips and the repeated foreground ringlet down to the shoulder. Leave the back silhouette and all other hair unchanged.
   - Reference: Edit `web/assets/hair_back_center.png` at (41,0) on transparent canvas. Use `web/assets/hair_side_L.png` at (447,23) to identify the foreground lock to remove. See `src/art_in/ART-07/head_dip_turn_screen_right_matched.png` for the exposed rear strands.
