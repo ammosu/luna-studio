@@ -9,7 +9,17 @@ const rows = [-20,-10,-4,0,2.8,4,8,10.3,12];
 // Extra parting of the two short locks above the revealed ear. The
 // lower curl stays behind the lobe. Sampled on the same pitch rows,
 // keeping the outer rim visible between the raised and dipped keys.
-const parting = [-25,-11,-1,4,14,17,7,-1,0];
+const parting = [-17,-2,10,14,21,23,14,9,10];
+// Extra clearance for the ART-06 notch as it passes the lash. The
+// unpatched braid alone leaves an apparent 34 px gap at +6 degrees.
+const plait = [0,10,18,20,22,23,22,20,19];
+// Small bends between the three temple measurements, on the pitch
+// rows above. The ear passes under the lock later in the right turn.
+const leftTemple = [0,0,0,0,.2,.4,.6,.35,0];
+const earArc = [0,0,0,0,0,0,1.5,2.5,0];
+// Extra opening per lid at full yaw, about the moving eye center.
+// The frontal dip closes faster than the turned ART-05 drawings.
+const aperture = [0,0,0,0,2.7,4.4,4,2.5,2];
 // Right wing travel at level pitch relative to the corner chord.
 // The near eye opens out before the left turn reaches the stop.
 const wingArc = [0,3.6,.8,0,0,0,0];
@@ -38,11 +48,11 @@ const dome = [
 // Stations are in the neutral drawing, not the moving eye frame.
 const profile = [
   // y     left turn L/R        right turn L/R
-  [375, [-18,-21,-26],[-23,-23,-24], [17,20,25],[26,32,35]],
-  [420, [-21,-26,-32],[-24,-24,-25], [16,20,30],[34,36,44]],
-  [458, [-23,-28,-34],[-24,-25,-26], [17,21,33],[36,35,47]],
-  [500, [-24,-28,-34],[-20,-20,-23], [19,22,24],[33,31,33]],
-  [535, [-26,-29,-33],[-21,-24,-27], [24,26,28],[34,31,31]]
+  [375, [-18,-21,-26],[-24,-24,-24], [24,26,25],[26,36,52]],
+  [420, [-21,-26,-31],[-25,-25,-26], [24,26,30],[34,42,56]],
+  [458, [-23,-32,-37],[-25,-22,-23], [24,23,33],[35,44,65]],
+  [500, [-24,-30,-46],[-20,-20,-15], [21,23,24],[33,31,54]],
+  [535, [-26,-29,-33],[-21,-24,-27], [24,26,28],[34,31,41]]
 ];
 function atPitch([up,level,down],y) {
   return y<0 ? mix(level,up,-y/20) : mix(level,down,y/12);
@@ -55,11 +65,16 @@ const keys = rows.flatMap((y,j)=>columns.map((x,col)=>{
     const a = atPitch(l,y), b = atPitch(i ? rr : rl,y);
     return t*.5*((b-a)+t*(a+b));
   }));
-  const lock = parting[j]*smooth(0,1,t);
-  return {axes,field:pitchField(axes[1],axes[0]),rim,cheek,lock,spread:braidSide[col]};
+  const rightTurn = smooth(0,1,t);
+  cheek[1][0] -= leftTemple[j]*smooth(0,-1,t);
+  return {
+    axes, field:pitchField(axes[1],t), rim, cheek, spread:braidSide[col],
+    lock:parting[j]*rightTurn, arc:earArc[j]*rightTurn, plait:plait[j]*rightTurn,
+    gather:(9+9*smooth(0,1,axes[1]))*rightTurn
+  };
 }));
 
-function temple(x,y,dx,{cheek,axes}) {
+function temple(x,y,dx,{cheek,axes,arc}) {
   const d = Math.abs(x-838);
   if (d<=100 || y<=290 || y>=625) return dx;
   const side = +(x>838);
@@ -72,7 +87,20 @@ function temple(x,y,dx,{cheek,axes}) {
   const release = 574+51*smooth(122,166,d);
   const stud = smooth(975,1000,x)*smooth(465,500,y)*(1-smooth(520,563,y))*(1-smooth(0,1,axes[0]));
   const bowl = smooth(0,.4,axes[0])*smooth(0,1,axes[1])*(1-smooth(668,712,x));
-  return mix(dx,edge,smooth(100,156,d)*smooth(290,375,y)*(1-smooth(535,release,y))*(1-stud-bowl));
+  const outline = mix(dx,edge,smooth(100,156,d)*smooth(290,375,y)*(1-smooth(535,release,y))*(1-stud-bowl));
+  // Give the crest a little air at level pitch. Turn the inner bowl
+  // under the cheek below the measured ART-07 cross section at y=460.
+  if (x>=714 || axes[0]<=0) return outline;
+  const rim = smooth(0,1,axes[0])*smooth(370,418,y)*(1-smooth(468,530,y));
+  const dip = smooth(0,1,axes[1]);
+  const inner = smooth(631,652,x)*(1-smooth(674,714,x));
+  // Spread the turn below the bowl across the whole lobe. A tight
+  // bend here pinches the outer triangles when rolling into a dip.
+  const lobe = smooth(606,650,x)*(1-smooth(674,714,x));
+  return outline
+    - rim*(3-2.5*dip)*(1-smooth(620,644,x))
+    - 14*dip*smooth(0,1,axes[0])*lobe*smooth(450,478,y)*(1-smooth(490,543,y))
+    - arc*inner*smooth(385,420,y)*(1-smooth(459,515,y));
 }
 
 // Both sides of the rear curtain pass behind the neck at the same
@@ -195,14 +223,19 @@ function bake(layer,pivot) {
       if (layer.back) dx = curtain(x,y,axes[0],dx);
       if (layer.longCurl) dx = hangingCurl(layer,x,y,dx,axes);
       if (layer.group==='hair') dx += sideDrape(layer,x,y,key);
+      // The inner edge of the same short lock occurs on all five
+      // crops. Gather it away from the wing without pulling its root.
+      if (key.gather && (layer.longCurl || layer.front)) {
+        const gather = smooth(618,666,x)*(1-smooth(682,761,x))*smooth(288,405,y)*(1-smooth(457,517,y));
+        dx -= key.gather*gather;
+      }
       if (layer.name==='hair_front_R' || layer.name==='hair_flyaway') {
         dx += key.lock*smooth(508,587,x)*(1-smooth(618,696,x))*smooth(255,400,y)*(1-smooth(490,620,y));
       }
       if (layer.name==='hair_braid') {
         // Keep the plait outside the moving lash between ART-09 and
         // ART-05. The inset inherits this displacement from the braid.
-        const level = smooth(-20,0,axes[1]*12)*(1-smooth(0,1,axes[1]));
-        dx += 13*smooth(0,1,axes[0])*level*smooth(920,1010,x)*(1-smooth(1030,1120,x))
+        dx += key.plait*smooth(920,1010,x)*(1-smooth(1030,1120,x))
           *smooth(300,390,y)*(1-smooth(437,545,y));
       }
       if (layer.group==='head' || layer.name==='neck') dx = temple(x,y,dx,key);
@@ -213,6 +246,44 @@ function bake(layer,pivot) {
   });
   meshes.set(id,poses);
   return poses;
+}
+
+// Project both pupils along the chord between the raised and dipped
+// portraits. Offset the pair together through ART-02 so their spacing
+// keeps the same slope. Outside the socket, blend back to the longer
+// lash arc. This runs once per cached cell for live and painted eyes.
+function fitSocket(points,x,y) {
+  if (y<=345 || y>=525 || Math.abs(x-835)<=40) return;
+  const band = smooth(345,397,y)*(1-smooth(462,525,y));
+  const wing = band*smooth(115,176,Math.abs(x-838));
+  const socket = band*smooth(40,86,Math.abs(x-835))-wing;
+  const rightEye = x>838;
+  // Keep the central rows rigid as the eye tilts. The white and
+  // pupil have different triangulations across the gaze axis.
+  const lid = Math.sign(y-430)*smooth(13,32,Math.abs(y-430));
+  const stride = 2*columns.length;
+  for (let col=0;col<columns.length;col++) {
+    const yaw = columns[col], right = yaw>0;
+    const turn = smooth(0,12,Math.abs(yaw));
+    const a = points[2*col], b = points[points.length-stride+2*col];
+    // Horizontal residuals in source pixels at the two pitch stops.
+    const up = right ? (rightEye ? -1 : 0) : (rightEye ? -2 : 1);
+    const down = right ? (rightEye ? 3 : -2) : 0;
+    for (let row=0;row<rows.length;row++) {
+      const i = row*stride+2*col, pitch = rows[row];
+      const t = (pitch+20)/32, pan = mix(a,b,t);
+      const level = atPitch([0,1,0],pitch);
+      const dip = Math.max(0,pitch/12)*(rightEye ? 3.2 : -1.3);
+      const arc = rightEye ? wingArc[col]*level : 0;
+      const tip = right && rightEye ? atPitch([1,4,10],pitch) : 0;
+      points[i] += wing*(mix(dip,pan-points[i],turn)+arc);
+      const center = (right ? -7 : -2)*level;
+      points[i] += turn*(socket*(pan-points[i]+mix(up,down,t)+center)+wing*tip);
+      // ART-04 left already places the upper lid at the shallow key.
+      const upper = !right && y<430 ? smooth(2,7,pitch) : 1;
+      points[i+1] += smooth(5,12,Math.abs(yaw))*aperture[row]*upper*socket*lid;
+    }
+  }
 }
 
 // Lips and lids change their source positions during a blink or
@@ -237,26 +308,7 @@ function sample(layer,x,y,pivot,indices,blend) {
         points[2*k] = group==='head' ? temple(u,v,dx,key) : dx;
         points[2*k+1] = py-(v-pivot[1]);
       });
-      // The outer points ride between the two painted corners. Taking
-      // their x from the front dip used to pull both wings inward just
-      // before the ear passed them. Apply to ink, masks and patches.
-      if (group==='eye' && Math.abs(u-838)>115) {
-        const wing = smooth(115,176,Math.abs(u-838))*smooth(345,397,v)*(1-smooth(462,525,v));
-        const stride = 2*columns.length;
-        for (let col=0;col<columns.length;col++) {
-          const turn = smooth(0,12,Math.abs(columns[col]));
-          const a = points[2*col], b = points[points.length-stride+2*col];
-          for (let row=1;row<rows.length;row++) {
-            const i = row*stride+2*col, pitch = rows[row];
-            const pan = mix(a,b,(pitch+20)/32);
-            // At center the longer right lash tracks the narrowing
-            // cheek more closely than the left one under the curl.
-            const dip = Math.max(0,pitch/12)*(u>838 ? 3.2 : -1.3);
-            const arc = u>838 ? wingArc[col]*atPitch([0,1,0],pitch) : 0;
-            points[i] += wing*(mix(dip,pan-points[i],turn)+arc);
-          }
-        }
-      }
+      if (group==='eye') fitSocket(points,u,v);
       cache.set(id,points);
     }
     const weight = (1-Math.abs(u-x)/4)*(1-Math.abs(v-y)/4);

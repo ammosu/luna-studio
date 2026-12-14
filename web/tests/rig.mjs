@@ -2448,12 +2448,22 @@ function checkLeftEar() {
   }
   // Keep the scanline on the ear while pitching. A fixed canvas row
   // confuses vertical travel with the short lock covering the bowl.
-  let peak = 0;
+  let peak = 0, previousEar;
   for (let angleY=-20;angleY<=12;angleY++) {
     rig.update({...neutral,angleX:12,angleY},{});
-    const width = exposed(projectedY(face,631,415)+35);
+    const crest = projectedY(face,631,415);
+    const width = exposed(crest+35);
     assert.ok(width>=18 && width>=peak-2,'near ear closed at pitch '+angleY);
     peak = Math.max(peak,width);
+    if (angleY>=0) {
+      // Average several heights so a single exposed sliver cannot
+      // stand in for the gradual reveal of the whole ear.
+      const ear = (exposed(crest+22)+width+exposed(crest+45)+exposed(crest+56))/4;
+      if (!angleY) assert.ok(ear>=30 && ear<=35,'near ear hidden at level pitch');
+      else assert.ok(ear>=previousEar-1 && ear<previousEar+4,'near ear jumped at '+angleY);
+      if (angleY===6) assert.ok(ear>=37 && ear<=42,'late ear reveal');
+      previousEar = ear;
+    }
   }
   let last = 0;
   for (let angleX=0;angleX<=12;angleX+=.5) {
@@ -2694,9 +2704,46 @@ function cheekProfile() {
   const width = h=>edge(1,h)-edge(0,h);
   const [lx,ly] = projected(left,658,421), [rx,ry] = projected(right,1020,422);
   const [a,b] = projected(face,631,415), [c,d] = projected(face,1044,415);
+  const [u,v] = projected(layers.iris_L,738,431), [s,t] = projected(layers.iris_R,933,430);
   return [lx-edge(0,ly),edge(1,ry)-rx,width((ly+ry)/2),width(projectedY(face,837+rig.noseOffset,509)),
-    lx-a,ly-b,c-rx,ry-d];
+    lx-a,ly-b,c-rx,ry-d,width((v+t)/2),s-u];
 }
+
+// A pitch sweep at either yaw stop should keep both eye centers on
+// the same plane. In the dip the pupil line falls below the wings,
+// so check the cheek there too. Include the repair behind the ear
+// when measuring braid clearance through the notch at +5 degrees.
+function checkEyePlane() {
+  const braid = [layers.hair_braid,layers.braid_inset].map(l=>[l,pixels(l)]);
+  for (const angleX of [-12,12]) {
+    let first, previous, lastGap, closest=Infinity;
+    for (let angleY=-20;angleY<=12;angleY+=.25) {
+      rig.update({...neutral,angleX,angleY},{});
+      const profile = cheekProfile();
+      first ??= profile;
+      for (const [i,loss] of [[2,.033],[8,.067],[9,.011]]) {
+        assert.ok(profile[i]>=first[i]*(1-loss),'eye plane contracted '+[angleX,angleY,i]);
+        if (previous) assert.ok(profile[i]<previous[i],'eye plane reversed '+[angleX,angleY,i]);
+      }
+      previous=profile;
+      if (angleX<0) continue;
+      const [x,y] = projected(layers.lash_upper_R,1020,422);
+      let gap=Infinity;
+      for (const [l,rgba] of braid) raster(l,x-6,y-1,32,2,(i,j)=>{
+        if (rgba[j+3]>127) gap=Math.min(gap,i%32-6);
+      });
+      assert.ok(Number.isFinite(gap) && gap>=8,'plait at lash '+[angleY,gap]);
+      if (lastGap!=null) assert.ok(Math.abs(gap-lastGap)<=2,'plait jumped at '+angleY);
+      lastGap=gap;
+      closest=Math.min(closest,gap);
+    }
+    const change = i=>((1-previous[i]/first[i])*100).toFixed(2)+'%';
+    console.log('Yaw '+angleX+' pitch sweep passed. Width change at wings '+change(2)+
+      ', at pupils '+change(8)+', eye spacing '+change(9)+(angleX>0 ? ', minimum braid gap '+closest+' px.' : '.'));
+  }
+  rig.update(neutral,{});
+}
+checkEyePlane();
 
 // A slow reversal can pass a per-frame speed limit. Measure the whole
 // excursion against the running extreme in the direction of travel.
