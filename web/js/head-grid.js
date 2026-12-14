@@ -1,4 +1,4 @@
-import { headTurn } from './head.js';
+import { headTurn, liftedJaw, pivotTravel } from './head.js';
 import { hairDrape, pitchField } from './pitch.js';
 import { clamp, mix, smooth } from './params.js';
 
@@ -6,10 +6,18 @@ import { clamp, mix, smooth } from './params.js';
 // paintings. The outer four keys are ART-09 and ART-05/07.
 const columns = [-12,-8,-4,0,4.5,8,12];
 const rows = [-20,-10,-4,0,2.8,4,8,10.3,12];
+// A 300 px nose radius projects to 62 px at 12 degrees. The old
+// ART-02 fit already brought ART-05's -69/+122 to -77/+92. Apply
+// the remaining scale once, before roll and neck release. ART-07
+// supplies local occlusion only, never the depth of the eye plane.
+const noseTravel = 62;
+const bridgeTravel = 42;
+const planeTravel = bridgeTravel-pivotTravel;
+export const noseRelief = noseTravel-bridgeTravel;
 // Extra parting of the two short locks above the revealed ear. The
 // lower curl stays behind the lobe. Sampled on the same pitch rows,
 // keeping the outer rim visible between the raised and dipped keys.
-const parting = [-17,-2,8,11,19,22,14,9,10];
+const parting = [-17,-2,8,11,21,27,21,16,17.5];
 // Extra clearance for the ART-06 notch as it passes the lash. The
 // unpatched braid alone leaves an apparent 34 px gap at +6 degrees.
 const plait = [0,10,18,20,22,23,22,20,19];
@@ -29,14 +37,17 @@ const rightCheek = [
 // Extra opening per lid at full yaw, about the moving eye center.
 // The frontal dip closes faster than the turned ART-05 drawings.
 const aperture = [0,0,0,0,2.7,4.4,4,2.5,2];
+// Keep the socket open under the pitched lid on the near side. Work
+// above and below the pupil separately to avoid moving the gaze axis.
+const nearLid = [3.4,1.2,0,0,.5,1,1.8,2.3,3];
 // Right wing travel at level pitch relative to the corner chord.
 // The near eye opens out before the left turn reaches the stop.
 const wingArc = [0,3.6,.8,0,0,0,0];
 // Outward travel in source pixels on each yaw column. The ribbon
 // covers the upper lock. Carrying the same spread down to the shoulder
 // makes the left turn look hollow at the ear and heavy below it.
-const braidSide = [8,8,6,0,19,31,46];
-const behindRibbon = [84,65,39,0,30,47,66];
+const braidSide = [8,8,6,0,13,20,30];
+const behindRibbon = [84,65,39,0,29,46,66];
 // Silhouette offsets from the registered hair at the two temples.
 // Each pair is [screen left, screen right], for the two yaw limits.
 // The painted dome counterturns relative to the part, particularly
@@ -81,11 +92,40 @@ const keys = rows.flatMap((y,j)=>columns.map((x,col)=>{
   rightCheek.forEach((offset,i)=>{ cheek[i+1][1] += offset[j]*rightTurn; });
   return {
     axes, field:pitchField(axes[1],t), rim, cheek,
+    scale:noseTravel/(x<0 ? 77 : 92+smooth(0,-20,y)),
+    partial:2*smooth(0,.375,t)*(1-smooth(.375,1,t))*smooth(.4,1,axes[1]),
+    clearance:15*rightTurn*smooth(0,.55,axes[1]),
     spread:braidSide[col], ribbon:behindRibbon[col],
     lock:parting[j]*rightTurn, arc:earArc[j]*rightTurn, plait:plait[j]*rightTurn,
     gather:(9+9*smooth(0,1,axes[1]))*rightTurn, tuck:smooth(.4,1,axes[1])
   };
 }));
+
+// The neck pivot already translates 2.4 px per full turn. Put the
+// bridge and lip center on one plane, leaving only the nose relief
+// to the texture lookup. Keep the fitted ear profiles and the width
+// of the raised jaw, which are independent of the depth of the tip.
+function skinTurn(x,y,dx,key) {
+  const {axes:[yaw],scale,field} = key;
+  if (!yaw) return dx;
+  const d = Math.abs(x-837);
+  const center = planeTravel*yaw;
+  const front = liftedJaw(x,y,field?.lift,0);
+  // Remove the residual pan of the dipped left and raised right
+  // jaw relative to the level turn, retaining the changing taper.
+  const offset = field ? field.deepLeft*(1.4+.8*smooth(605,640,y))
+    -4*field.raisedRight*smooth(614,642,y) : 0;
+  const jaw = mix(front-pivotTravel*yaw,dx,scale)+offset;
+  const lower = mix(dx,jaw,smooth(516,574,y)*(1-smooth(642,678,y)));
+  const plane = (1-smooth(36,135,d))*(1-smooth(518,574,y));
+  return mix(lower,center,plane);
+}
+
+function lipTurn(x,yaw,pitch) {
+  // The smile widens slightly in the raised portraits.
+  const taper = .034-.052*smooth(0,-20,pitch);
+  return yaw*(planeTravel-taper*yaw*(x-838));
+}
 
 function temple(x,y,dx,{cheek,axes,arc}) {
   const d = Math.abs(x-838);
@@ -263,6 +303,11 @@ function bake(layer,pivot) {
         const across = mix(smooth(618,666,x),1.7*clamp((x-604)/90),key.tuck);
         const gather = across*(1-smooth(682,761,x))*smooth(288,405,y)*(1-smooth(457,517,y));
         dx -= key.gather*gather;
+        // The shortened turn puts the near wing under the short
+        // locks. Start their bend above the ear so the narrow strip
+        // at x=650 can still take the spring on a sudden reversal.
+        const lock = smooth(583,638,x)*(1-smooth(643,760,x))*smooth(265,390,y)*(1-smooth(450,532,y));
+        dx -= key.clearance*lock;
       }
       if (layer.name==='hair_front_R' || layer.name==='hair_flyaway') {
         dx += key.lock*smooth(508,587,x)*(1-smooth(618,696,x))*smooth(255,400,y)*(1-smooth(490,620,y));
@@ -273,7 +318,19 @@ function bake(layer,pivot) {
         dx += key.plait*smooth(920,1010,x)*(1-smooth(1030,1120,x))
           *smooth(300,390,y)*(1-smooth(437,545,y));
       }
-      if (layer.group==='head' || layer.name==='neck') dx = temple(x,y,dx,key);
+      if (layer.group==='hair' && axes[0] && y<550) {
+        // Carry the parting and the crossing wisp with the eye plane.
+        // Fade before the outer cap, ear, ornaments and rear curtain.
+        const edge = 65+51*smooth(300,178,y);
+        const center = (1-smooth(edge,165,Math.abs(x-835)))*smooth(17,92,y)*(1-smooth(448,550,y));
+        dx += key.partial*center;
+        dx -= (1-key.scale)*(dx+pivotTravel*axes[0])*center;
+        if (layer.name==='hair_front_C') {
+          const tuck = smooth(825,878,x)*(1-smooth(892,988,x))*smooth(245,400,y);
+          dx -= tuck*axes[0]**2*2.5;
+        }
+      }
+      if (layer.group==='head' || layer.name==='neck') dx = temple(x,y,skinTurn(x,y,dx,key),key);
       data[i/2] = dx;
       data[i/2+1] = v-(y-pivot[1]);
     }
@@ -283,27 +340,29 @@ function bake(layer,pivot) {
   return poses;
 }
 
-// Project both pupils along the chord between the raised and dipped
-// portraits. Offset the pair together through ART-02 so their spacing
-// keeps the same slope. Outside the socket, blend back to the longer
-// lash arc. This runs once per cached cell for live and painted eyes.
+// Project the pair together. Independent painted pupil positions
+// contain gaze as well as skull rotation. Keep the measured wing
+// arcs at the temples but remove their pitch drift from the sockets.
 function fitSocket(points,x,y) {
-  if (y<=345 || y>=525 || Math.abs(x-835)<=40) return;
   const band = smooth(345,397,y)*(1-smooth(462,525,y));
   const wing = band*smooth(115,176,Math.abs(x-838));
   const socket = band*smooth(40,86,Math.abs(x-835))-wing;
   const rightEye = x>838;
+  const side = clamp((x-835)/45,-1,1);
+  const inner = 1-smooth(48,94,Math.abs(x-835));
+  const brow = 1-smooth(344,398,y);
   // Keep the central rows rigid as the eye tilts. The white and
   // pupil have different triangulations across the gaze axis.
   const lid = Math.sign(y-430)*smooth(13,32,Math.abs(y-430));
+  const opening = Math.sign(y-430)*smooth(6,36,Math.abs(y-430));
   const stride = 2*columns.length;
   for (let col=0;col<columns.length;col++) {
     const yaw = columns[col], right = yaw>0;
     const turn = smooth(0,12,Math.abs(yaw));
     const a = points[2*col], b = points[points.length-stride+2*col];
-    // Horizontal residuals in source pixels at the two pitch stops.
-    const up = right ? (rightEye ? -1 : 0) : (rightEye ? -2 : 1);
-    const down = right ? (rightEye ? 3 : -2) : 0;
+    const u = yaw/12;
+    const tuck = right ? (rightEye ? -14 : -10) : (rightEye ? 3 : 7);
+    const arch = (right ? 5*inner+5*brow : rightEye ? 3*brow : 0)*turn;
     for (let row=0;row<rows.length;row++) {
       const i = row*stride+2*col, pitch = rows[row];
       const t = (pitch+20)/32, pan = mix(a,b,t);
@@ -311,12 +370,15 @@ function fitSocket(points,x,y) {
       const dip = Math.max(0,pitch/12)*(rightEye ? 3.2 : -1.3);
       const arc = rightEye ? wingArc[col]*level : 0;
       const tip = right && rightEye ? atPitch([1,4,10],pitch) : 0;
-      points[i] += wing*(mix(dip,pan-points[i],turn)+arc);
-      const center = (right ? -7 : -2)*level;
-      points[i] += turn*(socket*(pan-points[i]+mix(up,down,t)+center)+wing*tip);
+      const edge = points[i]+mix(dip,pan-points[i],turn)+arc+turn*tip;
+      // Equal and opposite foreshortening keeps the center fixed.
+      const pair = planeTravel*u-side*(3.5+.7*t)*u*u+arch;
+      const plane = mix(pair,lipTurn(x,u,pitch),smooth(450,502,y));
+      points[i] = mix(plane,edge+turn*tuck,wing);
       // ART-04 left already places the upper lid at the shallow key.
       const upper = !right && y<430 ? smooth(2,7,pitch) : 1;
-      points[i+1] += smooth(5,12,Math.abs(yaw))*aperture[row]*upper*socket*lid;
+      const height = aperture[row]*lid+(right!==rightEye ? nearLid[row]*opening : 0);
+      points[i+1] += smooth(5,12,Math.abs(yaw))*height*upper*socket;
     }
   }
 }
@@ -340,7 +402,8 @@ function sample(layer,x,y,pivot,indices,blend) {
         const {axes,field} = key;
         const [px,py] = headTurn(u,v,pivot,axes[0],axes[1],[],layer,0,axes,field);
         const dx = px-(u-pivot[0]);
-        points[2*k] = group==='head' ? temple(u,v,dx,key) : dx;
+        points[2*k] = group==='head' ? temple(u,v,skinTurn(u,v,dx,key),key) :
+          group==='mouth' ? lipTurn(u,axes[0],12*axes[1]) : dx;
         points[2*k+1] = py-(v-pivot[1]);
       });
       if (group==='eye') fitSocket(points,u,v);

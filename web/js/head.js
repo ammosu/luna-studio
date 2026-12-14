@@ -31,11 +31,12 @@ function neckWeight(y) {
   return u*(.8+.2*u);
 }
 
+export const pivotTravel = 2.4;
 export function neckChain(body,[hx,hy],lean,roll,[yaw,pitch]) {
   // The roll pivot is 48 px above the base of the neck. Only the small
   // translation of that pivot belongs here. Face depth and the rest of
   // the rotation are local to it. Registered art already includes its turn.
-  const dx = 48*Math.sin(roll)+2.4*yaw;
+  const dx = 48*Math.sin(roll)+pivotTravel*yaw;
   const dy = 48*(1-Math.cos(roll))+2*pitch;
   const c = Math.cos(lean), s = Math.sin(lean);
   const ox = c*dx-s*dy, oy = s*dx+c*dy;
@@ -264,6 +265,17 @@ function hairTurn(dx,y,yaw,pitch,layer) {
   return yaw*depth;
 }
 
+// ART-08 widens the jaw most between the ear and the chin. The fitted
+// grid also needs the frontal component when normalizing the turn.
+export function liftedJaw(x,y,lift,yaw) {
+  if (!lift || y<=495 || y>=663) return 0;
+  const cheek = smooth(495,560,y)*(1-smooth(625,663,y));
+  const side = x-839;
+  const far = smooth(0,1,yaw*clamp(side/70,-1,1));
+  const width = 10-17*far*(1-smooth(545,613,y));
+  return lift*cheek*width*clamp(side/51,-1,1)*(1-smooth(115,163,Math.abs(side)));
+}
+
 // Use the same projection to register a drawing and to pose it. Near the
 // temples there's less parallax than at the nose. Pins are optional local
 // corrections to the projection, in canvas pixels before neck pinning.
@@ -287,15 +299,7 @@ export function headTurn(x,y,[hx,hy],yaw,pitch,views,layer,back=0,
   const registered = (feature ? 30 : 12 + 17*(1-across*across)) - compression;
   let tx = dx + (yaw-fallbackYaw)*registered;
   if (fallbackYaw) tx += fallbackYaw*faceTurn(dx,y,yaw,eye,feature);
-  if (field?.lift && !feature && y>495 && y<663) {
-    // ART-08 widens the jaw most between the ear and the chin.
-    // Give both neck crops the same turn and leave the collar anchored.
-    const cheek = smooth(495,560,y)*(1-smooth(625,663,y));
-    const side = x-839;
-    const far = smooth(0,1,fallbackYaw*clamp(side/70,-1,1));
-    const width = 10-17*far*(1-smooth(545,613,y));
-    tx += field.lift*cheek*width*clamp(side/51,-1,1)*(1-smooth(115,163,Math.abs(side)));
-  }
+  if (!feature) tx += liftedJaw(x,y,field?.lift,fallbackYaw);
   // Looking down brings the eye corners onto the narrower part of the
   // cheek. Keep the lash tips inside the ear line across all eye crops.
   if (eye) {

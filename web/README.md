@@ -157,7 +157,7 @@ On the [downward sweep](./_review/dip-0149/pitch.webp), ART-03 adds a 13 px dip 
 
 The [landmark table](./tests/head-landmarks.csv) records ART-02 through ART-05, ART-08 and ART-09 against `src/art_in/ART-02/ref_neutral.jpg`. The source coordinates `x,y` are pixels. The neutral coordinates `u,v` have origin (835,430), positive right and down, with one unit equal to 196 pixels. Each `du,dv` pair is a displacement in that same frame. Multiply by 196 and add to the neutral pixel position to recover the painted position. Blank cells mark uncertain matches.
 
-| Reference | Yaw | Pitch | Painted nose in source pixels |
+| Reference | Grid yaw | Grid pitch | Painted nose in source pixels |
 | --- | ---: | ---: | --- |
 | ART-08 `lift` | 0° | −20° | (837,432) |
 | ART-09 `raised_left` | −12° | −20° | (760,438) |
@@ -168,9 +168,13 @@ The [landmark table](./tests/head-landmarks.csv) records ART-02 through ART-05, 
 | `dip_left` | −12° | +2.8° | (760,517) |
 | `dip_right` | +4.5° | +10.3° | (868,558) |
 
-The [ART-09 turns](./_review/raised-0839/fit.webp) match the level yaw travel within one pixel. Use their positions directly. The far eye drops as the chin rises and the outer cheek stays full below the ear. The same corner weights drive the live lids, painted eyes, brows, mouth, jaw, locks and jewelry. The right lash point just clears the plait. Check [Sparkle during speech](./_review/raised-0839/blink.webp) as the right lid reopens. The test measures the nose after its shader shift and the star after its texture shift. Only height is compared at the highest point of the right crown, since the peak slides along the curve.
+### Calibrated yaw
 
-The [ART-05 paintings](./_review/turn-0214/fit.webp) start from the front dip. The `deep_left` nose is at (768,563) and `deep_right` at (959,555). The right painting turns considerably farther than the level drawing. For the two bottom corners, multiply the change from `dip` by 77/69 on the left or 92/122 on the right, then add it back to `dip`. This matches the level turns at x=760 and 929. For facial features, align the nose heights before scaling. Compare jaw intersections at equal heights above the chin. Hair stays in canvas coordinates.
+The table gives the grid slots and the original painted nose positions. The [live turns](./_review/face-0041/turns.webp) use a 300 px nose radius. At ±12°, the tip moves 62 px from x=837. The bridge, lip center and eye pair travel 42 px together. The shader supplies the last 20 px at the tip and moves the opening in the expression paint with it.
+
+Scale horizontal travel from the matching frontal view using the painted nose displacement. The level ART-02 scales are 62/77 and 62/92. The [raised ART-09 turns](./_review/raised-0839/fit.webp) use 62/77 and 62/93 relative to ART-08. The [ART-05 paintings](./_review/turn-0214/fit.webp) place the nose at (768,563) and (959,555). The earlier fit mapped the turns to ART-02 first. The grid applies the remaining correction, giving total factors of 62/69 and 62/122 relative to the front dip. ART-07 also moves the nose 122 px. It supplies the local ear and curl overlap only. The ear, cheek edge, outer hair and jewelry keep their own fitted contours.
+
+Compare the [right turn](./_review/face-0041/grid.webp) with the [paintings](./_review/face-0041/reference.webp). In Normal, disable automatic motion, center the gaze and move pitch from 0° to +12° at each yaw limit. The lids should move over the pupils without pulling the eyes sideways. The [63 key measurements](./_review/face-0041/travel.csv) use the midpoint of the two pupils, the nose after the shader shift, the center of the resting smile and the mean of ten paired jaw landmarks. The chin tip is measured separately. Eye width runs between lash corners and height runs from the upper lash to the lower white. All distances are in source pixels.
 
 The rig tests project the landmarks through the rendered triangles. Gaze stays independent of the painted pupils. The `reference` rows supply extra visual landmarks. The `contour` rows measure the inner edge of the jaw ink and the outer colored silhouette at fixed canvas heights. These intersections can fall on different strands in different views.
 
@@ -190,7 +194,7 @@ At load time `js/split.js` transfers the strands behind the [temple loop](./_rev
 
 The [coverage comparison](./_review/drape-1816/coverage.png) and [125 measured poses](./_review/drape-1816/widths.csv) use source rows 420–754 and columns 332–1331. Each side's width is the average number of visible hair pixels per row outside the face and neck, including the braid and excluding jewelry, ribbon and gaps. Positive differences mean more hair on screen left. The CSV also splits the difference into three bands at rows 520 and 620 so excess width above the lobe cannot hide a deficit below it. The Node rig test samples every tenth row with binary alpha. The offscreen comparison uses every row and fractional coverage at the edges.
 
-The [ART-07 painting](./_review/ear-0746/fit.webp) puts the nose at (959,553), almost the same as ART-05 right. The rig keeps the ART-02 turn distance and fits the ear locally. The crest sits near (665,425) and the rim meets the lock near x=692 on row 460. The screen-left stud uses (670,511) in the neutral face mesh.
+The [ART-07 painting](./_review/ear-0746/fit.webp) puts the nose at (959,553), almost the same as ART-05 right. The rig fits the ear locally at the calibrated turn distance. The crest sits near (665,425) and the rim meets the lock near x=692 on row 460. The screen-left stud uses (670,511) in the neutral face mesh.
 
 The renderer draws just the ear and left drop triangles again between `hair_front_L` and `hair_front_R`. All fitted heads retain the neutral ear. The star remains on `hair_acc` and shares the right earring's spring, so recorded poses use the existing channels. The moon and braid jewel keep their original draw order.
 
@@ -206,9 +210,9 @@ The skin shader samples across the ear toward its outer rim, leaving the cheek o
 
 The [ART-02 comparison](./_review/yaw-0016/fit.webp) shows the painted references above the live layers. The two turns have different silhouettes. Watch the loose loop on the left move inward as the crescent narrows on the right. The knot follows the braid near the temple, while the lower tie stays close to the shoulder. Compare [Shake head before and after](./_review/yaw-0016/shake.webp).
 
-The two paintings supply measurements only. The eyes, brows and mouth still use their own meshes. The skin shader moves the nose stroke and highlight farther than the bridge and shifts the opening in the expression paint with them. In a level turn, the stroke is near x=760 on the left and x=929 on the right. Check **Shy** for continuous blush, then **Sparkle** for [a single lash through closure](./_review/yaw-0016/blink.webp).
+The two paintings supply measurements only. The eyes, brows and mouth still use their own meshes. The skin shader moves the nose stroke and highlight farther than the bridge and shifts the opening in the expression paint with them. In a level turn, the stroke is near x=775 on the left and x=899 on the right. Check **Shy** for continuous blush, then **Sparkle** for [a single lash through closure](./_review/yaw-0016/blink.webp).
 
-With automatic motion off, drag **Yaw** slowly through zero. Follow the parting above the center bang, then watch the curls behind the shoulders move the opposite way. In `js/head.js`, `hairTurn` samples a 4×4 Bézier surface in source coordinates. The overlapping crown and braid crops share a mesh row at the parting. In the [yaw sweep](./_review/dip-0149/yaw.webp), the tips of the center bang travel 18 px farther left and 21 px farther right than the parting. The [jaw and neck](./_review/dip-0149/jaw.webp) share rows as close as two pixels apart near the tip of the chin.
+With automatic motion off, drag **Yaw** slowly through zero. Follow the parting above the center bang, then watch the curls behind the shoulders move the opposite way. In `js/head.js`, `hairTurn` samples a 4×4 Bézier surface in source coordinates. The overlapping crown and braid crops share a mesh row at the parting. In the [yaw sweep](./_review/dip-0149/yaw.webp), the original tips of the center bang travel 18 px farther left and 21 px farther right than the parting. The calibrated turns reduce both differences to about 14 px. The [jaw and neck](./_review/dip-0149/jaw.webp) share rows as close as two pixels apart near the tip of the chin.
 
 Luna blends eight painted angles with the center face. At load time, `js/face-fit.js` maps each drawing's skin onto the center face using rows of measured landmarks from forehead to chin. The two cheeks scale independently around the nose. The right-down source faces left, so the loader reads its skin in reverse. The drawings share one moving jaw, both ears and the neck overlap. The live mesh supplies perspective for the face, eyes, brows, mouth and fringe.
 

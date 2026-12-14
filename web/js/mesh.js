@@ -69,6 +69,9 @@ function resolution(layer) {
   // Sample the inner edge of the lash separately from the iris opening
   // so the last few pixels of a blink can close without thinning the ink.
   if (layer.name === 'eyes_half') return [32, 48];
+  // Match the live upper arc to the painted eye as the near lid
+  // opens on diagonal turns. Its outer third also bends into the wing.
+  if (layer.name.startsWith('lash_upper_')) return [8, 16];
   // Follow the measured 10 px lash curves through a shut-eye blend.
   if (layer.group === 'eye' && layer.variant) return [Math.ceil(layer.w / 10), 8];
   if (layer.group === 'mouth' && layer.variant) return [32, 24];

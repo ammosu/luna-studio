@@ -2,7 +2,7 @@ import { armSets, fitArm, moveArms } from './arms.js';
 import { browOffsets } from './brows.js';
 import { alignEye, eyeBlend, shutLash, starReveal } from './eyes.js';
 import { blendHead, headTurn, jawFollowX, jawFollowY, neckChain, proceduralTurn, registerView } from './head.js';
-import { headGrid } from './head-grid.js';
+import { headGrid, noseRelief } from './head-grid.js';
 import { anchor, attach, bindPatch, mesh, regionIndices } from './mesh.js';
 import { pitchField } from './pitch.js';
 import { poseLips } from './lips.js';
@@ -372,12 +372,10 @@ export class Rig {
     this.nearEar = smooth(0,.36,reveal);
     this.leftDrop = smooth(.02,.87,reveal);
     if (this.leftLobe) this.byName.hair_acc.opacity[0] = 1-smooth(.92,1,this.leftDrop);
-    // ART-02's nose stroke lands at x=760 / 929, well ahead of the
-    // bridge. On the fitted skin these points sample x=816 / 877. Keep
-    // the extra relief local to the paint so it cannot pull on the lids.
-    this.noseOffset = fallback[0]*(30.5+9.5*yaw);
-    // The deep right diagonal carries the bridge 4 px farther forward.
-    if (field) this.noseOffset -= 4*field.deepRight;
+    // The registered grid keeps a constant tip-to-bridge distance.
+    // Custom views retain their own baked turn and bridge correction.
+    this.noseOffset = project ? yaw*noseRelief :
+      fallback[0]*(30.5+9.5*yaw)-4*(field?.deepRight || 0);
     // Sample the painted V toward the turn so the shadow falls on the
     // trailing side of the neck. On a tilt it stays under the jaw.
     this.jawShadow = [18*fallback[0]-32*Math.sin(roll), 7*fallback[1]];

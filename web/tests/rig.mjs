@@ -2109,7 +2109,8 @@ function checkPaintedViews() {
       const [mx,my] = projected(mouth,838,565);
       assert.ok(Math.abs(nx-mx)<9 && my-ny>40 && my-ny<70,'nose and lips '+[angleX,angleY]);
       if (Math.abs(angleX)===12) {
-        assert.ok((nx-837)*Math.sign(angleX)>43,'reversed or flat turn');
+        // This is the bridge. The shader adds another 20 px of relief.
+        near((nx-837)*Math.sign(angleX),42,1);
       }
       if (angleY>=0) {
         const [x,y] = projected(lash,1022,423);
@@ -2176,10 +2177,11 @@ function checkSkullTurn() {
       if (Math.abs(angleX)!==12) continue;
       const sign = Math.sign(angleX);
       const nose = sign*shift(face,837,509);
-      near(part,sign<0 ? -33 : 55,1);
+      const scale = 62/(sign<0 ? 77 : 92);
+      near(part,(sign<0 ? -33 : 55)*scale,1);
       assert.ok(sign*part<nose && sign*shift(cap,838,17)>32);
       // The painted tips project 18 / 21 px beyond the moving part.
-      near(shift(bangs,835,424)-part,sign<0 ? -18 : 21,1);
+      near(shift(bangs,835,424)-part,(sign<0 ? -18 : 21)*scale,1);
       assert.ok(sign*shift(moon,1072,246)>8 && sign*shift(ribbon,1105,280)>8);
       for (const x of [510,1175]) assert.ok(sign*shift(cap,x,615)<-20,'back hair followed the nose');
       const chin = sign*shift(face,839,642), charm = sign*shift(choker,842,746);
@@ -2216,10 +2218,12 @@ function checkTurnPaintings() {
     previous = tip;
     if (!angleX) near(rig.noseOffset,0);
     if (Math.abs(angleX)!==12) continue;
-    near(tip,angleX<0 ? 760 : 929,2);
+    const scale = 62/(angleX<0 ? 77 : 92);
+    near(tip,837+Math.sign(angleX)*62,1);
     for (const [name,x,y,left,right,tolerance] of marks) {
       const delta = projectedX(layers[name],x,y)-x;
-      assert.ok(Math.abs(delta-(angleX<0 ? left : right))<tolerance,
+      const depth = /^(iris_|brow_|mouth|face)/.test(name) ? scale : 1;
+      assert.ok(Math.abs(delta-depth*(angleX<0 ? left : right))<tolerance,
         name+' at '+angleX+' moved '+delta+' px');
     }
   }
@@ -2283,6 +2287,8 @@ function checkDips() {
     rig.update({...neutral,angleX,angleY},{});
     const col = columns.indexOf(view+'_du');
     assert.ok(col>=0);
+    const nose = rows.find(r=>r[0]==='nose');
+    const scale = angleX ? (62*angleX/12)/Math.round(Number(nose[col])*196) : 1;
     for (const row of rows) {
       const [mark,name,sx,sy] = row;
       const x = Number(sx), y = Number(sy);
@@ -2294,7 +2300,7 @@ function checkDips() {
       if (mark.startsWith('pupil_') || !row[col+1]) continue; // Independent gaze or occluded.
       const layer = contour ? layers.face : mark==='bang_center' ? layers.hair_front_C : layers[name];
       const [u,v] = projected(layer,x+(mark==='nose' ? rig.noseOffset : 0),y);
-      const dx = u-x-Math.round(Number(row[col])*196);
+      const dx = u-x-scale*Math.round(Number(row[col])*196);
       const dy = v-y-Math.round(Number(row[col+1])*196);
       if (contour) {
         jaw = Math.max(jaw,Math.hypot(dx,dy));
@@ -2321,8 +2327,26 @@ function checkDips() {
 }
 checkDips();
 
+// The eyes in the paintings look in different directions. Check their
+// heights against each painting, and horizontal placement separately
+// against both the scaled references and the fixed socket in the sweep.
+const centralHair = /^(part|braid_root|bang_(center|L|R))$/;
+function landmarkError(mark,dx,dy,sockets) {
+  if (!/^(pupil_|upper_|lower_|inner_|outer_|brow_)/.test(mark)) return Math.hypot(dx,dy);
+  sockets.push(Math.abs(dx));
+  return Math.abs(dy);
+}
+function checkSocketReference(samples) {
+  const mean = samples.reduce((a,b)=>a+b,0)/samples.length;
+  const peak = Math.max(...samples);
+  assert.ok(mean<6 && peak<15,'scaled eye reference '+[mean,peak]);
+  console.log(samples.length+' scaled eye landmarks. Mean horizontal error '+mean.toFixed(2)+
+    ' px, peak '+peak.toFixed(2)+' px.');
+}
+
 // ART-05 starts from ART-04 front. Scale each turn by the painted nose
-// displacement so the much stronger right turn is comparable to ART-02.
+// displacement to the 12 degree stop. Preserve the local hair fits
+// at the ear and the existing vertical pitch calibration.
 // Align facial heights on the nose, jaw intersections on the chin, and
 // keep hair in canvas space. The paintings deliberately look sideways.
 function checkDeepTurns() {
@@ -2332,10 +2356,12 @@ function checkDeepTurns() {
   const nose = rows.find(row=>row[0]==='nose');
   const px = (row,i) => Math.round(Number(row[i])*196);
   const errors = {face:[],hair:[],jaw:[]};
+  const sockets = [];
   for (const angleX of [-12,12]) {
     const dir = angleX<0 ? 'left' : 'right';
     const col = columns.indexOf('deep_'+dir+'_du');
     const scale = px(nose,columns.indexOf(dir+'_du'))/px(nose,col);
+    const turn = Math.sign(angleX)*62/px(nose,col);
     const lift = px(nose,front+1)-px(nose,col+1);
     rig.update({...neutral,angleX,angleY:12},{});
     for (const row of rows) {
@@ -2347,14 +2373,16 @@ function checkDeepTurns() {
       const layer = group==='jaw' ? layers.face : mark==='bang_center' ? layers.hair_front_C : layers[name];
       const x = Number(sx), y = Number(sy);
       const [u,v] = projected(layer,x+(mark==='nose' ? rig.noseOffset : 0),y);
-      const dx = px(row,front)+scale*(px(row,col)-px(row,front));
+      const horizontal = group!=='hair' || centralHair.test(mark) ? turn : scale;
+      const dx = px(row,front)+horizontal*(px(row,col)-px(row,front));
       const dy = px(row,front+1)+(group==='jaw' ? 0 :
         scale*(px(row,col+1)-px(row,front+1)+(group==='face' ? lift : 0)));
-      const error = Math.hypot(u-x-dx,v-y-dy);
+      const error = landmarkError(mark,u-x-dx,v-y-dy,sockets);
       assert.ok(error<{face:10,hair:8,jaw:4.5}[group],dir+' '+mark+' error '+error);
       errors[group].push(error);
     }
   }
+  checkSocketReference(sockets);
   for (const [group,count,limit] of [['face',32,3.2],['hair',34,2.6],['jaw',40,1.7]]) {
     const samples = errors[group];
     assert.equal(samples.length,count);
@@ -2492,13 +2520,13 @@ function checkLeftEar() {
     if (angleX===6) assert.ok(width>10 && width<25);
     last = width;
   }
-  // Painted rim x=644..692 on row 460, crest (665,425). Keep ART-02
-  // yaw at the nose even when the local overlap reaches the painting.
+  // Keep the painted rim x=644..692 on row 460 and crest (665,425)
+  // without inheriting the painting's 122 px of nose travel.
   near(610+row.indexOf(1),644,2);
   near(610+row.lastIndexOf(1),692,3);
   near(projectedX(face,631,415),665,3);
   near(projectedY(face,631,415),425,2);
-  near(projectedX(face,837+rig.noseOffset,509),929,3);
+  near(projectedX(face,837+rig.noseOffset,509),899,1);
   assert.deepEqual(drop.opacity,[0,1]);
   const dipped = projectedX(lock,611,425);
   rig.update({...neutral,angleX:12},{});
@@ -2589,17 +2617,20 @@ function checkLift() {
 }
 checkLift();
 
-// ART-09 starts at the front lift. The nose travels 77 / 93 px, so
-// compare in canvas space without rescaling either painting. Sample
+// ART-09 starts at the front lift. Scale the 77 / 93 px nose travel
+// relative to that lift, keeping the exposed ear and braid local. Sample
 // the actual ink after the shader's nose shift and the drop's UV shift.
 function checkRaisedTurns() {
   const csv = readFileSync(new URL('./head-landmarks.csv',import.meta.url),'utf8');
   const [columns,...rows] = csv.trim().split(/\r?\n/).map(line=>line.split(','));
   const {face,hair_braid:braid,lash_upper_R:lash,earring_R:stud} = layers;
   const errors = {face:[],hair:[],jaw:[]};
+  const sockets = [];
   for (const angleX of [-12,12]) {
     const dir = angleX<0 ? 'left' : 'right';
     const col = columns.indexOf('raised_'+dir+'_du');
+    const front = columns.indexOf('lift_du');
+    const scale = 62/(angleX<0 ? 77 : 93);
     rig.update({...neutral,angleX,angleY:-20},{});
     const drop = {...stud,rest:stud.rest.slice()};
     for (let i=0;i<drop.rest.length;i+=4) drop.rest[i]=stud.x+stud.w*stud.data[i+2];
@@ -2612,13 +2643,18 @@ function checkRaisedTurns() {
       const x = Number(sx), y = Number(sy);
       const [u,v] = projected(layer,x+(mark==='nose' ? rig.noseOffset : 0),y);
       // The highest point slides along the arc of the cap.
-      const dx = mark==='crown_R' ? 0 : u-x-Math.round(Number(row[col])*196);
+      const base = Math.round(Number(row[front])*196);
+      const painted = Math.round(Number(row[col])*196);
+      const local = group==='hair' ? !centralHair.test(mark) :
+        mark==='lobe' || mark==='star_drop';
+      const dx = mark==='crown_R' ? 0 : u-x-(local ? painted : base+scale*(painted-base));
       const dy = v-y-Math.round(Number(row[col+1])*196);
-      const error = Math.hypot(dx,dy);
+      const error = landmarkError(mark,dx,dy,sockets);
       assert.ok(error<{face:6,hair:7,jaw:5}[group],dir+' raised '+mark+' error '+error);
       errors[group].push(error);
     }
   }
+  checkSocketReference(sockets);
   for (const [group,count,limit] of [['face',41,2.6],['hair',35,3.1],['jaw',40,1.8]]) {
     const points = errors[group];
     assert.equal(points.length,count);
@@ -2639,9 +2675,9 @@ function checkRaisedTurns() {
       const c = Math.cos(angleZ*Math.PI/180), s = Math.sin(angleZ*Math.PI/180);
       const ox = Math.floor(x)-5, oy = Math.floor(y)-5;
       let gap = Infinity;
-      raster(braid,ox,oy,24,12,(i,j)=>{
+      raster(braid,ox,oy,42,18,(i,j)=>{
         if (alpha[j+3]<128) return;
-        const dx = ox+i%24-x, dy = oy+Math.floor(i/24)-y;
+        const dx = ox+i%42-x, dy = oy+Math.floor(i/42)-y;
         if (Math.abs(c*dy-s*dx)<1) gap=Math.min(gap,c*dx+s*dy);
       });
       assert.ok(Number.isFinite(gap),'missing braid beside lash');
@@ -2747,8 +2783,8 @@ function checkEyePlane() {
       if (angleX<0) continue;
       const [x,y] = projected(layers.lash_upper_R,1020,422);
       let gap=Infinity;
-      for (const [l,rgba] of braid) raster(l,x-6,y-1,32,2,(i,j)=>{
-        if (rgba[j+3]>127) gap=Math.min(gap,i%32-6);
+      for (const [l,rgba] of braid) raster(l,x-6,y-1,48,2,(i,j)=>{
+        if (rgba[j+3]>127) gap=Math.min(gap,i%48-6);
       });
       assert.ok(Number.isFinite(gap) && gap>=8,'plait at lash '+[angleY,gap]);
       if (lastGap!=null) assert.ok(Math.abs(gap-lastGap)<=2,'plait jumped at '+angleY);
@@ -2784,6 +2820,65 @@ function checkEyePlane() {
   rig.update(neutral,{});
 }
 checkEyePlane();
+
+// A constant distance between pupils doesn't catch both eyes sliding
+// together. Use the midpoints of ten *pairs* on the actual jaw mesh
+// as a separate reference from the chin tip. Include the shader shift.
+function checkFaceTravel() {
+  const {face,mouth,iris_L,iris_R,lash_upper_L,lash_upper_R,eye_white_L,eye_white_R} = layers;
+  const csv = readFileSync(new URL('./head-landmarks.csv',import.meta.url),'utf8');
+  const jaw = csv.trim().split(/\r?\n/).map(line=>line.split(','))
+    .filter(([mark,name])=>name==='contour' && mark.startsWith('jaw_'));
+  assert.equal(jaw.length,20);
+  function measure(angleX,angleY) {
+    rig.update({...neutral,angleX,angleY},{});
+    const center = jaw.reduce((sum,[,,x,y])=>sum+projectedX(face,+x,+y),0)/jaw.length;
+    const chin = projectedX(face,839,642);
+    const nose = projectedX(face,837+rig.noseOffset,509);
+    const eyes = (projectedX(iris_L,738,431)+projectedX(iris_R,933,430))/2;
+    const lips = projectedX(mouth,838,565);
+    const widths = [projectedX(lash_upper_L,782,425)-projectedX(lash_upper_L,658,421),
+      projectedX(lash_upper_R,1020,422)-projectedX(lash_upper_R,886,425)];
+    const heights = [projectedY(eye_white_L,730,462)-projectedY(lash_upper_L,737,396),
+      projectedY(eye_white_R,943,462)-projectedY(lash_upper_R,932,395)];
+    return {center,chin,nose,eyes,lips,widths,heights};
+  }
+  let drift=0, count=0;
+  for (const yaw of [-12,-10,-8,-6,-4,-2,0,2,4.5,6,8,10,12]) {
+    const level = measure(yaw,0);
+    for (const pitch of [-20,-15,-10,-7,-4,0,2.8,4,6,8,10.3,12]) {
+      const pose = measure(yaw,pitch);
+      const turn = Math.sin(yaw*Math.PI/180);
+      near(pose.nose,837+300*turn,.5);
+      near(pose.eyes,835.5+202*turn,.25);
+      near(pose.lips,838+202*turn,.25);
+      for (const [i,width] of pose.widths.entries()) {
+        assert.ok(width>100 && width<150,'socket width '+[yaw,pitch,i,width]);
+      }
+      for (const feature of ['nose','eyes','lips']) {
+        for (const axis of ['center','chin']) {
+          const delta = (pose[feature]-pose[axis])-(level[feature]-level[axis]);
+          if (pitch>=0) drift=Math.max(drift,Math.abs(delta));
+          assert.ok(Math.abs(delta)<3,'pitch drift '+[yaw,pitch,feature,axis,delta]);
+        }
+      }
+      if (Math.abs(yaw)===12) {
+        const side = +(yaw<0);
+        near(pose.widths[side]/level.widths[side],1,.04);
+        // ART-04 left still lowers the lid at the shallow key.
+        if (yaw>0 || pitch===12) near(pose.heights[side]/level.heights[side],1,.04);
+        near((pose.nose-pose.center+1.2)*Math.sign(yaw),29,3);
+        near((pose.eyes-pose.center+2.7)*Math.sign(yaw),9,3);
+        near((pose.lips-pose.center+.2)*Math.sign(yaw),9,3);
+      }
+      count++;
+    }
+  }
+  assert.ok(drift<.75,'features slid during dip '+drift);
+  console.log(count+' face poses passed. Maximum dip drift relative to jaw or chin '+drift.toFixed(2)+' px.');
+  rig.update(neutral,{});
+}
+checkFaceTravel();
 
 // A slow reversal can pass a per-frame speed limit. Measure the whole
 // excursion against the running extreme in the direction of travel.
