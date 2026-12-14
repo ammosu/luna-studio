@@ -343,7 +343,7 @@ function media(canvas, audio) {
 export function studio(renderer, animator, springs, audio, timeline) {
   const base = {...defaults};
   const animate = !matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const initial = { blink:animate, breath:animate, idle:animate, follow:false };
+  const initial = { blink:animate, breath:animate, idle:animate, follow:false, cinema:animate };
   const auto = { ...initial };
   const ui = { base, auto, debug:false };
   for (const el of document.querySelectorAll('[data-icon]')) {

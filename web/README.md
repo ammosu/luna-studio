@@ -287,3 +287,14 @@ The Node rig suite also checks the snapshot clock and tab handling. Run `python 
 ## Auto show and silent chatter
 
 **Auto show 自動表演** plays a random motion every 3.4–6 s and sometimes an expression that returns to Normal. Without audio, **Happy talk** chatters at about five syllables a second (`animator.chatter = false` holds the open vowel, as the thumbnails do).
+
+## Cinematic camera
+
+**Cinematic · 運鏡** (on by default, off when the system asks for reduced motion) frames the stage like a camera operator. `js/director.js` picks a shot from what the avatar is doing and `Renderer.draw` applies it on top of the fitted view through `applyShot`:
+
+- A new expression pushes in to a face close-up (2.7×) for 3.2 s, then eases back out; choosing Normal ends it early. Surprised, Angry, Sparkle and Wink add a small kick. Happy talk gets a medium shot so the mouth and shoulders stay in view.
+- Head motions (Nod, Tilt head, Look around, Shake head) get a chest-up medium shot (1.5×). Arm and body motions (Wave, Greet, Welcome, Peace, Cheer, Idea, Bow, Bounce) stay wide so the hands never leave the frame, even if an expression changes at the same time.
+- After 1.2 s of microphone or audio-file speech the camera slowly moves to the medium shot; pauses shorter than 0.8 s do not reset it.
+- Framing follows the face loosely, pushes in quickly and pulls out slowly (critically damped springs), and adds a slight hand-held drift inside tighter shots.
+
+Manual zoom other than 100% and motion replay switch it off. WebM recordings include the camera moves. `tests/director.mjs` covers shot choice, smoothness and the ease-out.

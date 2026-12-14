@@ -36,7 +36,7 @@ python -m http.server 8003 --bind 127.0.0.1
 
 ```bash
 cd web
-for t in rig camera controls idle lipsync png snap timeline; do node tests/$t.mjs; done
+for t in rig camera controls director idle lipsync png snap timeline; do node tests/$t.mjs; done
 ```
 
 `tools/snap.py` 用 Playwright 拍下每個表情、動作與參數的截圖，供目視檢查。

@@ -5,6 +5,7 @@ import { Springs } from './physics.js';
 import { LipSync } from './lipsync.js';
 import { Timeline } from './timeline.js';
 import { studio } from './ui.js';
+import { Director } from './director.js';
 
 const loader = document.querySelector('#loader');
 function fail(error) {
@@ -30,6 +31,7 @@ async function start() {
   const animator = new Animator(rig.armSets);
   const timeline = new Timeline(rig.armSets,springs);
   const ui = studio(renderer,animator,springs,audio,timeline);
+  const director = new Director();
   let previous, lost = false;
   function frame(now) {
     if (lost) return;
@@ -46,6 +48,9 @@ async function start() {
       if (timeline.mode === 'record') timeline.capture(now,pose,swing);
     }
     rig.update(pose,swing);
+    renderer.shot = director.frame(dt,ui.auto.cinema && timeline.mode !== 'replay',
+      { expression:animator.expression, motion:animator.motion, talking:!!voice && voice.open > .05 },
+      renderer.faceCenter());
     renderer.draw(pose,ui.debug);
     ui.sync();
     requestAnimationFrame(frame);

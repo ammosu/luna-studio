@@ -343,6 +343,12 @@ function blendTarget(gl, width, height) {
 
 const fit = .93;
 
+// The cinematic camera's shot on top of the fitted view (see director.js).
+export function applyShot(x, y, scale, shot) {
+  if (!shot) return [x,y,scale];
+  return [x+(shot.x-x)*shot.aim, y+(shot.y-y)*shot.aim, scale*shot.zoom];
+}
+
 export function viewCenterY(rig, height, scale, zoom) {
   const middle = rig.canvas[1]/2;
   if (zoom !== 1) return 430 + (middle-430)/zoom;
@@ -386,6 +392,13 @@ export class Renderer {
   resetCamera() {
     this.zoom = 1;
     this.pan = [0,0];
+    this.shot = null;
+  }
+  // Live face centre in canvas pixels: the centre vertex of the fitted face grid.
+  faceCenter() {
+    const {data} = this.rig.visibleHead[0];
+    const center = data.length/2-2;
+    return [data[center],data[center+1]];
   }
   async load(progress) {
     const {gl,rig} = this;
@@ -587,7 +600,8 @@ export class Renderer {
     const center = Math.max(right-margin, Math.min(cw/2, left+margin));
     this.cssScale = scale/window.devicePixelRatio;
     const centerY = viewCenterY(rig,h,scale,this.zoom);
-    gl.uniform4f(u.view,center-this.pan[0],centerY-this.pan[1],2*scale/w,-2*scale/h);
+    const [x,y,s] = applyShot(center,centerY,scale,this.zoom === 1 ? this.shot : null);
+    gl.uniform4f(u.view,x-this.pan[0],y-this.pan[1],2*s/w,-2*s/h);
     this.drawLayers(p,debug);
   }
   drawMesh(l,ear=false) {

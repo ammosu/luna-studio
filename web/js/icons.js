@@ -1,4 +1,5 @@
 const paths = {
+  film: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4m10 0h4M3 15h4m10 0h4"/>',
   camera: '<rect x="2" y="5" width="14" height="14" rx="3"/><path d="m16 10 6-4v12l-6-4Z"/>',
   voice: '<path d="M3 10v4m4.5-8v12M12 3v18m4.5-14v10M21 10v4" stroke-width="2.8"/>',
   reset: '<path d="M3 4v6h6M3.5 10a9 9 0 1 1 .8 6"/>',
