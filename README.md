@@ -46,6 +46,8 @@ for t in rig camera controls idle lipsync png snap timeline; do node tests/$t.mj
 1. 角色原圖與所有圖層、表情、手勢圖由影像模型產生與編輯，再用 `tools/` 內的腳本切割成圖層。
 2. 網頁骨架與綁定由 coding agent 反覆「截圖 → 找出最明顯的問題 → 修正 → 測試」打磨，紀錄在 [REVIEW.md](REVIEW.md)，待辦在 [ROADMAP.md](ROADMAP.md)。
 
+完整的分工、心法與可照做的步驟見 [docs/WORKFLOW.md](docs/WORKFLOW.md)。
+
 `tools/` 內的切圖腳本需要 `src/` 與 `parts/` 的原始素材，這些中間檔沒有放進 repo；成品圖層在 `web/assets/`。
 
 ## 授權 License
