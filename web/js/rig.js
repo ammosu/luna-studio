@@ -2,6 +2,7 @@ import { armSets, fitArm, moveArms } from './arms.js';
 import { browOffsets } from './brows.js';
 import { alignEye, eyeBlend, shutLash, starReveal } from './eyes.js';
 import { blendHead, headTurn, jawFollowX, jawFollowY, neckChain, proceduralTurn, registerView } from './head.js';
+import { headGrid } from './head-grid.js';
 import { anchor, attach, bindPatch, mesh, regionIndices } from './mesh.js';
 import { pitchField } from './pitch.js';
 import { poseLips } from './lips.js';
@@ -287,7 +288,11 @@ export class Rig {
       // New variant crops must stay hidden until a pose drives them.
       l.opacity = l.variant || l.pose || l.headView ? [0,0] : [1,1];
       l.side = l.group === 'arm' ? l.name[3] : l.name.slice(-1);
-      if (l.name.startsWith('iris')) l.mask = this.byName['eye_white_'+l.side];
+      if (l.name.startsWith('iris')) {
+        l.mask = this.byName['eye_white_'+l.side];
+        const [x,y] = l.side==='L' ? [738,431] : [933,430];
+        l.pupil = {x,y,move:anchor(l,x,y)};
+      }
       l.gaze = !l.mask ? 0 : l.name.includes('_hl_') ? .3 : 1;
       l.back = l.name.startsWith('hair_back');
       l.front = l.name.startsWith('hair_front') || l.name === 'hair_flyaway';
@@ -330,6 +335,19 @@ export class Rig {
     this.visibleHead = this.byName.face.opacity[0] ? [this.byName.face,...views] : views;
     const fallback = proceduralTurn(yaw,pitch,views);
     const field = pitchField(pitch,yaw,fallback);
+    // ART-10 looks back at the viewer from the dip. The upper lash
+    // rises 4 px and the lower rim drops 10 px relative to ART-04.
+    // The turned drawings already show most of this opening.
+    const dip = smooth(0,1,fallback[1]);
+    let lookUp;
+    if (field && dip) {
+      const front = dip*(1-smooth(0,1,Math.abs(yaw)));
+      lookUp = eyes.map(eye=>front*smooth(.5,1,eye.open)*(1-eye.weight)*
+        mix(.23,1,smooth(0,-1,p.eyeBallY)));
+    }
+    // Unregistered custom skins already contain some of their turn.
+    const project = this.headViews.length && this.headViews.every(l=>l.profile) ?
+      headGrid(this.pivots.head_neck,yaw,pitch,lookUp) : null;
     // ART-02 shows a narrow ear in the level turn. In ART-05 the
     // entire 54 px rim passes behind the cheek. Uncover the painted
     // braid behind it before sliding the ear out of view.
@@ -338,6 +356,7 @@ export class Rig {
     const raisedEar = this.followBraid && field ? field.raisedRight : 0;
     const dippedEar = this.followBraid && field ? field.deepRight : 0;
     this.earSlide = 12*turnR + 44*dippedEar + 14*raisedEar;
+    this.farLobe = this.leftLobe ? smooth(-.30,-.97,fallback[0]) : 0;
     this.braidInset?.opacity.fill(smooth(0,.36,turnR));
     this.behindEar = smooth(3,12,this.earSlide);
     // ART-07 puts the near ear between the hanging curl and cheek lock.
@@ -454,12 +473,14 @@ export class Rig {
           const a = roll * follow;
           const c = Math.cos(a), s = Math.sin(a);
           const dx = x-hx;
-          let [tx,ty] = headTurn(x,y,this.pivots.head_neck,yaw,pitch,views,l,back,fallback,field);
+          let [tx,ty] = project ? project(l,i,x,y) :
+            headTurn(x,y,this.pivots.head_neck,yaw,pitch,views,l,back,fallback,field);
           if (group === 'face_expr' && y>458 && Math.abs(dx)>52) {
             // The eyes use lash perspective. Lower droplets sit on the
             // curved cheek and need to recede with it on diagonal turns.
             const cheek = smooth(458,540,y)*smooth(52,108,Math.abs(dx));
-            const [cx,cy] = headTurn(x,y,this.pivots.head_neck,yaw,pitch,views,this.byName.face,0,fallback,field);
+            const [cx,cy] = project ? project(this.byName.face,-1,x,y) :
+              headTurn(x,y,this.pivots.head_neck,yaw,pitch,views,this.byName.face,0,fallback,field);
             tx = mix(tx,cx,cheek);
             ty = mix(ty,cy,cheek);
           }
@@ -499,6 +520,18 @@ export class Rig {
         data[i] = x;
         data[i+1] = y;
       }
+      if (l.mask) {
+        // Keep the original mesh for exact lid masking. Sample the
+        // pigment in the head's frame about the moving pupil instead.
+        // The highlight has its own gaze offset and spring.
+        const {x,y,move} = l.pupil;
+        const c = Math.cos(lean+roll)/(1+approach), s = Math.sin(lean+roll)/(1+approach);
+        const far = Math.max(0,yaw*(l.side==='L' ? -1 : 1));
+        l.irisFrame = [x+move(0),y+move(1),c,s];
+        const round = Math.max(smooth(0,.72,fallback[1]),.8*smooth(-.5,-20/12,fallback[1]));
+        l.irisFit = [x-l.x,y-l.y,(l.side==='L' ? 1 : -1)/(1-.18*far),round*
+          smooth(.45,.9,eyes[+(l.side==='R')].open)];
+      }
     }
     // Read the completed face once for all the fitted skins.
     for (let i=0;i<2;i++) for (let j=0;j<4;j++) {
@@ -507,6 +540,16 @@ export class Rig {
     // The ear releases into the neck during roll. The whole drop follows
     // the released point, preserving the independent swing below the ring.
     this.attachStud?.();
+    // Screen-left ear turning away. Hide the link behind the short
+    // lock while allowing the lower star to hang below its tip.
+    const acc = this.byName.hair_acc;
+    if (this.leftLobe) {
+      for (let i=0;i<acc.data.length;i+=4) {
+        const link = (1-smooth(680,770,acc.rest[i]))*(1-smooth(517,576,acc.rest[i+1]));
+        acc.data[i+2] = acc.rest[i+2]+20*link*this.farLobe/acc.w;
+        acc.data[i+3] = acc.rest[i+3]+12*link*this.farLobe/acc.h;
+      }
+    }
     if (this.nearEar) {
       const rotation = lean+roll-displacement(swing.earring_R).x/123;
       leftEarring(this.byName.hair_acc,this.leftLobe,this.nearEar,rotation,1+approach);

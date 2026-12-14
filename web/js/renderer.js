@@ -47,9 +47,12 @@ uniform vec4 jawLeft;
 uniform vec4 jawRight;
 uniform float noseOffset;
 uniform float earSlide;
+uniform float farLobe;
 uniform float ringCut;
 uniform vec4 maskRect;
 uniform float maskWeight;
+uniform vec4 irisFrame;
+uniform vec4 irisFit;
 uniform bool mouthPatch;
 uniform vec4 faceCut;
 uniform vec4 starCenters;
@@ -90,6 +93,13 @@ void main(){
   }
   vec2 uv = tex;
   float bias = 0.;
+  if (maskRect.z > 0. && irisFit.w > 0.) {
+    // The socket foreshortens and shears under the lash. The iris
+    // retains its height. Undo roll, lean and Bow scale in stage space.
+    vec2 d = stage-irisFrame.xy;
+    vec2 local = vec2(dot(d,irisFrame.zw)*abs(irisFit.z),1.12*dot(d,vec2(-irisFrame.w,irisFrame.z)));
+    uv = mix(tex,(irisFit.xy+local)/vec2(textureSize(art,0)),irisFit.w);
+  }
   if (mode == ${skinPass}) {
     // Shift the paint and the matching hole in each expression.
     // Keep the iris, tears and lip contour at their original UVs.
@@ -142,6 +152,15 @@ void main(){
     float rim = mix(42.,-55.,opacity.x);
     color = pixel * (1.-step(.16,tex.x))*smoothstep(rim-8.,rim+8.,curl);
     return;
+  }
+  if (mode == ${skinPass} && farLobe > 0.) {
+    // Follow the original cheek ink down to the jaw. Otherwise the
+    // receding ear leaves a dark hook between the two short locks.
+    float y = skin.y-430.;
+    float edge = 650.+.4*y+.10*max(0.,y-70.);
+    float band = smoothstep(411.,421.,skin.y)*(1.-smoothstep(527.,535.,skin.y));
+    float rim = edge-52.*(1.-farLobe);
+    pixel *= mix(1.,smoothstep(rim-.7,rim+1.,skin.x),band);
   }
   if (mode == ${skinPass} && earSlide > 0.) {
     // The fitted heads all retain the neutral ear. Sample its rim
@@ -232,7 +251,12 @@ void main(){
   }
   if (maskRect.z > 0.) {
     vec2 q = maskRect.xy + tex*maskRect.zw;
-    pixel *= mix(1.,texture(eyeWhite,q).a,maskWeight);
+    // The white includes the pink skin below the lower lash. Clip
+    // against its inner ink edge too, in the original white UVs.
+    float u = irisFit.z > 0. ? q.x : 1.-q.x;
+    float lower = .773 - .082*smoothstep(.42,.86,u) - .24*(1.-smoothstep(.02,.40,u));
+    float rim = 1.-smoothstep(lower-.018,lower+.012,q.y);
+    pixel *= mix(1.,texture(eyeWhite,q).a,max(maskWeight,irisFit.w))*mix(1.,rim,irisFit.w);
   }
   if (blush > 0.) {
     vec2 dp = vec2(abs(skin.x-836.)-122.,skin.y-502.) / vec2(79.,44.);
@@ -341,7 +365,7 @@ export class Renderer {
     this.u = {};
     for (const key of ['view','mode','opacity','handoff','maskRect','maskWeight','mouthPatch','faceCut',
       'starCenters','starSweep','pointSize','blush','eyeWhite','bangs','fringe','jawShadow','noseOffset',
-        'earSlide','ringCut','jawLeft','jawRight']) {
+        'earSlide','farLobe','ringCut','jawLeft','jawRight','irisFrame','irisFit']) {
       this.u[key] = gl.getUniformLocation(prog,key);
     }
     gl.uniform1i(this.u.eyeWhite,1);
@@ -631,11 +655,14 @@ export class Renderer {
         gl.bindTexture(gl.TEXTURE_2D,m.texture);
         gl.activeTexture(gl.TEXTURE0);
         gl.uniform4f(u.maskRect,(l.x+l.gazeX-m.x)/m.w,(l.y+l.gazeY-m.y)/m.h,l.w/m.w,l.h/m.h);
+        gl.uniform4f(u.irisFrame,...l.irisFrame);
+        gl.uniform4f(u.irisFit,...l.irisFit);
       } else gl.uniform4f(u.maskRect,0,0,0,0);
       if (l.group==='head') {
         gl.uniform1i(u.mode,skinPass);
         const fitted = l.profile || l===rig.byName.face;
         gl.uniform1f(u.earSlide,fitted ? rig.earSlide : 0);
+        gl.uniform1f(u.farLobe,fitted ? rig.farLobe : 0);
         if (fitted) gl.uniform2fv(u.jawShadow,rig.jawShadow);
         else gl.uniform2f(u.jawShadow,0,0);
       }

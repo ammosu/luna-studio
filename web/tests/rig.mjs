@@ -16,7 +16,7 @@ import { fitFace } from '../js/face-fit.js';
 import { Renderer, viewCenterY } from '../js/renderer.js';
 import { Animator, motionNames, expressionNames } from '../js/motions.js';
 import { icon } from '../js/icons.js';
-import { defaults, paintedFaces, smooth, vowels } from '../js/params.js';
+import { defaults, paintedFaces, smooth, torsoBend, vowels } from '../js/params.js';
 import { Springs } from '../js/physics.js';
 import { LipSync, vowel } from '../js/lipsync.js';
 
@@ -2514,6 +2514,108 @@ function checkCrownSweep() {
 }
 checkCrownSweep();
 
+// Width alone misses a sideways slide. Measure both opaque edges,
+// relative to the moving flyaway, at every whole degree on the pad.
+function checkDiagonalGrid() {
+  const cap = rig.layers.filter(l=>l.group==='hair' && !l.variant && l.y<110);
+  const alpha = cap.map(l=>pixels(l));
+  const line = new Uint8Array(800);
+  // 80 px below the top of ART-09 left/right and ART-05 left / ART-07.
+  const corners = [[614,1031],[652,1019],[622,1045],[640,1035]];
+  let worst=0, step=0, reversal=0, count=0;
+  const narrowest = [], previousColumn = [];
+  for (let angleX=-12;angleX<=12;angleX++) {
+    let previous, widest=0;
+    for (let angleY=-20;angleY<=12;angleY++) {
+      rig.update({...neutral,angleX,angleY},{});
+      const apex = projectedY(layers.hair_flyaway,773,6);
+      line.fill(0);
+      cap.forEach((l,k)=>raster(l,424,apex+80,line.length,1,(i,j)=>{
+        if (alpha[k][j+3]>127) line[i]=1;
+      }));
+      const left=424+line.indexOf(1), right=424+line.lastIndexOf(1);
+      if (Math.abs(angleX)===12 && (angleY===-20 || angleY===12)) {
+        const [a,b] = corners[2*Number(angleY>0)+Number(angleX>0)];
+        worst = Math.max(worst,Math.abs(left-a),Math.abs(right-b));
+      }
+      const width = right-left;
+      const [chin,y] = projected(layers.face,839,642);
+      const part = projectedX(layers.hair_front_C,838,92);
+      const mid = (projectedX(layers.iris_L,738,431)+projectedX(layers.iris_R,933,430))/2;
+      const height = y-apex, eye = mid-part, jaw = part-chin;
+      const row = angleY+20, across = previousColumn[row];
+      if (previous) {
+        assert.ok(height>previous.height && height-previous.height<2,'head height jump');
+        assert.ok(Math.abs(eye-previous.eye)<2 && Math.abs(jaw-previous.jaw)<2,'pitch slip');
+        step = Math.max(step,Math.abs(width-previous.width));
+      }
+      if (across) {
+        assert.ok(Math.abs(height-across.height)<.3,'chin bounced during yaw');
+        assert.ok(Math.abs(eye-across.eye)<5 && Math.abs(jaw-across.jaw)<4,'yaw slip');
+        step = Math.max(step,Math.abs(width-across.width));
+      }
+      widest = Math.max(widest,width);
+      narrowest[row] = Math.min(narrowest[row] ?? Infinity,width);
+      reversal = Math.max(reversal,widest-width,width-narrowest[row]);
+      previousColumn[row] = previous = {eye,jaw,height,width};
+      count++;
+    }
+  }
+  // Two binary alpha crossings have one pixel of rounding each.
+  assert.ok(reversal<=2 && step<=3 && worst<=12,'cap edges '+[reversal,step,worst]);
+  console.log(count+' diagonal poses passed. Maximum edge error '+worst+
+    ' px, width step '+step+' px, reversal '+reversal+' px.');
+  rig.update(neutral,{});
+}
+checkDiagonalGrid();
+
+function checkDipGaze() {
+  // ART-10 upper and lower ink and pupil centers, in source pixels.
+  // Preserve the ART-04 head stop while the gaze opens the aperture.
+  rig.update({...neutral,angleY:12,eyeBallY:-1},{});
+  for (const [side,x,y,bottom,cy] of [['L',737,396,730,490],['R',932,395,943,489]]) {
+    near(projectedY(layers['lash_upper_'+side],x,y),side==='L' ? 463 : 461,2);
+    near(projectedY(layers['eye_white_'+side],bottom,462),518,2);
+    near(layers['iris_'+side].irisFrame[1],cy,4);
+  }
+  for (const angleX of [-12,0,12]) for (const angleZ of [-12,0,12]) {
+    const pose = {...neutral,angleX,angleY:12,angleZ,bodyAngleZ:-6,bow:1.6};
+    rig.update(pose,{});
+    traceDraw(rig,pose);
+    for (const side of ['L','R']) {
+      const iris = layers['iris_'+side], light = layers['iris_hl_'+side];
+      const [x,y,c,s] = iris.irisFrame;
+      const [a,b,scale,w] = iris.irisFit;
+      near(w,1);
+      near(light.irisFit[3],1);
+      const [u,v] = projected(iris,iris.x+a,iris.y+b);
+      near(x,u,.001);
+      near(y,v,.001);
+      assert.equal(Math.sign(scale),side==='L' ? 1 : -1);
+      // Inverse texture coordinate along the head's vertical axis.
+      // The 28 px from pupil to lower rim occupy 25 px before bow zoom.
+      const roll = (angleZ-6)*Math.PI/180;
+      near(28/(1.12*(c*Math.cos(roll)+s*Math.sin(roll))),25*(1+torsoBend(pose).approach),.001);
+    }
+    rig.update({...pose,eyeOpenL:.25,eyeOpenR:0},{});
+    near(layers.iris_L.irisFit[3],0);
+    assert.equal(layers.iris_R.opacity[0],0);
+  }
+  let previous=0;
+  for (let angleX=0;angleX>=-12;angleX-=.5) {
+    const pose={...neutral,angleX,angleY:-10};
+    rig.update(pose,{});
+    traceDraw(rig,pose);
+    assert.ok(rig.farLobe>=previous && rig.farLobe-previous<.1,'left ear popped');
+    previous=rig.farLobe;
+  }
+  near(previous,1);
+  rig.update(neutral,{});
+  assert.deepEqual(layers.hair_acc.data,layers.hair_acc.rest);
+  console.log('ART-10 aperture, iris frame, blink and left ear concealment passed.');
+}
+checkDipGaze();
+
 // Independently project a short cross-section at each side of the chin.
 // A rigid roll changes screen-space heights but not stroke thickness.
 function checkJawWidth() {
@@ -2791,7 +2893,7 @@ function traceDraw(model,pose) {
   const clearPlane = [0,0,0,0];
   let handoff = clearPlane;
   let cut = clearPlane, expectedSum;
-  let starCenters, starSweep, jawShadow, noseOffset, earSlide, ringCut=0;
+  let starCenters, starSweep, jawShadow, noseOffset, earSlide, farLobe, irisFrame, irisFit, ringCut=0;
   const widths = [];
   const arms = Object.values(model.visibleArms).filter(sets=>sets.length>1);
   const pending = arms.flat();
@@ -2822,12 +2924,15 @@ function traceDraw(model,pose) {
     uniform1f(key,n){
       if (key==='noseOffset') noseOffset=n;
       if (key==='earSlide') earSlide=n;
+      if (key==='farLobe') farLobe=n;
       if (key==='ringCut') ringCut=n;
     }, uniform2f(key,x,y){
       if (key==='jawShadow') jawShadow=[x,y];
       else { opacity=x; over=y; }
     },
     uniform4f(key,...args){
+      if (key==='irisFrame') irisFrame=args;
+      if (key==='irisFit') irisFit=args;
       if (key==='jawLeft') widths[0] = args;
       if (key==='jawRight') widths[1] = args;
       if (key==='fringe') {
@@ -2890,12 +2995,17 @@ function traceDraw(model,pose) {
         return;
       }
       assert.equal(mode,bound.group==='head' ? 5 : 0,'shadow on '+bound.name);
+      if (bound.mask) {
+        assert.deepEqual(irisFrame,bound.irisFrame);
+        assert.deepEqual(irisFit,bound.irisFit);
+      }
       const ring = bound===model.byName.earring_R && model.behindEar;
       assert.equal(ringCut,ring ? (draws.includes(bound) ? ring : -ring) : 0,'ring mask on '+bound.name);
       if (mode===5 || bound.cut) assert.equal(noseOffset,model.noseOffset,'stale nose registration');
       if (mode===5) {
         assert.deepEqual(widths,model.jawScale);
         assert.equal(earSlide,bound.profile || bound===model.byName.face ? model.earSlide : 0);
+        assert.equal(farLobe,bound.profile || bound===model.byName.face ? model.farLobe : 0);
         assert.deepEqual(jawShadow,bound.profile || bound===model.byName.face ? model.jawShadow : [0,0]);
       }
       if (bound.cut) {
@@ -2949,7 +3059,8 @@ function traceDraw(model,pose) {
     fringe:{image:'fringe',buffer:'fringe'},
     u:{handoff:'handoff',faceCut:'faceCut',starCenters:'starCenters',starSweep:'starSweep',
       mode:'mode',bangs:'bangs',fringe:'fringe',jawShadow:'jawShadow',noseOffset:'noseOffset',
-      earSlide:'earSlide',ringCut:'ringCut',jawLeft:'jawLeft',jawRight:'jawRight'},
+      earSlide:'earSlide',farLobe:'farLobe',ringCut:'ringCut',jawLeft:'jawLeft',jawRight:'jawRight',
+      irisFrame:'irisFrame',irisFit:'irisFit'},
     background:{},canvas:{width:960,height:1120},resize(){}
   });
   renderer.resetCamera();

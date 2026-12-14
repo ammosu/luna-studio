@@ -148,7 +148,7 @@ export function facePitch(f,x,y,feature) {
   // upward. The far right wing drops another 6 px beside the braid.
   const side = smooth(726,929,x);
   const wing = smooth(.58,.94,u);
-  const tilt = f.raisedLeft*(5.5-6.5*side+2*wing)
+  const tilt = f.raisedLeft*(4-3.5*side+2*wing)
     + f.raisedRight*(-4+8*side+6*wing*side);
   const forehead = mix(f.brow,socket,smooth(-.45,-.18,v))+tilt;
   const mid = mix(forehead,f.nose,smooth(.04,.32,v)*(1-smooth(.16,.48,u)));

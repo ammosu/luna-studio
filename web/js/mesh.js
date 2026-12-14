@@ -90,6 +90,12 @@ function resolution(layer) {
 export function mesh(layer) {
   const [cols, divisions] = resolution(layer);
   let heights = Array.from({length:divisions+1},(_,j)=>j/divisions);
+  // Leave room for the lids to travel across the round iris during
+  // a dip. The transparent rim clamps outside the source texture.
+  if (layer.name.startsWith('iris_')) {
+    heights.unshift(-.18);
+    heights.push(1.18);
+  }
   if (layer.name==='face' || layer.name==='neck') {
     // The jaw changes direction over the last few pixels. Share the
     // measured rows through that turn and down to the collar.
@@ -103,9 +109,9 @@ export function mesh(layer) {
   // Give overlapping hair crops a shared row at the two slope changes
   // on the crown. Otherwise their triangles cut across the parting.
   if (layer.group==='hair' && layer.y<92) {
-    for (const y of [17,92]) {
+    for (const y of [17,36,54,74,92,111,131,151,177,209,240]) {
       const v = (y-layer.y)/layer.h;
-      if (v>0 && v<1 && heights.every(t=>Math.abs(t-v)*layer.h>1)) heights.push(v);
+      if (v>0 && v<1 && heights.every(t=>Math.abs(t-v)*layer.h>(y===17 || y===92 ? 1 : 6))) heights.push(v);
     }
     heights.sort((a,b)=>a-b);
   }
