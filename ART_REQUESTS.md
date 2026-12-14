@@ -92,10 +92,21 @@ Delivered files are raw. Cropping, masking, registering and adding manifest entr
   - Notes: the notch is filled with gold strands and the spiky tips are gone, but the fill reads as loose combed strands, not crisp crossings. Good enough behind an ear; if it shows in the open, ask for a redo. The model redrew the whole braid, so the rest differs from the original by a pixel or so at the edges (silhouette overlap 96%). Safest use: keep the original asset and take only the notch area from this file with a soft mask. Stray semi-transparent pixels outside the braid were removed by the lead.
   - Integrated 2026-12-14, 02:36 run. Registered the [filled notch](web/_review/braid-0236/notch.webp) at (1008,392) behind the receding ear. The upper and lower crossings matched at zero offset. The visible strip is shaded gold and the original braid supplies the outer crossings.
 
-- [~] ART-07 Matched right turn during the deep dip
+- [x] ART-07 Matched right turn during the deep dip
   - Why: ART-05 right turned far enough to expose the entire screen-left ear and hide the right one. Scaling the motion back from nose x=959 to x=929 leaves the amount of visible ear uncertain. The [live curl](web/_review/braid-0236/fit.webp) still hides the left ear almost completely.
   - Want: Ease the head about a quarter of the way back toward the viewer from ART-05 right. Keep the same deep chin dip. Keep both lids open, eyes looking toward the viewer and the small smile. Let the left curl, both ear rims, earrings, braid and temple overlap naturally for this slightly smaller turn. Preserve the shoulders and dress.
   - Reference: Edit `src/art_in/ART-05/head_dip_turn_screen_right.png`. Match the amount of yaw in `src/art_in/ART-02/head_turn_screen_right.png` and the dip in `src/art_in/ART-04/head_dip_front.png`.
   - Must match: 1664×2496 canvas. Aim for nose (929,569) within 8 px, chin near y=670, collar centered near (840,690) and brooch at (843,835). Preserve all hair down to the shoulders.
   - Deliver as: One opaque full frame on the same grey for measuring the overlap and face contour.
+  - Delivered 2026-12-14 07:48 (Nano Banana 3, edited from ART-05 right):
+    - `src/art_in/ART-07/head_dip_turn_screen_right_matched.png`: opaque 1664x2496, same grey, body unchanged.
+  - Notes: the turn is eased and the irises now look toward the viewer, but the model eased less than asked: the screen-left ear is still fully exposed with the curl behind it, and the screen-right ear stays hidden by the braid. Measure the nose before trusting the target of x=929. Reading across ART-02 right, ART-05 right and this frame, the painter consistently shows the near ear in front of the curl on right turns, so treat that as the intended overlap rather than waiting for a frame that hides it.
+  - Integrated 2026-12-14, 07:46 run. The nose measured (959,553), within two pixels of ART-05 right. Used the [near ear and lock](web/_review/ear-0746/fit.webp) for local depth and shape, retaining the level turn's nose x=929. The original face and accessory crops supply the ear and swinging star.
+
+- [ ] ART-08 Stronger front chin lift
+  - Why: ART-03 up lifts the nose by 39 px and the chin by only 15. The remaining upward travel needs a reference for the underside of the jaw, the eyelids and the hairline as the skull tips back.
+  - Want: Raise the chin about another ten degrees from ART-03 up, centered without yaw or roll. Show more neck above the collar and less crown. Carry the bangs, braid, crescent and ear rims with the skull. Keep the small closed smile and both blue eyes open toward the viewer. Keep the shoulders still.
+  - Reference: Edit `src/art_in/ART-03/head_pitch_up.png`. Use `src/art_in/ART-02/ref_neutral.jpg` for the expression, proportions and lighting.
+  - Must match: 1664×2496 canvas. Aim for the nose stroke near (837,442), pupils around (738,385) and (933,385), chin near (839,610), parting around (838,78). Preserve the full crown and keep the lace near (840,690) and chest jewel at (843,835).
+  - Deliver as: One opaque full frame on the same grey as ART-03 for landmark and contour measurement.
 

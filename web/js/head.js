@@ -181,6 +181,25 @@ function fringeTurn(depth,dx,y,yaw,pitch,layer) {
   return mix(depth,lock,root*side*(1-smooth(426,605,y)));
 }
 
+// The screen-left cheek lock is isolated on two crops. In ART-07 its
+// edge reaches x=692 at ear height, while the longer curl falls behind
+// the earring. Leave the shared painted tips and shoulder ends together.
+function partCurl(x,y,layer,yaw,dip) {
+  if (yaw<=.1 || x<480 || x>699 || y<220 || y>815) return 0;
+  const turn = smooth(.1,1,yaw);
+  if (layer.name==='hair_front_R' || layer.name==='hair_flyaway') {
+    // Only a sliver of the lower lobe shows in ART-02. The dip
+    // separates the entire upper lock from the ear in ART-07.
+    const part = 37*dip-7*turn;
+    return part*smooth(490,596,x)*(1-smooth(617,699,x))*smooth(220,467,y);
+  }
+  if (layer.back || layer.name==='hair_front_L' || layer.name.startsWith('hair_side_')) {
+    return -19*turn*smooth(480,624,x)*(1-smooth(644,691,x))
+      *smooth(466,605,y)*(1-smooth(610,815,y));
+  }
+  return 0;
+}
+
 function hairTurn(dx,y,yaw,pitch,layer) {
   if (!yaw) return 0;
   if (layer.name==='earring_R') return 0; // Attached to the projected ear.
@@ -231,7 +250,10 @@ export function headTurn(x,y,[hx,hy],yaw,pitch,views,layer,back=0,
     const travel = hair ? hairPitch(field,x,y,layer,pitch) : facePitch(field,x,y,feature);
     ty += travel*(fallbackPitch/pitch);
   }
-  if (hair) return [dx+hairTurn(dx,y,yaw,pitch,layer)+hairDrape(x,y,layer,fallbackPitch,field),ty];
+  if (hair) {
+    const curl = partCurl(x,y,layer,fallbackYaw,field?.deepRight || 0);
+    return [dx+hairTurn(dx,y,yaw,pitch,layer)+hairDrape(x,y,layer,fallbackPitch,field)+curl,ty];
+  }
   const registered = (feature ? 30 : 12 + 17*(1-across*across)) - compression;
   let tx = dx + (yaw-fallbackYaw)*registered;
   if (fallbackYaw) tx += fallbackYaw*faceTurn(dx,y,yaw,eye,feature);
@@ -244,6 +266,13 @@ export function headTurn(x,y,[hx,hy],yaw,pitch,views,layer,back=0,
   }
   if (field && (field.deepLeft || field.deepRight)) {
     tx += diagonalTurn(x,y,field,eye,feature);
+    // ART-07 places the near rim at y=425 and its inner edge at x=692
+    // on row 460. Open the bowl without moving the stud or the jaw.
+    if (!feature && x<711) {
+      const rim = field.deepRight*smooth(300,411,y);
+      tx += 11*rim*smooth(614,651,x)*(1-smooth(654,711,x))*(1-smooth(446,507,y));
+      ty -= 20*rim*(1-smooth(622,711,x))*(1-smooth(419,511,y));
+    }
   }
   for (const view of views) {
     for (const [cx,cy,ox,oy,r] of view.headPins) {

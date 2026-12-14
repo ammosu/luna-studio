@@ -3,7 +3,7 @@ import { fitLips } from './lips.js';
 
 // Bind once in rest space. Interpolate displacement rather than position
 // so the resting mesh stays bit-for-bit unchanged, even on a shared edge.
-function anchor(layer,x,y) {
+export function anchor(layer,x,y) {
   const {rest:r,data:d,triangles:t} = layer;
   for (let i=0;i<t.length;i+=3) {
     const a=4*t[i], b=4*t[i+1], c=4*t[i+2];
@@ -15,6 +15,19 @@ function anchor(layer,x,y) {
       return j => (1-u-v)*(d[a+j]-r[a+j])+u*(d[b+j]-r[b+j])+v*(d[c+j]-r[c+j]);
     }
   }
+}
+
+// Reuse the posed vertices when a small part of a drawing crosses a
+// different layer. The fragment shader clips the last partial triangles.
+export function regionIndices({rest,triangles},left,top,right,bottom) {
+  const indices = [];
+  for (let i=0;i<triangles.length;i+=3) {
+    const a=4*triangles[i], b=4*triangles[i+1], c=4*triangles[i+2];
+    if (Math.max(rest[a],rest[b],rest[c])<left || Math.min(rest[a],rest[b],rest[c])>right ||
+        Math.max(rest[a+1],rest[b+1],rest[c+1])<top || Math.min(rest[a+1],rest[b+1],rest[c+1])>bottom) continue;
+    indices.push(triangles[i],triangles[i+1],triangles[i+2]);
+  }
+  return new Uint16Array(indices);
 }
 
 export function attach(parent,child,x,y) {

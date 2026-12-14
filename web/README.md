@@ -160,6 +160,14 @@ The rig tests project the landmarks through the rendered triangles. Gaze stays i
 
 Hold **Pitch** at +12° and [sweep Yaw](./_review/turn-0214/sweep.webp), then play **Shake head**. The lashes separate slightly as the face turns away from the deep front dip. Try **Sparkle** and [close the right eye](./_review/turn-0214/spark.webp) while speaking. In a [rolled turn](./_review/turn-0214/roll.webp), follow the right stud at (1008,511). It follows the projected ear triangle while the star swings below the ring. The accessory layer supplies the jewel on the [braid tie](./_review/turn-0214/braid.webp). The braid itself supplies the full plait through the shoulder.
 
+### Left ear and curl
+
+At **Pitch** +12°, [sweep Yaw](./_review/ear-0746/sweep.webp) from 0° to +12°. The long curl passes behind the screen-left ear. The short cheek strands stay in front. The star emerges below them and swings from the lobe. Repeat at level pitch, where the lock covers more of the ear, then [roll the head](./_review/ear-0746/roll.webp) to check the attachment.
+
+The [ART-07 painting](./_review/ear-0746/fit.webp) puts the nose at (959,553), almost the same as ART-05 right. The rig keeps the ART-02 turn distance and fits the ear locally. The crest sits near (665,425) and the rim meets the lock near x=692 on row 460. The screen-left stud uses (670,511) in the neutral face mesh.
+
+The renderer draws just the ear and left drop triangles again between `hair_front_L` and `hair_front_R`. All fitted heads retain the neutral ear. The star remains on `hair_acc` and shares the right earring's spring, so recorded poses use the existing channels. The moon and braid jewel keep their original draw order.
+
 ### Right ear and braid
 
 Hold **Yaw** at +12° and lower **Pitch** from 0° to +12°. The ear narrows to a strip and passes behind the cheek. The small gold ring follows it while the star swings in front of the braid. Try both extremes of **Roll** and compare the [close-ups](./_review/braid-0236/roll.webp) and [motion playback](./_review/braid-0236/play.webp).

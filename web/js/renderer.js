@@ -8,6 +8,7 @@ import {
 
 // Modes 0–3 draw the normal layers, debug geometry and pose composites.
 const maskPass = 4, skinPass = 5, browPass = 6, lashPass = 7;
+const earPass = 8, dropPass = 9;
 
 const vertex = `#version 300 es
 layout(location=0) in vec2 pos;
@@ -117,6 +118,23 @@ void main(){
     bias = -.6*ink;
   }
   vec4 pixel = texture(art,uv,bias);
+  if (mode == ${earPass}) {
+    // The outer rim already has alpha. Follow the inner cheek stroke
+    // so no forehead or blush is drawn over the hanging lock.
+    float edge = 646.+.40*(skin.y-430.);
+    color = pixel * opacity.x * (1.-smoothstep(edge+1.,edge+6.,skin.x))
+      * smoothstep(409.,414.,skin.y)*(1.-smoothstep(526.,532.,skin.y));
+    return;
+  }
+  if (mode == ${dropPass}) {
+    // The sloping edge of the curl passes over the star at (670,583)
+    // in canvas coordinates. Reveal the chain before the lower point.
+    vec2 p = tex*vec2(textureSize(art,0))-vec2(31.,542.);
+    float curl = p.x-.22*p.y;
+    float rim = mix(42.,-55.,opacity.x);
+    color = pixel * (1.-step(.16,tex.x))*smoothstep(rim-8.,rim+8.,curl);
+    return;
+  }
   if (mode == ${skinPass} && earSlide > 0.) {
     // The fitted heads all retain the neutral ear. Sample its rim
     // farther out as the cheek overlaps it, preserving the thin ink
@@ -393,9 +411,10 @@ export class Renderer {
         l.texture = texture(gl,data);
         delete l.pixels;
       }
-      const indices = new Uint16Array(l.triangles.length+l.lines.length);
+      const indices = new Uint16Array(l.triangles.length+l.lines.length+(l.earIndices?.length || 0));
       indices.set(l.triangles);
       indices.set(l.lines,l.triangles.length);
+      if (l.earIndices) indices.set(l.earIndices,l.triangles.length+l.lines.length);
       l.skin = l === face || !!l.headView || isFacePatch(l);
       Object.assign(l,geometry(gl,l.data,indices,l.skin && skinCoordinates(l)));
     }
@@ -532,11 +551,13 @@ export class Renderer {
     gl.uniform4f(u.view,center-this.pan[0],centerY-this.pan[1],2*scale/w,-2*scale/h);
     this.drawLayers(p,debug);
   }
-  drawMesh(l) {
+  drawMesh(l,ear=false) {
     const {gl} = this;
     gl.bindVertexArray(l.vao);
     gl.bindTexture(gl.TEXTURE_2D,l.texture);
-    gl.drawElements(gl.TRIANGLES,l.triangles.length,gl.UNSIGNED_SHORT,0);
+    const indices = ear ? l.earIndices : l.triangles;
+    const offset = ear ? l.triangles.byteLength+l.lines.byteLength : 0;
+    gl.drawElements(gl.TRIANGLES,indices.length,gl.UNSIGNED_SHORT,offset);
   }
   // Rasterize the three moving locks once. Their overlap must cast just
   // one shadow, including where the two left-hand crops repeat a curl.
@@ -622,6 +643,18 @@ export class Renderer {
     // in front of the braid. Separate them at the thin chain link.
     const stud = rig.byName.earring_R;
     for (const l of rig.layers) {
+      // Every fitted skin uses the same ear pixels and posed triangles.
+      // Reuse one uploaded mesh after the broad curl and before the two
+      // isolated cheek wisps. The earring still has its own swing.
+      if (l===rig.byName.hair_front_R && rig.nearEar) {
+        gl.uniform2f(u.opacity,rig.nearEar,rig.nearEar);
+        gl.uniform1i(u.mode,earPass);
+        this.drawMesh(rig.visibleHead[0],true);
+        gl.uniform2f(u.opacity,rig.leftDrop,0);
+        gl.uniform1i(u.mode,dropPass);
+        this.drawMesh(rig.byName.hair_acc,true);
+        gl.uniform1i(u.mode,0);
+      }
       if (rig.behindEar && stud && (l===rig.visibleHead[0] || l===stud)) {
         gl.uniform1f(u.ringCut,l===stud ? rig.behindEar : -rig.behindEar);
         drawLayer(stud);

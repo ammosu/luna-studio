@@ -1379,6 +1379,25 @@ const projectedY = (layer,x,y) => projected(layer,x,y)[1];
 function checkHeadBeats() {
   const actor = new Animator(rig.armSets);
   const frame = (dt,base=defaults) => actor.frame(base,manual,null,dt);
+  // The ear must already be in the correct plane on the first frame.
+  // A nonzero yaw here can come from a held pose or an interrupted look.
+  for (const name of ['Nod','Shake head']) {
+    for (const yaw of [0,7,-12]) {
+      actor.reset();
+      const base = {...defaults,angleX:yaw<0 ? 0 : yaw};
+      if (yaw<0) actor.play('Look around');
+      const prior = frame(yaw<0 ? .47 : 0,base);
+      near(prior.angleX,yaw);
+      rig.update(prior,{});
+      const stud = projected(layers.hair_acc,670,511);
+      actor.play(name);
+      const start = frame(0,base);
+      for (const key of ['angleX','angleY','angleZ']) near(start[key],prior[key]);
+      rig.update(start,{});
+      assert.deepEqual(projected(layers.hair_acc,670,511),stud);
+    }
+  }
+  actor.reset();
   // Measure the two dips in the moving skin and bodice, including the
   // neck pivot and delayed shoulders. The waist should stay planted.
   actor.play('Nod');
@@ -2246,6 +2265,71 @@ function checkBraidInset() {
 }
 checkBraidInset();
 
+// In ART-07 the nose is still at x=959, but the near rim and the lock
+// above it can be measured directly. Sample the exposed cross section
+// of the actual PNGs, including the two repeated foreground wisps.
+function checkLeftEar() {
+  const {face,hair_acc:drop,hair_front_R:lock,hair_flyaway:flyaway} = layers;
+  const ear = {...face,triangles:face.earIndices};
+  const alpha = new Map([face,lock,flyaway].map(l=>[l,pixels(l)]));
+  const row = new Uint8Array(100);
+  let last = 0;
+  for (let angleX=0;angleX<=12;angleX+=.5) {
+    const pose = {...neutral,angleX,angleY:12};
+    rig.update(pose,{});
+    traceDraw(rig,pose);
+    row.fill(0);
+    raster(ear,610,460,row.length,1,(i,j)=>{
+      const x = face.x+j/4%face.w, y = face.y+Math.floor(j/4/face.w);
+      if (alpha.get(face)[j+3]>127 && y>=414 && y<=526 && x<646+.40*(y-430)) {
+        row[i] = Number(rig.nearEar>.5);
+      }
+    });
+    for (const l of [lock,flyaway]) raster(l,610,460,row.length,1,(i,j)=>{
+      if (alpha.get(l)[j+3]>127) row[i]=0;
+    });
+    const width = row.reduce((a,b)=>a+b,0);
+    assert.ok(width>=last-1 && width-last<=6,'ear popped at '+angleX);
+    if (angleX===0) assert.equal(width,0);
+    if (angleX===6) assert.ok(width>10 && width<25);
+    last = width;
+  }
+  // Painted rim x=644..692 on row 460, crest (665,425). Keep ART-02
+  // yaw at the nose even when the local overlap reaches the painting.
+  near(610+row.indexOf(1),644,2);
+  near(610+row.lastIndexOf(1),692,3);
+  near(projectedX(face,631,415),665,3);
+  near(projectedY(face,631,415),425,2);
+  near(projectedX(face,837+rig.noseOffset,509),929,3);
+  assert.deepEqual(drop.opacity,[0,1]);
+  const dipped = projectedX(lock,611,425);
+  rig.update({...neutral,angleX:12},{});
+  const level = projectedX(lock,611,425);
+  assert.ok(dipped-level>29 && dipped-level<39,'lock did not part on the dip');
+
+  let gap=0;
+  for (const angleX of [5,9,12]) for (const angleY of [-12,0,8,12]) {
+    for (const angleZ of [-12,0,12]) for (const bow of [0,1.96]) {
+      const pose = {...neutral,angleX,angleY,angleZ,bow,bodyAngleZ:-8,bodyAngleX:15};
+      const centers = [];
+      for (const swing of [-22,22]) {
+        rig.update(pose,{earring_R:swing});
+        const [x,y] = projected(face,670,511), [u,v] = projected(drop,670,511);
+        gap = Math.max(gap,Math.hypot(u-x,v-y));
+        centers.push(projectedX(drop,670,583));
+        for (const l of [drop,face,lock,flyaway]) checkTriangles(l,'ear turn',angleX);
+      }
+      assert.ok(centers[1]-centers[0]>22,'star stuck to hair');
+    }
+  }
+  assert.ok(gap<.001,'left stud drift '+gap);
+  rig.update(neutral,{});
+  assert.deepEqual(drop.data,drop.rest);
+  assert.deepEqual(drop.opacity,[1,1]);
+  console.log('ART-07 exposed '+last+' px at y=460. Maximum left stud gap '+gap.toFixed(5)+' px.');
+}
+checkLeftEar();
+
 function checkPitchFollow() {
   const actor = new Animator(rig.armSets), sim = new Springs(rig.layers);
   const {hair_side_L:side,hair_back_center:back} = layers;
@@ -2494,6 +2578,7 @@ function traceDraw(model,pose) {
   const pending = arms.flat();
   const parts = [];
   const draws = [];
+  const earPasses = [];
   for (const l of model.layers) l.vao = l;
   const gl = {
     ONE:1, ONE_MINUS_SRC_ALPHA:2, TEXTURE0:0, TEXTURE1:1, TEXTURE2:2,
@@ -2539,7 +2624,7 @@ function traceDraw(model,pose) {
       if (key==='jawShadow') jawShadow=value;
       else opacity=value[0];
     },
-    drawElements(){
+    drawElements(_,count,type,offset){
       assert.ok(uploads.has(bound.data),'stale vertices for '+bound.name);
       assert.deepEqual(cut,bound.cut ?? clearPlane,'expression mask leaked into '+bound.name);
       assert.equal(unit,0);
@@ -2553,6 +2638,20 @@ function traceDraw(model,pose) {
       assert.deepEqual(viewport,[0,0,960,1120]);
       assert.equal(mask,'fringe');
       assert.equal(sampler,2);
+      if (mode===8 || mode===9) {
+        assert.ok(!target && !additive && !ringCut);
+        assert.equal(draws.at(-1),model.byName.hair_front_L,'ear must cover the hanging curl');
+        assert.equal(bound,mode===8 ? model.visibleHead[0] : model.byName.hair_acc);
+        near(opacity,mode===8 ? model.nearEar : model.leftDrop);
+        assert.equal(offset,bound.triangles.byteLength+bound.lines.byteLength);
+        assert.equal(count,bound.earIndices.length);
+        assert.ok(count>0 && count<bound.triangles.length/8);
+        earPasses.push(mode);
+        return;
+      }
+      if (bound===model.byName.hair_front_R) {
+        assert.deepEqual(earPasses,model.nearEar ? [8,9] : [],'cheek lock must cover the ear');
+      }
       if (mode===6 || mode===7) {
         assert.ok(!target && !additive);
         assert.match(bound.name,mode===6 ? /^brow_[LR]$/ : /^lash_upper_[LR]$/);

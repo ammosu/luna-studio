@@ -2,7 +2,7 @@ import { armSets, fitArm, moveArms } from './arms.js';
 import { browOffsets } from './brows.js';
 import { alignEye, eyeBlend, shutLash, starReveal } from './eyes.js';
 import { blendHead, headTurn, jawFollowX, jawFollowY, neckChain, proceduralTurn, registerView } from './head.js';
-import { attach, bindPatch, mesh } from './mesh.js';
+import { anchor, attach, bindPatch, mesh, regionIndices } from './mesh.js';
 import { pitchField } from './pitch.js';
 import { poseLips } from './lips.js';
 import { clamp, mix, paintedFaces, smooth, torsoBend, torsoTurn } from './params.js';
@@ -40,6 +40,21 @@ function pendant(layer,x,y,offset) {
   return [dx*(c-1)-(y-cy)*s,dx*s+(y-cy)*(c-1)];
 }
 
+// The left drop shares a crop with the moon's star and the braid jewel.
+// Rotate the whole drop about its projected stud, borrowing the opposite
+// earring's spring so old recordings drive both. Fade only in empty padding.
+function leftEarring({data,rest},lobe,amount,rotation,scale) {
+  const c = Math.cos(rotation)*scale, s = Math.sin(rotation)*scale;
+  const u = 670+lobe(0), v = 511+lobe(1);
+  for (let i=0;i<data.length;i+=4) {
+    const x = rest[i]-670, y = rest[i+1]-511;
+    const w = amount*(1-smooth(85,210,x))*(1-smooth(170,310,Math.abs(y)));
+    if (!w) continue;
+    data[i] = mix(data[i],u+c*x-s*y,w);
+    data[i+1] = mix(data[i+1],v+s*x+c*y,w);
+  }
+}
+
 // The tie shares the braid's canvas-space bend despite different padding.
 function hairMotion(layer, motion, x, y, v, sideMotion) {
   const acc = layer.name === 'hair_acc';
@@ -54,8 +69,8 @@ function hairMotion(layer, motion, x, y, v, sideMotion) {
     length = 1400;
   } else if (layer.name === 'hair_braid' || acc) {
     u = clamp((y-355)/1020);
-    // Keep the left earring still. Below it the whole width can follow the
-    // braid, so even a hard reversal doesn't pinch the mesh at the tie.
+    // Exclude the left earring from the braid spring. Below it the whole
+    // width can follow the braid without pinching the mesh at the tie.
     if (acc) u *= mix(smooth(972,1036,x),1,smooth(600,800,y));
     spread = .65;
     length = 1364;
@@ -213,6 +228,12 @@ export class Rig {
     this.byName = Object.fromEntries(layers.filter(l => !l.pose).map(l => [l.name, l]));
     // The stud sits above the ring where the pendant spring starts.
     this.attachStud = attach(this.byName.face,this.byName.earring_R,1008,511);
+    const {face,hair_acc} = this.byName;
+    if (face.file==='assets/face.png' && hair_acc?.file==='assets/hair_acc.png') {
+      this.leftLobe = anchor(face,670,511);
+      face.earIndices = regionIndices(face,611,408,695,534);
+      hair_acc.earIndices = regionIndices(hair_acc,639,498,730,637);
+    }
     this.braidInset = this.byName.braid_inset;
     this.followBraid = bindPatch(this.byName.hair_braid,this.braidInset);
     // The supplied z ties the foreground hair. Place these mesh copies
@@ -230,7 +251,10 @@ export class Rig {
     for (const entry of manifest.layers) {
       if (entry.headView == null || this.headViews.some(v => v.headView === entry.headView)) continue;
       const view = mesh({...entry, name:'head_'+entry.headView});
-      if (registerView(view,this.byName.face,this.pivots.head_neck)) this.headViews.push(view);
+      if (registerView(view,face,this.pivots.head_neck)) {
+        if (view.profile) view.earIndices = face.earIndices;
+        this.headViews.push(view);
+      }
     }
     this.armSets = armSets(layers,this.byName);
     // Both side crops are the left curl. Let it cover the earring on
@@ -282,6 +306,7 @@ export class Rig {
     const [wx, wy] = this.pivots.body_waist, [hx] = this.pivots.head_neck;
     const yaw = clamp(p.angleX/12,-1,1), pitch = clamp(p.angleY/12,-1,1), roll = p.angleZ*rad;
     const views = blendHead(this.byName.face,this.headViews,yaw,pitch);
+    this.visibleHead = this.byName.face.opacity[0] ? [this.byName.face,...views] : views;
     const fallback = proceduralTurn(yaw,pitch,views);
     const field = pitchField(pitch,yaw,fallback);
     // ART-02 shows a narrow ear in the level turn. In ART-05 the
@@ -291,6 +316,13 @@ export class Rig {
     this.earSlide = 12*turnR + 44*(this.followBraid && field ? field.deepRight : 0);
     this.braidInset?.opacity.fill(smooth(0,.36,turnR));
     this.behindEar = smooth(3,12,this.earSlide);
+    // ART-07 puts the near ear between the hanging curl and cheek lock.
+    // Change depth while the lock still covers the rim. The longer drop
+    // clears the hanging curl later. Keep the far half of hair_acc opaque.
+    const reveal = this.leftLobe && this.visibleHead[0].earIndices ? fallback[0] : 0;
+    this.nearEar = smooth(0,.36,reveal);
+    this.leftDrop = smooth(.02,.87,reveal);
+    if (this.leftLobe) this.byName.hair_acc.opacity[0] = 1-smooth(.92,1,this.leftDrop);
     // ART-02's nose stroke lands at x=760 / 929, well ahead of the
     // bridge. On the fitted skin these points sample x=816 / 877. Keep
     // the extra relief local to the paint so it cannot pull on the lids.
@@ -301,7 +333,6 @@ export class Rig {
     // trailing side of the neck. On a tilt it stays under the jaw.
     this.jawShadow = [18*fallback[0]-32*Math.sin(roll), 7*fallback[1]];
     const fitted = views.some(l=>l.profile);
-    this.visibleHead = this.byName.face.opacity[0] ? [this.byName.face,...views] : views;
     const lean = rad*p.bodyAngleZ, turn = clamp(p.bodyAngleX/torsoTurn.limit,-1,1);
     const {depth,approach,drop} = torsoBend(p);
     const body = (x, y, kind) => {
@@ -448,6 +479,10 @@ export class Rig {
     // The ear releases into the neck during roll. The whole drop follows
     // the released point, preserving the independent swing below the ring.
     this.attachStud?.();
+    if (this.nearEar) {
+      const rotation = lean+roll-displacement(swing.earring_R).x/123;
+      leftEarring(this.byName.hair_acc,this.leftLobe,this.nearEar,rotation,1+approach);
+    }
     // Follow the same turn in the pendant texture. The lobe travels
     // under the cheek, but the free star stays near the vertical.
     const stud = this.byName.earring_R;
