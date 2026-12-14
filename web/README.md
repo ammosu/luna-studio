@@ -180,7 +180,20 @@ The rig tests project the landmarks through the rendered triangles. Gaze stays i
 
 ### Eyes during a downward turn
 
-With the local server running, open the [downward turn check](http://localhost:8003/tests/turn.html). **Face grid** shows yaw by row and pitch by column at 0°, +6° and +12°. The frame spans source x=560–1120 and y=300–1000. **70 px guides** marks the center at x=840 in red. **Eye sweep** shows twelve yaw positions at +12° pitch. Toggle **Look up** to compare the [two gaze positions](./_review/lids-0139/sweep.webp). Watch the screen-left reflection through center and the far lower lid between +4.5° and +10° yaw.
+With the local server running, open the [downward turn check](http://localhost:8003/tests/turn.html). **Face grid** shows yaw by row and pitch by column at 0°, +6° and +12°. The [reference grid](./_review/art12-0203/grid.webp) spans source x=560–1120 and y=300–1000. **70 px guides** marks the center at x=840 in red. **Eye sweep** shows twelve yaw positions at +12° pitch. Toggle **Look up** and check the [gaze extremes](./_review/art12-0203/gaze.webp). With gaze centered, watch the upper edge of each iris from +6° through +12° yaw in the [before and after sweep](./_review/art12-0203/sweep.webp).
+
+The [ART-12 paintings](./_review/art12-0203/fit.webp) bracket the right stop. The nose travels 20 of the 56 pixels between them to reach x=899. Interpolating the two drawings gives a nose height of y=552.2 at that point. The rig reaches this height at +9.34° pitch. The full dip keeps ART-04’s y=569.
+
+| Source pixels | Nose | Pupil centers, x | Near / far opening |
+| --- | --- | --- | --- |
+| ART-12 mild | (879,554) | 772 / 955 | 45 / 46 |
+| ART-12 stronger | (935,549) | 817 / 984 | 49 / 46 |
+| Interpolated | (899,552.2) | 788.1 / 965.4 | 46.4 / 46.0 |
+| Live at +12° yaw and pitch | (899,568.9) | 789.3 / 966.8 | 46.3 / 45.9 |
+
+The [measurements](./_review/art12-0203/eyes.csv) follow the dark pupil cores at neutral x=740.5 and 931.5. Each opening averages eleven columns across the core, from the inner edge of the upper ink to the lower edge of the white at 50% alpha. A positive `max_gap` means the iris falls short of the lash in at least one column. The earlier lid checks below use fixed landmarks.
+
+Both pupils move inward together on a right turn to keep their midpoint steady through pitch changes. In a deep dip they also look up slightly. Each correction fades at the ends of its gaze slider. The [upper ink](./_review/art12-0203/compare.webp) extends over the iris while the far lower rim drops into place by the mild turn. The lid adjustment fades out by [half closure](./_review/art12-0203/blink.webp) and as a painted expression takes over.
 
 The upper lash lifts through the bottom of its painted stroke before the correction fades toward the pupil. The extra opening for upward gaze fades earlier in the turn so the lower lid meets the turned drawing smoothly. The [measurements](./_review/lids-0139/clearance.csv) track the inner lash edge at (740,407) and (933,406), the lower rim at (730,462) and (943,462), and the center of the main reflection projected from source row 414. All distances are in source pixels. A positive gap places the reflection center below the upper ink. Compare [blinks](./_review/lids-0139/blink.webp) as the lid correction fades out by half closure.
 

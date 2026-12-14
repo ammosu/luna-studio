@@ -433,7 +433,7 @@ function sample(layer,x,y,pivot,indices,blend) {
   return [dx,dy];
 }
 
-export function headGrid(pivot,yaw,pitch,lookUp) {
+export function headGrid(pivot,yaw,pitch,lids) {
   const wx = weights(columns,clamp(yaw*12,-12,12)), wy = weights(rows,clamp(pitch*12,-20,12));
   const indices = [], blend = [];
   for (let j=0;j<rows.length;j++) for (let i=0;i<columns.length;i++) {
@@ -454,14 +454,14 @@ export function headGrid(pivot,yaw,pitch,lookUp) {
     } else {
       const source = layer.name==='choker' ? {group:'head'} : layer;
       [dx,dy] = sample(source,x,y,pivot,indices,blend);
-      if (lookUp && source.group!=='head') {
+      if (lids && (source.group==='eye' || source.group==='face_expr')) {
         const u = Math.abs(x-835)/196;
-        const {upper,lower} = lookUp[+(x>835)];
-        // Lift the whole ink stroke through its inner edge at y=407.
-        // Tapering from the crest at 396 thickens the line over the
-        // reflection. Release before reaching the pupil and brow.
+        const {upper,lower,ink} = lids[+(x>835)];
+        // ART-10 lifts the entire lash. ART-12 changes its thickness
+        // below the crest. Release both before the moving pupil.
+        const lash = ink*smooth(397,405,y)-upper*smooth(350,392,y);
         dy += smooth(.12,.32,u)*(1-smooth(.60,.89,u))*
-          (lower*smooth(435,462,y)-upper*smooth(421,407,y)*smooth(350,392,y))*(1-smooth(465,510,y));
+          (lower*smooth(435,462,y)+lash*smooth(421,407,y))*(1-smooth(465,510,y));
       }
     }
     return [x-pivot[0]+dx,y-pivot[1]+dy];

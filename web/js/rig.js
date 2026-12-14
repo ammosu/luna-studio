@@ -104,17 +104,17 @@ function displacement(value) {
   return typeof value === 'number' ? { ...still, x:value } : value || still;
 }
 
-function moveCatchlight(light,p,gaze,offset) {
+function moveCatchlight(light,eyeBallX,vertical,gaze,offset) {
   // Work relative to the pupil. There is little room above the reflection
   // near either corner. Ease the spring into the rim, including when the
   // pupil stops at the edge of the gaze pad before the spring does.
-  const y = 9*p.eyeBallY*gaze;
+  const y = vertical*gaze;
   const span = 15*(1-light.gaze);
-  const roomX = 10.8 + Math.sign(offset.x)*span*p.eyeBallX;
+  const roomX = 10.8 + Math.sign(offset.x)*span*eyeBallX;
   const shift = roomX*Math.tanh(offset.x/roomX);
   light.gazeX += shift*gaze;
   const dy = light.gazeY-y+offset.y*gaze;
-  const roomY = 2.6-2.25*(p.eyeBallX-shift/span)**2;
+  const roomY = 2.6-2.25*(eyeBallX-shift/span)**2;
   light.gazeY = y + (dy<0 ? roomY*Math.tanh(dy/roomY) : dy);
 }
 
@@ -346,20 +346,40 @@ export class Rig {
     // The larger upward-gaze opening needs a longer handoff to the
     // turned lids or the far eye opens twice on the way to ART-05.
     const dip = smooth(0,1,fallback[1]);
-    let lookUp;
+    let lids;
     if (field && dip) {
       const turn = Math.abs(yaw);
       const front = 1-smooth(.375,1,turn);
       const lower = mix(1.9*front,10*(1-smooth(.18,1,turn)),smooth(0,-1,p.eyeBallY));
-      lookUp = eyes.map(eye=>{
+      // ART-12 brackets x=899 at 20/56 of the way from mild to more.
+      // At the iris axes the openings are 46.4 and 46 px. Carry the
+      // inner edge of the ink down over the iris, leaving the crest
+      // and the wing on the original socket. The far lower rim has
+      // already reached its offset in the mild view at 8.13 degrees.
+      const right = smooth(.25,1,yaw);
+      const farRim = 2.6*smooth(.25,.68,yaw);
+      lids = eyes.map(eye=>{
         const amount = dip*smooth(.5,1,eye.open)*(1-eye.weight);
         // The left lash crosses the reflection one pixel lower.
-        return {upper:amount*front*(eye.index ? 3.6 : 4.4),lower:amount*lower};
+        return {
+          upper:amount*front*(eye.index ? 3.6 : 4.4),
+          ink:amount*right*(eye.index ? 1.5 : 3),
+          lower:amount*(lower+(eye.index ? farRim : 0))
+        };
       });
     }
     // Unregistered custom skins already contain some of their turn.
     const project = this.headViews.length && this.headViews.every(l=>l.profile) ?
-      headGrid(this.pivots.head_neck,yaw,pitch,lookUp) : null;
+      headGrid(this.pivots.head_neck,yaw,pitch,lids) : null;
+    // The blue pupil cores in ART-12 are about 177 px apart, versus
+    // 183 in the live turn. Share the difference across both eyes
+    // at every pitch so dipping doesn't change fixation. Release the
+    // correction at the limits of the gaze pad.
+    const convergence = project ? 2.6*smooth(0,1,yaw)*(1-p.eyeBallX**2) : 0;
+    // Both references put the pupils 76–78 px above the nose.
+    // Start below the cheek bend and finish as the iris becomes round.
+    const lift = project ? 2*smooth(0,.55,yaw)*smooth(.55,.72,pitch) : 0;
+    const vertical = 9*p.eyeBallY-lift*(1-p.eyeBallY**2);
     // ART-02 shows a narrow ear in the level turn. In ART-05 the
     // entire 54 px rim passes behind the cheek. Uncover the painted
     // braid behind it before sliding the ear out of view.
@@ -418,9 +438,9 @@ export class Rig {
       const sideMotion = l.front && name!=='hair_front_C' && displacement(swing.hair_side_L);
       // Recenter a tracked glance as the fixed painted pupil takes over.
       const gaze = l.gaze && 1-smooth(0,.55,eyes[+(l.side==='R')].weight);
-      l.gazeX = 15*p.eyeBallX*l.gaze*gaze;
-      l.gazeY = 9*p.eyeBallY*l.gaze*gaze;
-      if (name.startsWith('iris_hl_')) moveCatchlight(l,p,gaze,offset);
+      l.gazeX = (15*p.eyeBallX*l.gaze+(l.side==='R' ? -convergence : convergence))*gaze;
+      l.gazeY = vertical*l.gaze*gaze;
+      if (name.startsWith('iris_hl_')) moveCatchlight(l,p.eyeBallX,vertical,gaze,offset);
       for (let i = 0; i < data.length; i += 4) {
         let x = rest[i], y = rest[i+1];
         const v = rest[i+3];

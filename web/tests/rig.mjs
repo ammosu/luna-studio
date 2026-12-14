@@ -2970,6 +2970,95 @@ function checkDippedLids() {
 }
 checkDippedLids();
 
+// ART-12 looks back at the viewer. Measure through the dark pupil
+// cores, which sit a few pixels off the centers of the iris crops.
+// Follow the actual alpha edges as the pupils move under the lids.
+function checkViewerTurn() {
+  let gap=-Infinity;
+  const paint = new Map();
+  function edge(layer,x,y,step=1) {
+    const rgba = paint.get(layer);
+    const col = Math.floor(x)-layer.x;
+    while (rgba[4*((y-layer.y)*layer.w+col)+3]>127) y+=step;
+    return step>0 ? y : y+1;
+  }
+  function contour(layer,x,row) {
+    const line = Array.from({length:23},(_,i)=>{
+      const col = x+i-11;
+      return projected(layer,col,edge(layer,col,row));
+    });
+    return u=>{
+      const i = line.findIndex(([x])=>x>=u);
+      assert.ok(i>0,'pupil left the measured lid');
+      const [a,b] = line[i-1], [c,d] = line[i];
+      return b+(d-b)*(u-a)/(c-a);
+    };
+  }
+  const eyes = ['L','R'].map(side=>{
+    const iris = layers['iris_'+side], lash = layers['lash_upper_'+side], white = iris.mask;
+    for (const layer of [iris,lash,white]) paint.set(layer,pixels(layer));
+    const core = side==='L' ? 740.5 : 931.5;
+    return ()=>{
+      const [x,y] = iris.irisFrame, scale = Math.abs(iris.irisFit[2]);
+      near(iris.irisFit[3],1);
+      const upper = contour(lash,core,401), lower = contour(white,core,453);
+      const center = x+(core-iris.pupil.x)/scale;
+      let opening=0;
+      for (let k=-5;k<=5;k++) {
+        const u = center+k/scale, top = upper(u);
+        const rim = y+(edge(iris,core+k,415,-1)-iris.pupil.y)/1.12;
+        gap = Math.max(gap,rim-top);
+        opening += (lower(u)-top)/11;
+      }
+      return {center,y,opening};
+    };
+  });
+  // [nose x, nose y, left pupil x, right pupil x, left and right openings]
+  const mild = [879,554,772,955,45,46], more = [935,549,817,984,49,46];
+  const fraction = (899-mild[0])/(more[0]-mild[0]);
+  const target = mild.map((v,i)=>v+(more[i]-v)*fraction);
+  for (const [angleX,angleY,ref] of [[8.13,9.62,mild],[12,9.34,target],[12,12,target]]) {
+    rig.update({...neutral,angleX,angleY},{});
+    const [nx,ny] = projected(layers.face,837+rig.noseOffset,509);
+    near(nx,ref[0],.25);
+    near(ny,angleY===12 ? 569 : ref[1],.25);
+    const [left,right] = eyes.map(read=>read());
+    near(right.center-left.center,ref[3]-ref[2],1);
+    for (const [i,eye] of [left,right].entries()) {
+      near(eye.center,ref[2+i],2);
+      near(ny-eye.y,77,2);
+      near(eye.opening,ref[4+i],1.25);
+    }
+  }
+  for (const angleY of [8.7,9.5,10.3,12]) for (let angleX=0;angleX<=12;angleX+=.5) {
+    rig.update({...neutral,angleX,angleY},{});
+    for (const read of eyes) read();
+  }
+  assert.ok(gap<.5,'white between pupil and lash '+gap);
+  // The fixation bias must ease out without reversing a tracked gaze.
+  for (const sign of [-1,1]) {
+    let last;
+    for (let t=-1;t<=1;t+=.125) {
+      rig.update({...neutral,angleX:12,angleY:12,eyeBallX:t,eyeBallY:sign*t},{});
+      const irises = [layers.iris_L,layers.iris_R];
+      for (const [i,iris] of irises.entries()) {
+        if (Math.abs(t)===1) {
+          near(iris.gazeX,15*t);
+          near(iris.gazeY,9*sign*t);
+        }
+        if (last) {
+          const [x,y] = iris.irisFrame;
+          assert.ok(x>last[i][0] && sign*(y-last[i][1])>0,'gaze reversed at '+t);
+        }
+      }
+      last = irises.map(iris=>iris.irisFrame.slice());
+    }
+  }
+  rig.update(neutral,{});
+  console.log('ART-12 pupil spacing and openings passed. Maximum signed iris gap '+gap.toFixed(2)+' px.');
+}
+checkViewerTurn();
+
 // A slow reversal can pass a per-frame speed limit. Measure the whole
 // excursion against the running extreme in the direction of travel.
 function checkProfileSweep(samples,angleX) {
