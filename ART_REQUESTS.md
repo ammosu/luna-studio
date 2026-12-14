@@ -125,7 +125,7 @@ Delivered files are raw. Cropping, masking, registering and adding manifest entr
   - Notes: both keep the raised chin, show the far cheek curving into the chin, the far eye narrowed and the near ear exposed with its earring. Irises look toward the viewer. On the right turn the far lash sits close to the braid, as in ART-02 right, so that tight gap is how the painter draws it. Angles are by eye about 20 degrees; measure the nose.
   - Integrated 2026-12-14, 08:39 run. Measured noses at (760,438) and (930,434). See the [raised turns](web/_review/raised-0839/fit.webp).
 
-- [ ] ART-10 Deeper front dip with gaze toward viewer
+- [~] ART-10 Deeper front dip with gaze toward viewer
   - Why: The [deepest dip](web/_review/raised-0839/pitch.webp) flattens the irises. A deeper painting will show how the lids cover the eyes and where the chin starts to overlap the lace.
   - Want: Tip the head farther down than ART-04, with both blue eyes open and looking up toward the viewer. Keep the small closed smile, upright shoulders, zero yaw and zero roll. Show the natural fall of the bangs and braid.
   - Reference: Edit `src/art_in/ART-04/head_dip_front.png`.

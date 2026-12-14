@@ -15,6 +15,7 @@ Likely cause for you to confirm or reject: yaw and pitch fields were fitted sepa
 3. Remove the cheek tick at yaw -12.
 4. Only after 1 to 3: widen yaw toward the painted angle, as in the previous plan. Lower-priority leftovers: thin ear rim near +8 pitch, far iris flat in the deepest dip, lace compressing on the trailing side.
 5. Keep every earlier fix (eye close-then-swap, single brows, mouth registration, Greet, Bow depth, motion timing).
+Lead's Chromium recheck at d636be5 (09:11): `web/_review/lead/edge-grid-0911.jpg`, same grid as edge-grid-0848.jpg. The common outer crown motion helped the top outline a little, but side by side the two grids are nearly the same picture. Still wrong: at yaw +12 pitch +12 the head is squashed (flat wide crown, small face slid toward screen right); at yaw -12 pitch -20 the face still reads as sheared against the hair cap; the cheek tick at yaw -12 is still there. The user is waiting for a before/after of this grid, so the change has to be visible in it, not only in sampled numbers. Treat the whole head (face base, features, cap, fringe, side hair, ears, braid root) as one body driven by one 2D yaw x pitch key grid.
 New artwork: ask in ART_REQUESTS.md.
 
 ## A. Artwork (human-side pipeline, Nano Banana 3 → parts → manifest)
