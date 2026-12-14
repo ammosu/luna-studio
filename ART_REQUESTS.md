@@ -103,7 +103,7 @@ Delivered files are raw. Cropping, masking, registering and adding manifest entr
   - Notes: the turn is eased and the irises now look toward the viewer, but the model eased less than asked: the screen-left ear is still fully exposed with the curl behind it, and the screen-right ear stays hidden by the braid. Measure the nose before trusting the target of x=929. Reading across ART-02 right, ART-05 right and this frame, the painter consistently shows the near ear in front of the curl on right turns, so treat that as the intended overlap rather than waiting for a frame that hides it.
   - Integrated 2026-12-14, 07:46 run. The nose measured (959,553), within two pixels of ART-05 right. Used the [near ear and lock](web/_review/ear-0746/fit.webp) for local depth and shape, retaining the level turn's nose x=929. The original face and accessory crops supply the ear and swinging star.
 
-- [ ] ART-08 Stronger front chin lift
+- [~] ART-08 Stronger front chin lift
   - Why: ART-03 up lifts the nose by 39 px and the chin by only 15. The remaining upward travel needs a reference for the underside of the jaw, the eyelids and the hairline as the skull tips back.
   - Want: Raise the chin about another ten degrees from ART-03 up, centered without yaw or roll. Show more neck above the collar and less crown. Carry the bangs, braid, crescent and ear rims with the skull. Keep the small closed smile and both blue eyes open toward the viewer. Keep the shoulders still.
   - Reference: Edit `src/art_in/ART-03/head_pitch_up.png`. Use `src/art_in/ART-02/ref_neutral.jpg` for the expression, proportions and lighting.
