@@ -180,6 +180,10 @@ The rig tests project the landmarks through the rendered triangles. Gaze stays i
 
 ### Eyes during a downward turn
 
+With the local server running, open the [downward turn check](http://localhost:8003/tests/turn.html). **Face grid** shows yaw by row and pitch by column at 0°, +6° and +12°. The frame spans source x=560–1120 and y=300–1000. **70 px guides** marks the center at x=840 in red. **Eye sweep** shows twelve yaw positions at +12° pitch. Toggle **Look up** to compare the [two gaze positions](./_review/lids-0139/sweep.webp). Watch the screen-left reflection through center and the far lower lid between +4.5° and +10° yaw.
+
+The upper lash lifts through the bottom of its painted stroke before the correction fades toward the pupil. The extra opening for upward gaze fades earlier in the turn so the lower lid meets the turned drawing smoothly. The [measurements](./_review/lids-0139/clearance.csv) track the inner lash edge at (740,407) and (933,406), the lower rim at (730,462) and (943,462), and the center of the main reflection projected from source row 414. All distances are in source pixels. A positive gap places the reflection center below the upper ink. Compare [blinks](./_review/lids-0139/blink.webp) as the lid correction fades out by half closure.
+
 Set **Yaw** to +12° in **Normal**. Sweep **Pitch** from 0° to +12° while holding each of the [three horizontal gaze positions](./_review/eyes-0111/gaze.webp). The far iris should keep its width as the lid lowers. Hold the dip and sweep yaw through center to watch the [lash tips and upper lids](./_review/eyes-0111/sweep.webp). Check [half closure](./_review/eyes-0111/blink.webp) on both sides.
 
 The fitted grid carries the far wing with the temples while the upper and lower lids move independently around the pupil. The iris and catchlight use the same horizontal projection. At full turn the far iris width scales by cos(12°). The shader blends this correction separately from vertical lid compression. The mesh extends past the transparent edges of the iris crop so the white of the eye can mask a glance without the mesh clipping it first.

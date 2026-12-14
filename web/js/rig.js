@@ -342,18 +342,19 @@ export class Rig {
     const field = pitchField(pitch,yaw,fallback);
     // ART-10 looks back at the viewer from the dip. The upper lash
     // rises 4 px and the lower rim drops 10 px relative to ART-04.
-    // In a centered gaze the upper lid still clears the catchlight,
-    // while the lower lid stays closer to ART-04. Ease the upper lid
-    // into the turned drawings beyond the +4.5 degree partial view.
+    // Carry the resting opening through the 4.5 degree partial turn.
+    // The larger upward-gaze opening needs a longer handoff to the
+    // turned lids or the far eye opens twice on the way to ART-05.
     const dip = smooth(0,1,fallback[1]);
     let lookUp;
     if (field && dip) {
-      const front = 1-smooth(0,1,Math.abs(yaw));
-      const upper = 1-smooth(.375,1,Math.abs(yaw));
-      const up = smooth(0,-1,p.eyeBallY);
+      const turn = Math.abs(yaw);
+      const front = 1-smooth(.375,1,turn);
+      const lower = mix(1.9*front,10*(1-smooth(.18,1,turn)),smooth(0,-1,p.eyeBallY));
       lookUp = eyes.map(eye=>{
         const amount = dip*smooth(.5,1,eye.open)*(1-eye.weight);
-        return {upper:amount*upper*mix(3.4,4,up),lower:amount*front*mix(2.3,10,up)};
+        // The left lash crosses the reflection one pixel lower.
+        return {upper:amount*front*(eye.index ? 3.6 : 4.4),lower:amount*lower};
       });
     }
     // Unregistered custom skins already contain some of their turn.

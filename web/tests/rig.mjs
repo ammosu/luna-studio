@@ -2938,6 +2938,38 @@ function checkTurnedIrises() {
 }
 checkTurnedIrises();
 
+// A stable pupil and lash crest can still conceal the reflection if the
+// stroke thickens. Measure the *inner* edge of the upper ink at the main
+// catchlight, then track the visible opening to the lower rim. At full
+// dip the shader projects y=414 from the light's own moving frame.
+function checkDippedLids() {
+  let reversal=0, clearance=Infinity, count=0;
+  for (const eyeBallY of [0,-.5,-1]) for (const sign of [-1,1]) {
+    const peak = {L:0,R:0};
+    for (let yaw=0;yaw<=12;yaw+=.5) {
+      const angleX = sign*yaw;
+      rig.update({...neutral,angleX,angleY:12,eyeBallY},{});
+      for (const [side,x,y,bottom] of [['L',740,407,730],['R',933,406,943]]) {
+        const light = layers['iris_hl_'+side];
+        const upper = projectedY(layers['lash_upper_'+side],x,y);
+        const lower = projectedY(layers['eye_white_'+side],bottom,462);
+        const gap = light.irisFrame[1]+(414-light.pupil.y)/1.12-upper;
+        clearance = Math.min(clearance,gap);
+        assert.ok(gap>(eyeBallY===0 ? 5.5 : 3.9),'clipped glint '+[angleX,eyeBallY,side,gap]);
+        const height = lower-upper;
+        peak[side] = Math.max(peak[side],height);
+        reversal = Math.max(reversal,peak[side]-height);
+        assert.ok(peak[side]-height<.5,'dip pinched '+[angleX,eyeBallY,side,height]);
+        count++;
+      }
+    }
+  }
+  rig.update(neutral,{});
+  console.log(count+' dipped lid samples. Minimum glint center clearance '+clearance.toFixed(2)+
+    ' px, maximum opening reversal '+reversal.toFixed(2)+' px.');
+}
+checkDippedLids();
+
 // A slow reversal can pass a per-frame speed limit. Measure the whole
 // excursion against the running extreme in the direction of travel.
 function checkProfileSweep(samples,angleX) {

@@ -457,9 +457,11 @@ export function headGrid(pivot,yaw,pitch,lookUp) {
       if (lookUp && source.group!=='head') {
         const u = Math.abs(x-835)/196;
         const {upper,lower} = lookUp[+(x>835)];
-        // Leave the pupil row and brow fixed while the ink opens.
+        // Lift the whole ink stroke through its inner edge at y=407.
+        // Tapering from the crest at 396 thickens the line over the
+        // reflection. Release before reaching the pupil and brow.
         dy += smooth(.12,.32,u)*(1-smooth(.60,.89,u))*
-          (lower*smooth(435,462,y)-upper*smooth(421,396,y)*smooth(350,392,y))*(1-smooth(465,510,y));
+          (lower*smooth(435,462,y)-upper*smooth(421,407,y)*smooth(350,392,y))*(1-smooth(465,510,y));
       }
     }
     return [x-pivot[0]+dx,y-pivot[1]+dy];
