@@ -10,6 +10,7 @@ import { clamp, mix, paintedFaces, pitchMin, smooth, torsoBend, torsoTurn } from
 
 const rad = Math.PI / 180;
 const sides = ['L', 'R'];
+const roundIrisPitch = .72; // Fraction of the downward pitch range.
 
 // Project the chest before applying lean. ART-01's lower lace point moves
 // about 80 px and the top crossing about 60 px, but the drawings also
@@ -102,6 +103,47 @@ function hairMotion(layer, motion, x, y, v, sideMotion) {
 const still = { x:0, y:0, bendX:0, bendY:0 };
 function displacement(value) {
   return typeof value === 'number' ? { ...still, x:value } : value || still;
+}
+
+// Offsets in source pixels, before head roll. ART-10 looks back up
+// from the dip. Its lower rim drops 10 px relative to ART-04 and
+// needs a longer handoff to the turned lids than the resting gaze.
+function dippedEyes(eyes,yaw,pitch,gazeY,round) {
+  const dip = smooth(0,1,pitch);
+  const turn = Math.abs(yaw);
+  const front = 1-smooth(.375,1,turn);
+  const lower = mix(1.9*front,10*(1-smooth(.18,1,turn)),smooth(0,-1,gazeY));
+  const right = smooth(.25,1,yaw);
+
+  // ART-12 puts the openings at 46.4 / 46 px at the right stop.
+  // Start moving the far rim before the partial turn so both eyes
+  // reach the mild drawing together. Keep the full gaze positions.
+  const centered = 1-smooth(0,1,Math.abs(gazeY));
+  const farRim = 2.6*mix(smooth(.25,.68,yaw),smooth(0,.8,yaw),centered);
+  // Keep the shallow ART-03 dip at +4°. Beyond it the lower lid
+  // cuts across the pupil before opening into the turn. Lift the
+  // inside of the upper stroke first, then let the rim follow past
+  // the ART-04 partial dip at 10.3°.
+  const partial = centered*smooth(4/12,roundIrisPitch,pitch)*(1-smooth(.2,.77,turn));
+  const lift = partial*(1.5+smooth(0,.24,turn));
+  const depth = Math.max(0,(12*pitch-10.3)/(12-10.3));
+  const rim = 1.4*depth**1.5*partial;
+  // Both ART-12 pupils sit 76–78 px above the nose. Carry the iris
+  // with the inner ink as its vertical projection becomes round.
+  const aim = 2*smooth(0,.55,yaw)*(1-gazeY**2);
+  // At the right stop, delay part of the lift until the pupil clears
+  // the cheek bend. Otherwise the face widens briefly at eye height.
+  const follow = mix(round,smooth(.55,roundIrisPitch,pitch),.45*smooth(.67,1,yaw));
+  return eyes.map(eye=>{
+    const live = smooth(.5,1,eye.open)*(1-eye.weight);
+    const amount = dip*live;
+    return {
+      upper:amount*front*(eye.index ? 3.6 : 4.4),
+      ink:amount*(right*(eye.index ? 1.5 : 3)-lift),
+      lower:amount*(lower+rim+(eye.index ? farRim+.6*partial : 0)),
+      iris:aim*follow+1.3*round*live*lift
+    };
+  });
 }
 
 function moveCatchlight(light,eyeBallX,vertical,gaze,offset) {
@@ -340,46 +382,16 @@ export class Rig {
     this.visibleHead = this.byName.face.opacity[0] ? [this.byName.face,...views] : views;
     const fallback = proceduralTurn(yaw,pitch,views);
     const field = pitchField(pitch,yaw,fallback);
-    // ART-10 looks back at the viewer from the dip. The upper lash
-    // rises 4 px and the lower rim drops 10 px relative to ART-04.
-    // Carry the resting opening through the 4.5 degree partial turn.
-    // The larger upward-gaze opening needs a longer handoff to the
-    // turned lids or the far eye opens twice on the way to ART-05.
-    const dip = smooth(0,1,fallback[1]);
-    let lids;
-    if (field && dip) {
-      const turn = Math.abs(yaw);
-      const front = 1-smooth(.375,1,turn);
-      const lower = mix(1.9*front,10*(1-smooth(.18,1,turn)),smooth(0,-1,p.eyeBallY));
-      // ART-12 brackets x=899 at 20/56 of the way from mild to more.
-      // At the iris axes the openings are 46.4 and 46 px. Carry the
-      // inner edge of the ink down over the iris, leaving the crest
-      // and the wing on the original socket. The far lower rim has
-      // already reached its offset in the mild view at 8.13 degrees.
-      const right = smooth(.25,1,yaw);
-      const farRim = 2.6*smooth(.25,.68,yaw);
-      lids = eyes.map(eye=>{
-        const amount = dip*smooth(.5,1,eye.open)*(1-eye.weight);
-        // The left lash crosses the reflection one pixel lower.
-        return {
-          upper:amount*front*(eye.index ? 3.6 : 4.4),
-          ink:amount*right*(eye.index ? 1.5 : 3),
-          lower:amount*(lower+(eye.index ? farRim : 0))
-        };
-      });
-    }
     // Unregistered custom skins already contain some of their turn.
-    const project = this.headViews.length && this.headViews.every(l=>l.profile) ?
-      headGrid(this.pivots.head_neck,yaw,pitch,lids) : null;
+    const calibrated = this.headViews.length && this.headViews.every(l=>l.profile);
+    const round = Math.max(smooth(0,roundIrisPitch,fallback[1]),.8*smooth(-.5,-20/12,fallback[1]));
+    const lids = calibrated && pitch>0 ? dippedEyes(eyes,yaw,pitch,p.eyeBallY,round) : null;
+    const project = calibrated ? headGrid(this.pivots.head_neck,yaw,pitch,lids) : null;
     // The blue pupil cores in ART-12 are about 177 px apart, versus
     // 183 in the live turn. Share the difference across both eyes
     // at every pitch so dipping doesn't change fixation. Release the
     // correction at the limits of the gaze pad.
     const convergence = project ? 2.6*smooth(0,1,yaw)*(1-p.eyeBallX**2) : 0;
-    // Both references put the pupils 76–78 px above the nose.
-    // Start below the cheek bend and finish as the iris becomes round.
-    const lift = project ? 2*smooth(0,.55,yaw)*smooth(.55,.72,pitch) : 0;
-    const vertical = 9*p.eyeBallY-lift*(1-p.eyeBallY**2);
     // ART-02 shows a narrow ear in the level turn. In ART-05 the
     // entire 54 px rim passes behind the cheek. Uncover the painted
     // braid behind it before sliding the ear out of view.
@@ -437,8 +449,10 @@ export class Rig {
       const lock = name === 'hair_acc' ? displacement(swing.hair_braid) : offset;
       const sideMotion = l.front && name!=='hair_front_C' && displacement(swing.hair_side_L);
       // Recenter a tracked glance as the fixed painted pupil takes over.
-      const gaze = l.gaze && 1-smooth(0,.55,eyes[+(l.side==='R')].weight);
-      l.gazeX = (15*p.eyeBallX*l.gaze+(l.side==='R' ? -convergence : convergence))*gaze;
+      const side = +(l.side==='R');
+      const gaze = l.gaze && 1-smooth(0,.55,eyes[side].weight);
+      const vertical = 9*p.eyeBallY-(lids ? lids[side].iris : 0);
+      l.gazeX = (15*p.eyeBallX*l.gaze+(side ? -convergence : convergence))*gaze;
       l.gazeY = vertical*l.gaze*gaze;
       if (name.startsWith('iris_hl_')) moveCatchlight(l,p.eyeBallX,vertical,gaze,offset);
       for (let i = 0; i < data.length; i += 4) {
@@ -562,8 +576,7 @@ export class Rig {
         // the iris at the live angle, not the wider turn in ART-05.
         const width = project ? Math.cos(far*12*rad) : 1-.18*far;
         l.irisFrame = [x+move(0),y+move(1),c,s];
-        const round = Math.max(smooth(0,.72,fallback[1]),.8*smooth(-.5,-20/12,fallback[1]));
-        const open = smooth(.45,.9,eyes[+(l.side==='R')].open);
+        const open = smooth(.45,.9,eyes[side].open);
         l.irisFit = [x-l.x,y-l.y,(l.side==='L' ? 1 : -1)/width,round*open];
         // A sideways glance crosses the edge of the narrowing socket
         // before the chin dips. Release both axes into the blink mesh.

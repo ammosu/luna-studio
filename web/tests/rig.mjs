@@ -2994,19 +2994,37 @@ function checkViewerTurn() {
       return b+(d-b)*(u-a)/(c-a);
     };
   }
+  // Before the iris is round, neither the original mesh nor the
+  // fully projected radius gives the visible rim. Recreate the shader
+  // UVs at each vertex, then invert those triangles at the painted edge.
+  // These samples have no head roll, body lean or bow zoom.
+  function irisSurface(iris) {
+    const {data,triangles,irisFrame:[x,y],irisFit:[,,scale,round]} = iris;
+    const rest = iris.rest.slice();
+    for (let i=0;i<rest.length;i+=4) {
+      const u = iris.pupil.x+(data[i]-x)*Math.abs(scale);
+      const v = iris.pupil.y+(data[i+1]-y)*1.12;
+      rest[i] += (u-rest[i])*iris.irisWidthMix;
+      rest[i+1] += (v-rest[i+1])*round;
+    }
+    return {rest,data,triangles};
+  }
   const eyes = ['L','R'].map(side=>{
     const iris = layers['iris_'+side], lash = layers['lash_upper_'+side], white = iris.mask;
     for (const layer of [iris,lash,white]) paint.set(layer,pixels(layer));
     const core = side==='L' ? 740.5 : 931.5;
-    return ()=>{
+    return (partial=false)=>{
       const [x,y] = iris.irisFrame, scale = Math.abs(iris.irisFit[2]);
-      near(iris.irisFit[3],1);
+      if (!partial) near(iris.irisFit[3],1);
+      const surface = partial && irisSurface(iris);
       const upper = contour(lash,core,401), lower = contour(white,core,453);
       const center = x+(core-iris.pupil.x)/scale;
       let opening=0;
       for (let k=-5;k<=5;k++) {
-        const u = center+k/scale, top = upper(u);
-        const rim = y+(edge(iris,core+k,415,-1)-iris.pupil.y)/1.12;
+        const row = edge(iris,core+k,415,-1);
+        const [u,rim] = surface ? projected(surface,core+k,row) :
+          [center+k/scale,y+(row-iris.pupil.y)/1.12];
+        const top = upper(u);
         gap = Math.max(gap,rim-top);
         opening += (lower(u)-top)/11;
       }
@@ -3030,16 +3048,35 @@ function checkViewerTurn() {
       near(eye.opening,ref[4+i],1.25);
     }
   }
-  for (const angleY of [8.7,9.5,10.3,12]) for (let angleX=0;angleX<=12;angleX+=.5) {
+  // At full dip the eyes used to squeeze near +2°, then open by a
+  // pixel in one half-degree step. Track the whole excursion as well
+  // as individual steps so a slower squeeze cannot hide in the sweep.
+  let fastest=0, reversal=0;
+  for (const angleY of [8.7,9.5,10.3,11,12]) {
+    const peak = [0,0], last = [];
+    for (let angleX=0;angleX<=12;angleX+=.5) {
+      rig.update({...neutral,angleX,angleY},{});
+      for (const [i,read] of eyes.entries()) {
+        const {opening} = read();
+        if (angleX) fastest = Math.max(fastest,opening-last[i]);
+        peak[i] = Math.max(peak[i],opening);
+        reversal = Math.max(reversal,peak[i]-opening);
+        last[i] = opening;
+      }
+      near(last[0],last[1],1);
+    }
+  }
+  assert.ok(fastest<.6 && reversal<.1,'uneven opening '+[fastest,reversal]);
+  for (let angleY=0;angleY<=8.5;angleY+=.5) for (let angleX=0;angleX<=12;angleX+=2) {
     rig.update({...neutral,angleX,angleY},{});
-    for (const read of eyes) read();
+    for (const read of eyes) read(true);
   }
   assert.ok(gap<.5,'white between pupil and lash '+gap);
   // The fixation bias must ease out without reversing a tracked gaze.
-  for (const sign of [-1,1]) {
+  for (const angleX of [0,3,4.5,6,8,12]) for (const sign of [-1,1]) {
     let last;
     for (let t=-1;t<=1;t+=.125) {
-      rig.update({...neutral,angleX:12,angleY:12,eyeBallX:t,eyeBallY:sign*t},{});
+      rig.update({...neutral,angleX,angleY:12,eyeBallX:t,eyeBallY:sign*t},{});
       const irises = [layers.iris_L,layers.iris_R];
       for (const [i,iris] of irises.entries()) {
         if (Math.abs(t)===1) {
@@ -3055,7 +3092,8 @@ function checkViewerTurn() {
     }
   }
   rig.update(neutral,{});
-  console.log('ART-12 pupil spacing and openings passed. Maximum signed iris gap '+gap.toFixed(2)+' px.');
+  console.log('ART-12 pupil spacing and openings passed. Maximum signed iris gap '+gap.toFixed(2)+
+    ' px, opening step '+fastest.toFixed(2)+' px per half degree, reversal '+reversal.toFixed(2)+' px.');
 }
 checkViewerTurn();
 
