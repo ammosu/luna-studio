@@ -143,6 +143,36 @@ function diagonalTurn(x,y,f,eye,feature) {
   return temple+mix(bridge,tip,smooth(520,580,y))*(1-smooth(123,173,d));
 }
 
+// ART-09 residuals in neutral canvas pixels, before roll and neck
+// release. The far cheek stays full below the ear, then turns more
+// sharply toward the chin than a level turn plus a front lift.
+function raisedTurn(x,y,f,eye,feature) {
+  const l = f.raisedLeft, r = f.raisedRight;
+  const side = smooth(770,900,x);
+  if (feature) {
+    const lips = 12*r+(l+r)*clamp(.09*(x-838),-4,4);
+    if (!eye) return lips;
+    const wing = smooth(885,1018,x);
+    const lower = smooth(431,470,y);
+    const left = l*mix(-5,5,smooth(653,782,x))+r*(4+5*smooth(740,790,x)-7*lower);
+    const right = l*(1+15*smooth(885,985,x))+r*(1+9*wing);
+    const brow = l+mix(4,10,smooth(736,779,x)*(1-smooth(896,950,x)))*r;
+    const socket = mix(brow,mix(left,right,side),smooth(345,396,y));
+    return mix(socket,lips,smooth(462,530,y));
+  }
+  // Keep the skin under the exposed wing. Spread the extra cheek
+  // width above the lobe so the rim can recede behind the jaw.
+  const temple = smooth(900,994,x)*smooth(315,442,y);
+  const rim = l*3+r*(8+12*smooth(427,512,y));
+  const cheeks = mix(-11*l+r,3*l+20*r,side);
+  const mid = mix(cheeks,5*l-r*(1+4*(1-side)),smooth(552,602,y));
+  // Open the last few rows at the tip without bending the neck edges.
+  const chin = (l+r)*clamp(.48*(x-839),-7,7);
+  const tip = mix(mid,-l+7*r+chin,smooth(624,642,y));
+  const jaw = tip*(1-smooth(642,665,y))*(1-smooth(36,72,Math.abs(x-839))*smooth(597,630,y));
+  return mix(temple*rim,jaw,smooth(513,553,y));
+}
+
 function cubic(a,b,c,d,t) {
   const s = 1-t;
   return s*s*s*a + 3*s*t*(s*b+t*c) + t*t*t*d;
@@ -281,6 +311,14 @@ export function headTurn(x,y,[hx,hy],yaw,pitch,views,layer,back=0,
       const rim = field.deepRight*smooth(300,411,y);
       tx += 11*rim*smooth(614,651,x)*(1-smooth(654,711,x))*(1-smooth(446,507,y));
       ty -= 20*rim*(1-smooth(622,711,x))*(1-smooth(419,511,y));
+    }
+  }
+  if (field && (field.raisedLeft || field.raisedRight)) {
+    tx += raisedTurn(x,y,field,eye,feature);
+    if (!feature && x<710) {
+      // The exposed crest sits at y=409. Keep the stud on the lobe.
+      const rim = field.raisedRight*(1-smooth(631,710,x))*smooth(315,410,y);
+      ty += 10*rim*(1-smooth(415,506,y));
     }
   }
   for (const view of views) {

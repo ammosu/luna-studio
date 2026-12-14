@@ -114,10 +114,21 @@ Delivered files are raw. Cropping, masking, registering and adding manifest entr
   - Notes: the features sit higher, the jaw is a wider and flatter curve, the fringe is shorter over the forehead and the upper lids arch more. It is stronger than ART-03 up but again milder than the prompt asked for (the prompt asked for about 60 px more travel); measure it. The underside of the jaw is only hinted, and the neck gain is modest. This is likely the practical limit for a front look-up in this style, so plan the upward range around what this frame measures.
   - Integrated 2026-12-14, 08:12 run. The [front lift](web/_review/lift-0812/fit.webp) raises the nose by 77 source px, chin by 30, pupils by 44–45 and parting by 8. The new key sits at an estimated −20° with ART-03 retained at −10°. The painting supplied measurements for the existing layers.
 
-- [~] ART-09 Left and right turns with the chin raised
+- [x] ART-09 Left and right turns with the chin raised
   - Why: ART-08 shows the high lift only from the front. The [raised turns](web/_review/lift-0812/turns.webp) still have a steep far cheek below the ear and a tight gap between the far lash and braid. We need the painted silhouette, ear overlap and eye shape before extending yaw.
   - Want: Keep the ART-08 lift and turn the whole head about 20° toward screen left and screen right. Keep both eyes open toward the viewer and the small closed smile. Let the far ear recede naturally and the far cheek curve into the raised chin. Carry the bangs, crown, plait, earrings and crescent around the skull. Keep roll zero and shoulders square.
   - Reference: Edit `src/art_in/ART-08/head_pitch_up_strong.png` for both. Use `src/art_in/ART-02/head_turn_screen_left.png` and `head_turn_screen_right.png` for the amount of turn.
   - Must match: Full 1664×2496 canvas. Keep the nose stroke near y=432, aiming for x=760 on the left and x=929 on the right. Keep the chin near y=612, the parting near y=84, the collar near (840,690) and the chest jewel at (843,835).
   - Deliver as: Two opaque full frames on the same grey as ART-08 for landmark and contour measurement.
+  - Delivered 2026-12-14 08:43 (Nano Banana 3, both edited from ART-08):
+    - `src/art_in/ART-09/head_up_turn_screen_left.png` and `src/art_in/ART-09/head_up_turn_screen_right.png`: opaque 1664x2496, same grey, body unchanged.
+  - Notes: both keep the raised chin, show the far cheek curving into the chin, the far eye narrowed and the near ear exposed with its earring. Irises look toward the viewer. On the right turn the far lash sits close to the braid, as in ART-02 right, so that tight gap is how the painter draws it. Angles are by eye about 20 degrees; measure the nose.
+  - Integrated 2026-12-14, 08:39 run. Measured noses at (760,438) and (930,434). See the [raised turns](web/_review/raised-0839/fit.webp).
+
+- [ ] ART-10 Deeper front dip with gaze toward viewer
+  - Why: The [deepest dip](web/_review/raised-0839/pitch.webp) flattens the irises. A deeper painting will show how the lids cover the eyes and where the chin starts to overlap the lace.
+  - Want: Tip the head farther down than ART-04, with both blue eyes open and looking up toward the viewer. Keep the small closed smile, upright shoulders, zero yaw and zero roll. Show the natural fall of the bangs and braid.
+  - Reference: Edit `src/art_in/ART-04/head_dip_front.png`.
+  - Must match: Full 1664×2496 frame. Move the nose from (837,569) toward (837,588), with chin near (839,680) and parting near y=150. Keep the lace at (840,690) and chest jewel at (843,835).
+  - Deliver as: One opaque full frame on the same grey for measurement.
 

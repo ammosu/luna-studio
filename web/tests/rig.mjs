@@ -1978,6 +1978,12 @@ function checkSkullTurn() {
     rig.update({...neutral,angleY},{});
     const level = [[layers.eye_white_L,736,430],[layers.eye_white_R,932,430],[face,839,642]];
     const heights = level.map(args=>projectedY(...args));
+    // Only ART-09 has a tilted eye plane. Check drift against the
+    // interpolation between its measured ends and the front lift.
+    const rise = [-12,12].map(angleX=>{
+      rig.update({...neutral,angleX,angleY},{});
+      return level.map((args,i)=>projectedY(...args)-heights[i]);
+    });
     let previous, previousTip;
     for (let angleX=-12;angleX<=12;angleX+=.5) {
       count++;
@@ -1995,7 +2001,10 @@ function checkSkullTurn() {
       for (const crop of [cap,braid,layers.hair_front_L]) {
         rootGap = Math.max(rootGap,gap(bangs,crop,838,92));
       }
-      level.forEach((args,i)=>{ drift = Math.max(drift,Math.abs(projectedY(...args)-heights[i])); });
+      level.forEach((args,i)=>{
+        const offset = angleY<0 ? rise[+(angleX>0)][i]*smooth(0,12,Math.abs(angleX)) : 0;
+        drift = Math.max(drift,Math.abs(projectedY(...args)-heights[i]-offset));
+      });
       assert.ok(gap(acc,moon,1080,215)<1 && gap(acc,braid,1115,924)<1);
       for (const l of hair) checkTriangles(l,'skull turn',[angleX,angleY]);
       if (Math.abs(angleX)!==12) continue;
@@ -2391,6 +2400,119 @@ function checkLift() {
   rig.update(neutral,{});
 }
 checkLift();
+
+// ART-09 starts at the front lift. The nose travels 77 / 93 px, so
+// compare in canvas space without rescaling either painting. Sample
+// the actual ink after the shader's nose shift and the drop's UV shift.
+function checkRaisedTurns() {
+  const csv = readFileSync(new URL('./head-landmarks.csv',import.meta.url),'utf8');
+  const [columns,...rows] = csv.trim().split(/\r?\n/).map(line=>line.split(','));
+  const {face,hair_braid:braid,lash_upper_R:lash,earring_R:stud} = layers;
+  const errors = {face:[],hair:[],jaw:[]};
+  for (const angleX of [-12,12]) {
+    const dir = angleX<0 ? 'left' : 'right';
+    const col = columns.indexOf('raised_'+dir+'_du');
+    rig.update({...neutral,angleX,angleY:-20},{});
+    const drop = {...stud,rest:stud.rest.slice()};
+    for (let i=0;i<drop.rest.length;i+=4) drop.rest[i]=stud.x+stud.w*stud.data[i+2];
+    for (const row of rows) {
+      const [mark,name,sx,sy] = row;
+      if (!row[col]) continue;
+      const layer = name==='contour' ? face : mark==='bang_center' ? layers.hair_front_C :
+        mark==='star_drop' ? drop : layers[name];
+      const group = name==='contour' ? 'jaw' : layer.group==='hair' && layer!==drop ? 'hair' : 'face';
+      const x = Number(sx), y = Number(sy);
+      const [u,v] = projected(layer,x+(mark==='nose' ? rig.noseOffset : 0),y);
+      // The highest point slides along the arc of the cap.
+      const dx = mark==='crown_R' ? 0 : u-x-Math.round(Number(row[col])*196);
+      const dy = v-y-Math.round(Number(row[col+1])*196);
+      const error = Math.hypot(dx,dy);
+      assert.ok(error<{face:6,hair:7,jaw:5}[group],dir+' raised '+mark+' error '+error);
+      errors[group].push(error);
+    }
+  }
+  for (const [group,count,limit] of [['face',41,2.6],['hair',35,3.1],['jaw',40,1.8]]) {
+    const points = errors[group];
+    assert.equal(points.length,count);
+    const mean = points.reduce((sum,n)=>sum+n,0)/count;
+    assert.ok(mean<limit,group+' mean raised turn error '+mean);
+    console.log(count+' ART-09 '+group+' samples passed. Mean error '+mean.toFixed(2)+' px.');
+  }
+
+  // Measure from the wing to the actual opaque edge of the plait
+  // along the rolled eye axis. The thin points must remain distinct.
+  const alpha = pixels(braid);
+  let closest = Infinity;
+  for (const angleZ of [-12,0,12]) for (const angleY of [-12,-16,-20]) {
+    let previous;
+    for (let angleX=6;angleX<=12;angleX+=.5) {
+      rig.update({...neutral,angleX,angleY,angleZ},{});
+      const [x,y] = projected(lash,1020,422);
+      const c = Math.cos(angleZ*Math.PI/180), s = Math.sin(angleZ*Math.PI/180);
+      const ox = Math.floor(x)-5, oy = Math.floor(y)-5;
+      let gap = Infinity;
+      raster(braid,ox,oy,24,12,(i,j)=>{
+        if (alpha[j+3]<128) return;
+        const dx = ox+i%24-x, dy = oy+Math.floor(i/24)-y;
+        if (Math.abs(c*dy-s*dx)<1) gap=Math.min(gap,c*dx+s*dy);
+      });
+      assert.ok(Number.isFinite(gap),'missing braid beside lash');
+      closest = Math.min(closest,gap);
+      const [a,b] = projected(face,1008,511), [u,v] = projected(stud,1008,511);
+      assert.ok(Math.hypot(a-u,b-v)<.001,'stud left the raised ear');
+      const star = projected(stud,1008,583);
+      if (previous) assert.ok(Math.hypot(star[0]-previous[0],star[1]-previous[1])<2,'drop jumped');
+      previous = star;
+      checkTriangles(stud,'raised star',angleX);
+    }
+  }
+  assert.ok(closest>1,'braid clipped raised wing '+closest);
+  console.log('Raised lash to braid clearance '+closest.toFixed(2)+' px.');
+  rig.update(neutral,{});
+}
+checkRaisedTurns();
+
+// Sample the silhouette itself on a row 80 px below the flyaway.
+// A fixed canvas row would mistake translation for a change of width.
+function checkCrownSweep() {
+  const cap = rig.layers.filter(l=>l.group==='hair' && !l.variant && l.y<110);
+  const alpha = cap.map(l=>pixels(l));
+  const line = new Uint8Array(700);
+  let range=0, step=0, count=0;
+  for (let angleX=-12;angleX<=12;angleX+=2) {
+    let previous, min=Infinity, max=0;
+    for (let angleY=-20;angleY<=12;angleY+=2) {
+      rig.update({...neutral,angleX,angleY},{});
+      const top = projectedY(layers.hair_flyaway,773,6);
+      const height = projectedY(layers.face,839,642)-top;
+      const [partX,partY] = projected(layers.hair_front_C,838,92);
+      const [a,b] = projected(layers.iris_L,738,431);
+      const [c,d] = projected(layers.iris_R,933,430);
+      const offset = (a+c)/2-partX, depth = (b+d)/2-partY;
+      line.fill(0);
+      cap.forEach((l,k)=>raster(l,480,top+80,line.length,1,(i,j)=>{
+        if (alpha[k][j+3]>127) line[i]=1;
+      }));
+      const width = line.lastIndexOf(1)-line.indexOf(1);
+      assert.ok(width>360 && width<450,'crown width '+width);
+      min=Math.min(min,width);
+      max=Math.max(max,width);
+      if (previous) {
+        step=Math.max(step,Math.abs(width-previous.width));
+        assert.ok(height>previous.height && height-previous.height<4,'crown to chin at '+[angleX,angleY]);
+        assert.ok(Math.abs(offset-previous.offset)<4 && Math.abs(depth-previous.depth)<5,
+          'eyes slipped under cap at '+[angleX,angleY]);
+      }
+      previous = {width,height,offset,depth};
+      count++;
+    }
+    range=Math.max(range,max-min);
+  }
+  assert.ok(range<18 && step<5,'crown sweep '+[range,step]);
+  console.log(count+' cap poses passed. Maximum width range '+range+' px, step '+step+' px.');
+  rig.update(neutral,{});
+}
+checkCrownSweep();
 
 // Independently project a short cross-section at each side of the chin.
 // A rigid roll changes screen-space heights but not stroke thickness.

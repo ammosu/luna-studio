@@ -145,20 +145,26 @@ On each long lock and the ribbon, the tip responds to the movement of the bend a
 
 With automatic animation off, drag **Face direction** up from the center. Halfway to the top reaches −10°, and the top reaches −20°. The lower half still covers 0° to +12°. The **Pitch** slider uses a linear degree scale, with zero at 62.5% of the track. Camera tracking and replay use the same limits. Existing takes retain their recorded degree values.
 
-Compare the [lift sweep](./_review/lift-0812/pitch.webp) against [ART-03 and ART-08](./_review/lift-0812/fit.webp). The angles are estimates from the paintings. At −10° the nose rises 39 source pixels. At −20° it rises 77, the chin rises 30 and the parting rises only 8. The jaw widens and the inner lower lids rise across the irises. **Gaze** remains independent. Try [Look around or Shake head](./_review/lift-0812/play.webp) at −20°, then compare [both rolls](./_review/lift-0812/corners.webp). The upper diagonals combine the front lift with the measured level turns.
+Compare the [lift sweep](./_review/lift-0812/pitch.webp) against [ART-03 and ART-08](./_review/lift-0812/fit.webp). The angles are estimates from the paintings. At −10° the nose rises 39 source pixels. At −20° it rises 77, the chin rises 30 and the parting rises only 8. The jaw widens and the inner lower lids rise across the irises. **Gaze** remains independent. Try [Look around or Shake head](./_review/raised-0839/play.webp) at −20°, then compare [both rolls](./_review/raised-0839/roll.webp).
+
+At either yaw limit, [sweep Pitch](./_review/raised-0839/edge.webp) through its full range. The top strand and the outside of the cap move much less than the parting. In a dip the outer cap descends about 14 source pixels while the parting descends about 42. The back hair, loose strand, front locks and braid share the outer curve in `hairPitch`. [Sweep Yaw](./_review/raised-0839/pan.webp) at each pitch limit and [trace the perimeter](./_review/raised-0839/sweep.webp) of **Face direction** to check continuity.
 
 On the [downward sweep](./_review/dip-0149/pitch.webp), ART-03 adds a 13 px dip at +4° and ART-04 adds a 60 px dip at +12°. The parting rolls forward and the chin approaches the lace. The skin drawings blend over the original ±12° grid. Beyond −12° the top row holds its shading while `js/pitch.js` continues the projection to the measured lift. The interpolation shares slopes through the intermediate drawings and neutral. Bow uses the same crown motion as it brings the head forward.
 
-The [landmark table](./tests/head-landmarks.csv) records ART-02 through ART-05 and ART-08 against `src/art_in/ART-02/ref_neutral.jpg`. The source coordinates `x,y` are pixels. The neutral coordinates `u,v` have origin (835,430), positive right and down, with one unit equal to 196 pixels. Each `du,dv` pair is a displacement in that same frame. Multiply by 196 and add to the neutral pixel position to recover the painted position. Blank cells mark uncertain matches.
+The [landmark table](./tests/head-landmarks.csv) records ART-02 through ART-05, ART-08 and ART-09 against `src/art_in/ART-02/ref_neutral.jpg`. The source coordinates `x,y` are pixels. The neutral coordinates `u,v` have origin (835,430), positive right and down, with one unit equal to 196 pixels. Each `du,dv` pair is a displacement in that same frame. Multiply by 196 and add to the neutral pixel position to recover the painted position. Blank cells mark uncertain matches.
 
 | Reference | Yaw | Pitch | Painted nose in source pixels |
 | --- | ---: | ---: | --- |
 | ART-08 `lift` | 0° | −20° | (837,432) |
+| ART-09 `raised_left` | −12° | −20° | (760,438) |
+| ART-09 `raised_right` | +12° | −20° | (930,434) |
 | ART-03 `up` | 0° | −10° | (837,470) |
 | ART-03 `down` | 0° | +4° | (837,522) |
 | `dip` | 0° | +12° | (837,569) |
 | `dip_left` | −12° | +2.8° | (760,517) |
 | `dip_right` | +4.5° | +10.3° | (868,558) |
+
+The [ART-09 turns](./_review/raised-0839/fit.webp) match the level yaw travel within one pixel. Use their positions directly. The far eye drops as the chin rises and the outer cheek stays full below the ear. The same corner weights drive the live lids, painted eyes, brows, mouth, jaw, locks and jewelry. The right lash point just clears the plait. Check [Sparkle during speech](./_review/raised-0839/blink.webp) as the right lid reopens. The test measures the nose after its shader shift and the star after its texture shift. Only height is compared at the highest point of the right crown, since the peak slides along the curve.
 
 The [ART-05 paintings](./_review/turn-0214/fit.webp) start from the front dip. The `deep_left` nose is at (768,563) and `deep_right` at (959,555). The right painting turns considerably farther than the level drawing. For the two bottom corners, multiply the change from `dip` by 77/69 on the left or 92/122 on the right, then add it back to `dip`. This matches the level turns at x=760 and 929. For facial features, align the nose heights before scaling. Compare jaw intersections at equal heights above the chin. Hair stays in canvas coordinates.
 
