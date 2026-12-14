@@ -2715,13 +2715,15 @@ function cheekProfile() {
 // when measuring braid clearance through the notch at +5 degrees.
 function checkEyePlane() {
   const braid = [layers.hair_braid,layers.braid_inset].map(l=>[l,pixels(l)]);
+  const locks = [layers.hair_front_R,layers.hair_flyaway].map(l=>[l,pixels(l)]);
+  let overlap=-Infinity, bend=0;
   for (const angleX of [-12,12]) {
     let first, previous, lastGap, closest=Infinity;
     for (let angleY=-20;angleY<=12;angleY+=.25) {
       rig.update({...neutral,angleX,angleY},{});
       const profile = cheekProfile();
       first ??= profile;
-      for (const [i,loss] of [[2,.033],[8,.067],[9,.011]]) {
+      for (const [i,loss] of [[2,.02],[8,.04],[9,.011]]) {
         assert.ok(profile[i]>=first[i]*(1-loss),'eye plane contracted '+[angleX,angleY,i]);
         if (previous) assert.ok(profile[i]<previous[i],'eye plane reversed '+[angleX,angleY,i]);
       }
@@ -2736,11 +2738,33 @@ function checkEyePlane() {
       if (lastGap!=null) assert.ok(Math.abs(gap-lastGap)<=2,'plait jumped at '+angleY);
       lastGap=gap;
       closest=Math.min(closest,gap);
+      if (angleY<6) continue;
+      // The two short locks overlap the near lash at different heights.
+      const [u,v] = projected(layers.lash_upper_L,658,421);
+      for (const [l,rgba] of locks) raster(l,u-6,v-1,26,3,(i,j)=>{
+        if (rgba[j+3]>127) overlap=Math.max(overlap,i%26-6);
+      });
+      // A steady width can still leave a corner beside the far eye.
+      // Follow the skin shader's receding ear boundary in 10 px chords.
+      let last, heading;
+      for (let h=420;h<=500;h+=10) {
+        const dy=h-450;
+        const point=projected(layers.face,1015.7-.378*dy-.00055*dy*dy,h);
+        if (last) {
+          const angle=Math.atan2(last[0]-point[0],point[1]-last[1]);
+          if (heading!=null) bend=Math.max(bend,Math.abs(angle-heading));
+          heading=angle;
+        }
+        last=point;
+      }
     }
     const change = i=>((1-previous[i]/first[i])*100).toFixed(2)+'%';
     console.log('Yaw '+angleX+' pitch sweep passed. Width change at wings '+change(2)+
       ', at pupils '+change(8)+', eye spacing '+change(9)+(angleX>0 ? ', minimum braid gap '+closest+' px.' : '.'));
   }
+  assert.ok(Number.isFinite(overlap) && overlap<=1,'near lash under lock '+overlap);
+  assert.ok(bend<13*Math.PI/180,'corner beside far eye '+bend);
+  console.log('Dipped lash overlap '+overlap+' px, largest cheek bend '+(bend*180/Math.PI).toFixed(2)+' degrees.');
   rig.update(neutral,{});
 }
 checkEyePlane();

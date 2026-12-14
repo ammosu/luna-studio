@@ -9,14 +9,23 @@ const rows = [-20,-10,-4,0,2.8,4,8,10.3,12];
 // Extra parting of the two short locks above the revealed ear. The
 // lower curl stays behind the lobe. Sampled on the same pitch rows,
 // keeping the outer rim visible between the raised and dipped keys.
-const parting = [-17,-2,10,14,21,23,14,9,10];
+const parting = [-17,-2,8,11,19,22,14,9,10];
 // Extra clearance for the ART-06 notch as it passes the lash. The
 // unpatched braid alone leaves an apparent 34 px gap at +6 degrees.
 const plait = [0,10,18,20,22,23,22,20,19];
 // Small bends between the three temple measurements, on the pitch
 // rows above. The ear passes under the lock later in the right turn.
 const leftTemple = [0,0,0,0,.2,.4,.6,.35,0];
-const earArc = [0,0,0,0,0,0,1.5,2.5,0];
+const earArc = [0,0,0,0,0,0,1.6,3.2,.7];
+// Residuals at the right turn, from the temple through the lobe.
+// The pupil and nose cross these rows at different points in a dip.
+// Carry the fullness down the cheek before releasing it to the jaw.
+const rightCheek = [
+  [0,0,0,0,-.5,-1.2,-.5,-.2,0],
+  [0,0,0,0,3.4,5,1,0,0],
+  [0,0,0,0,-4.2,-5,1.6,2.1,0],
+  [0,0,0,0,0,0,-.6,-1,0]
+];
 // Extra opening per lid at full yaw, about the moving eye center.
 // The frontal dip closes faster than the turned ART-05 drawings.
 const aperture = [0,0,0,0,2.7,4.4,4,2.5,2];
@@ -48,11 +57,11 @@ const dome = [
 // Stations are in the neutral drawing, not the moving eye frame.
 const profile = [
   // y     left turn L/R        right turn L/R
-  [375, [-18,-21,-26],[-24,-24,-24], [24,26,25],[26,36,52]],
-  [420, [-21,-26,-31],[-25,-25,-26], [24,26,30],[34,42,56]],
-  [458, [-23,-32,-37],[-25,-22,-23], [24,23,33],[35,44,65]],
-  [500, [-24,-30,-46],[-20,-20,-15], [21,23,24],[33,31,54]],
-  [535, [-26,-29,-33],[-21,-24,-27], [24,26,28],[34,31,41]]
+  [375, [-13.2,-16.4,-25.9], [-28.8,-28.5,-24.1], [27.2,31,27], [24,31,50]],
+  [420, [-21.3,-26.8,-28], [-25.9,-26.2,-29], [25.5,26.8,32], [31.9,41.1,55.5]],
+  [458, [-23.7,-37.4,-43], [-25.3,-15.9,-16], [29,23.6,35], [33,56,72.5]],
+  [500, [-24,-33.3,-49], [-20,-16.9,-8], [23,22.2,22], [33,31,65]],
+  [535, [-26,-29,-36], [-21,-24,-23.5], [26,24,27.7], [34,31,50]]
 ];
 function atPitch([up,level,down],y) {
   return y<0 ? mix(level,up,-y/20) : mix(level,down,y/12);
@@ -67,10 +76,11 @@ const keys = rows.flatMap((y,j)=>columns.map((x,col)=>{
   }));
   const rightTurn = smooth(0,1,t);
   cheek[1][0] -= leftTemple[j]*smooth(0,-1,t);
+  rightCheek.forEach((offset,i)=>{ cheek[i+1][1] += offset[j]*rightTurn; });
   return {
     axes, field:pitchField(axes[1],t), rim, cheek, spread:braidSide[col],
     lock:parting[j]*rightTurn, arc:earArc[j]*rightTurn, plait:plait[j]*rightTurn,
-    gather:(9+9*smooth(0,1,axes[1]))*rightTurn
+    gather:(9+9*smooth(0,1,axes[1]))*rightTurn, tuck:smooth(.4,1,axes[1])
   };
 }));
 
@@ -81,7 +91,15 @@ function temple(x,y,dx,{cheek,axes,arc}) {
   let i=1;
   while (i<profile.length-1 && y>profile[i][0]) i++;
   const t = clamp((y-profile[i-1][0])/(profile[i][0]-profile[i-1][0]));
-  const edge = mix(cheek[i-1][side],cheek[i][side],t);
+  let edge = mix(cheek[i-1][side],cheek[i][side],t);
+  // Blend the two slopes across the lower lid. A straight join at
+  // row 458 leaves a corner in the exposed cheek as the ear recedes.
+  if (side && axes[0]>0 && y>420 && y<496) {
+    const above = (cheek[2][1]-cheek[1][1])/38;
+    const below = (cheek[3][1]-cheek[2][1])/42;
+    const span = 38-Math.abs(y-458);
+    edge += (below-above)*span*span/(4*38)*smooth(0,1,axes[0]);
+  }
   // The far ends of the mesh extend past the jaw. Give those rows
   // space to unwind under roll, and keep the stud on its fitted key.
   const release = 574+51*smooth(122,166,d);
@@ -226,7 +244,10 @@ function bake(layer,pivot) {
       // The inner edge of the same short lock occurs on all five
       // crops. Gather it away from the wing without pulling its root.
       if (key.gather && (layer.longCurl || layer.front)) {
-        const gather = smooth(618,666,x)*(1-smooth(682,761,x))*smooth(288,405,y)*(1-smooth(457,517,y));
+        // Spread the deeper bend across the whole lock. Increasing
+        // the pull only at the tip folds the strip beside the ear.
+        const across = mix(smooth(618,666,x),1.7*clamp((x-604)/90),key.tuck);
+        const gather = across*(1-smooth(682,761,x))*smooth(288,405,y)*(1-smooth(457,517,y));
         dx -= key.gather*gather;
       }
       if (layer.name==='hair_front_R' || layer.name==='hair_flyaway') {
