@@ -53,6 +53,7 @@ uniform vec4 maskRect;
 uniform float maskWeight;
 uniform vec4 irisFrame;
 uniform vec4 irisFit;
+uniform float irisWidthMix;
 uniform bool mouthPatch;
 uniform vec4 faceCut;
 uniform vec4 starCenters;
@@ -93,12 +94,12 @@ void main(){
   }
   vec2 uv = tex;
   float bias = 0.;
-  if (maskRect.z > 0. && irisFit.w > 0.) {
-    // The socket foreshortens and shears under the lash. The iris
-    // retains its height. Undo roll, lean and Bow scale in stage space.
+  if (maskRect.z > 0. && irisWidthMix > 0.) {
+    // A turned socket shears even at level pitch. Separate the
+    // horizontal projection from the vertical correction under the lid.
     vec2 d = stage-irisFrame.xy;
     vec2 local = vec2(dot(d,irisFrame.zw)*abs(irisFit.z),1.12*dot(d,vec2(-irisFrame.w,irisFrame.z)));
-    uv = mix(tex,(irisFit.xy+local)/vec2(textureSize(art,0)),irisFit.w);
+    uv = mix(tex,(irisFit.xy+local)/vec2(textureSize(art,0)),vec2(irisWidthMix,irisFit.w));
   }
   if (mode == ${skinPass}) {
     // Shift the paint and the matching hole in each expression.
@@ -378,7 +379,7 @@ export class Renderer {
     this.u = {};
     for (const key of ['view','mode','opacity','handoff','maskRect','maskWeight','mouthPatch','faceCut',
       'starCenters','starSweep','pointSize','blush','eyeWhite','bangs','fringe','jawShadow','noseOffset',
-        'earSlide','farLobe','ringCut','jawLeft','jawRight','irisFrame','irisFit']) {
+        'earSlide','farLobe','ringCut','jawLeft','jawRight','irisFrame','irisFit','irisWidthMix']) {
       this.u[key] = gl.getUniformLocation(prog,key);
     }
     gl.uniform1i(this.u.eyeWhite,1);
@@ -694,6 +695,7 @@ export class Renderer {
         gl.uniform4f(u.maskRect,(l.x+l.gazeX-m.x)/m.w,(l.y+l.gazeY-m.y)/m.h,l.w/m.w,l.h/m.h);
         gl.uniform4f(u.irisFrame,...l.irisFrame);
         gl.uniform4f(u.irisFit,...l.irisFit);
+        gl.uniform1f(u.irisWidthMix,l.irisWidthMix);
       } else gl.uniform4f(u.maskRect,0,0,0,0);
       if (l.group==='head') {
         gl.uniform1i(u.mode,skinPass);

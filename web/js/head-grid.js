@@ -40,9 +40,10 @@ const aperture = [0,0,0,0,2.7,4.4,4,2.5,2];
 // Keep the socket open under the pitched lid on the near side. Work
 // above and below the pupil separately to avoid moving the gaze axis.
 const nearLid = [3.4,1.2,0,0,.5,1,1.8,2.3,3];
-// Right wing travel at level pitch relative to the corner chord.
-// The near eye opens out before the left turn reaches the stop.
-const wingArc = [0,3.6,.8,0,0,0,0];
+// Screen-right wing travel relative to the corner chord. The near eye
+// opens on a left turn. On right turns the partial keys keep the lash
+// from narrowing too early and then flaring toward the braid.
+const wingArc = [0,3.6,.8,0,5.4,2,0];
 // Outward travel in source pixels on each yaw column. The ribbon
 // covers the upper lock. Carrying the same spread down to the shoulder
 // makes the left turn look hollow at the ear and heavy below it.
@@ -88,10 +89,14 @@ const keys = rows.flatMap((y,j)=>columns.map((x,col)=>{
     return t*.5*((b-a)+t*(a+b));
   }));
   const rightTurn = smooth(0,1,t);
+  // Ease the right turn into ART-05 from the level temples. Carry
+  // both sides together to preserve width, sharing the offset with
+  // the far wing so that its clearance still changes gradually.
+  const slide = smooth(.375,1,t)*atPitch([1,4,0],y);
   cheek[1][0] -= leftTemple[j]*smooth(0,-1,t);
   rightCheek.forEach((offset,i)=>{ cheek[i+1][1] += offset[j]*rightTurn; });
   return {
-    axes, field:pitchField(axes[1],t), rim, cheek,
+    axes, field:pitchField(axes[1],t), rim, cheek, slide,
     scale:noseTravel/(x<0 ? 77 : 92+smooth(0,-20,y)),
     partial:2*smooth(0,.375,t)*(1-smooth(.375,1,t))*smooth(.4,1,axes[1]),
     clearance:15*rightTurn*smooth(0,.55,axes[1]),
@@ -127,7 +132,7 @@ function lipTurn(x,yaw,pitch) {
   return yaw*(planeTravel-taper*yaw*(x-838));
 }
 
-function temple(x,y,dx,{cheek,axes,arc}) {
+function temple(x,y,dx,{cheek,axes,arc,slide}) {
   const d = Math.abs(x-838);
   if (d<=100 || y<=290 || y>=625) return dx;
   const side = +(x>838);
@@ -148,7 +153,10 @@ function temple(x,y,dx,{cheek,axes,arc}) {
   const release = 574+51*smooth(122,166,d);
   const stud = smooth(975,1000,x)*smooth(465,500,y)*(1-smooth(520,563,y))*(1-smooth(0,1,axes[0]));
   const bowl = smooth(0,.4,axes[0])*smooth(0,1,axes[1])*(1-smooth(668,712,x));
-  const outline = mix(dx,edge,smooth(100,156,d)*smooth(290,375,y)*(1-smooth(535,release,y))*(1-stud-bowl));
+  const band = smooth(100,156,d)*smooth(290,375,y)*(1-smooth(535,release,y));
+  // Release the correction at the near ear rim and opposite stud.
+  const templeBand = band*smooth(621,640,x)*(1-smooth(490,512,y)*smooth(980,1005,x));
+  const outline = mix(dx,edge,band*(1-stud-bowl)) + slide*templeBand;
   // Give the crest a little air at level pitch. Turn the inner bowl
   // under the cheek below the measured ART-07 cross section at y=460.
   if (x>=714 || axes[0]<=0) return outline;
@@ -368,17 +376,23 @@ function fitSocket(points,x,y) {
       const t = (pitch+20)/32, pan = mix(a,b,t);
       const level = atPitch([0,1,0],pitch);
       const dip = Math.max(0,pitch/12)*(rightEye ? 3.2 : -1.3);
-      const arc = rightEye ? wingArc[col]*level : 0;
+      const arc = rightEye ? wingArc[col]*(right ? atPitch([.8,1,1],pitch) : level) : 0;
+      // The far wing follows the outer corner. ART-05's stronger
+      // turn used to spread this lash another 5 px during the dip.
       const tip = right && rightEye ? atPitch([1,4,10],pitch) : 0;
+      const slide = rightEye ? keys[i/2].slide : 0;
       const edge = points[i]+mix(dip,pan-points[i],turn)+arc+turn*tip;
       // Equal and opposite foreshortening keeps the center fixed.
       const pair = planeTravel*u-side*(3.5+.7*t)*u*u+arch;
       const plane = mix(pair,lipTurn(x,u,pitch),smooth(450,502,y));
-      points[i] = mix(plane,edge+turn*tuck,wing);
+      points[i] = mix(plane,edge+turn*tuck+slide,wing);
       // ART-04 left already places the upper lid at the shallow key.
       const upper = !right && y<430 ? smooth(2,7,pitch) : 1;
       const height = aperture[row]*lid+(right!==rightEye ? nearLid[row]*opening : 0);
-      points[i+1] += smooth(5,12,Math.abs(yaw))*height*upper*socket;
+      // Begin lifting the upper arc through the partial yaw keys.
+      // The lower rim stays on ART-04 until the face turns past it.
+      const gain = pitch>0 && y<430 ? smooth(0,10,Math.abs(yaw)) : smooth(5,12,Math.abs(yaw));
+      points[i+1] += gain*height*upper*socket;
     }
   }
 }
@@ -442,8 +456,10 @@ export function headGrid(pivot,yaw,pitch,lookUp) {
       [dx,dy] = sample(source,x,y,pivot,indices,blend);
       if (lookUp && source.group!=='head') {
         const u = Math.abs(x-835)/196;
-        dy += lookUp[+(x>835)]*smooth(.12,.32,u)*(1-smooth(.60,.96,u))*
-          (10*smooth(435,462,y)-4*smooth(425,396,y))*(1-smooth(465,510,y));
+        const {upper,lower} = lookUp[+(x>835)];
+        // Leave the pupil row and brow fixed while the ink opens.
+        dy += smooth(.12,.32,u)*(1-smooth(.60,.89,u))*
+          (lower*smooth(435,462,y)-upper*smooth(421,396,y)*smooth(350,392,y))*(1-smooth(465,510,y));
       }
     }
     return [x-pivot[0]+dx,y-pivot[1]+dy];

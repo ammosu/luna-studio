@@ -68,7 +68,7 @@ function raster(layer, ox, oy, w, h, paint) {
       if (u<0 || v<0 || u+v>1) continue;
       const tx=Math.floor(layer.w*(d[a+2]*(1-u-v)+d[b+2]*u+d[c+2]*v));
       const ty=Math.floor(layer.h*(d[a+3]*(1-u-v)+d[b+3]*u+d[c+3]*v));
-      if (tx<layer.w && ty<layer.h) paint(j*w+k,4*(ty*layer.w+tx));
+      if (tx>=0 && ty>=0 && tx<layer.w && ty<layer.h) paint(j*w+k,4*(ty*layer.w+tx));
     }
   }
 }
@@ -2865,6 +2865,8 @@ function checkFaceTravel() {
       if (Math.abs(yaw)===12) {
         const side = +(yaw<0);
         near(pose.widths[side]/level.widths[side],1,.04);
+        // The far lash used to widen as its iris narrowed on the dip.
+        if (pitch>0) near(pose.widths[1-side]/level.widths[1-side],1,.015);
         // ART-04 left still lowers the lid at the shallow key.
         if (yaw>0 || pitch===12) near(pose.heights[side]/level.heights[side],1,.04);
         near((pose.nose-pose.center+1.2)*Math.sign(yaw),29,3);
@@ -2876,9 +2878,65 @@ function checkFaceTravel() {
   }
   assert.ok(drift<.75,'features slid during dip '+drift);
   console.log(count+' face poses passed. Maximum dip drift relative to jaw or chin '+drift.toFixed(2)+' px.');
+
+  // The front dip closes more than the turned drawings. Neither lid
+  // should squeeze shut again before opening into the turn. On the
+  // right the far lash should shorten without flaring back out.
+  for (const sign of [-1,1]) {
+    const {heights:peak,widths} = measure(0,12);
+    let narrowest = widths[1];
+    for (let yaw=.5;yaw<=12;yaw+=.5) {
+      const pose = measure(sign*yaw,12);
+      for (const [side,h] of pose.heights.entries()) {
+        assert.ok(h>peak[side]-.6,'lid reversed '+[sign*yaw,side,h]);
+        peak[side] = Math.max(peak[side],h);
+      }
+      if (sign>0) {
+        narrowest = Math.min(narrowest,pose.widths[1]);
+        assert.ok(pose.widths[1]-narrowest<.25,'far lash widened at '+yaw);
+      }
+    }
+  }
   rig.update(neutral,{});
 }
 checkFaceTravel();
+
+// Probe the actual ink edges on the pupil row before the white clips
+// them. A correct shader radius still gives a flat edge if the turned
+// mesh ends before the sample. Invert the triangles to catch both.
+function checkTurnedIrises() {
+  let worst=0, count=0;
+  for (const angleX of [-12,-8,-4,0,4.5,6,8,10,12]) {
+    for (const angleY of [0,2.8,4,6,8,10.3,12]) for (const eyeBallX of [-1,0,1]) {
+      const pose = {...neutral,angleX,angleY,eyeBallX,angleZ:eyeBallX*12,bow:1.6};
+      rig.update(pose,{});
+      for (const [side,left,right] of [['L',5,67],['R',4,64]]) {
+        const iris = layers['iris_'+side], light = layers['iris_hl_'+side];
+        const [x,y,c,s] = iris.irisFrame;
+        const [center,,scale] = iris.irisFit;
+        const weight = iris.irisWidthMix;
+        near(light.irisWidthMix,weight);
+        near(light.irisFit[2],scale);
+        const far = side==='L' ? angleX<0 : angleX>0;
+        const width = far ? Math.cos(angleX*Math.PI/180) : 1;
+        const inverse = {rest:iris.data,data:iris.rest,triangles:iris.triangles};
+        for (const edge of [left+.5,right+.5]) {
+          const dx = (edge-center)*width;
+          const distance = dx/(c*c+s*s);
+          const [u] = projected(inverse,x+c*distance,y+s*distance);
+          const texel = (1-weight)*(u-iris.x)+weight*(center+dx*Math.abs(scale));
+          const error = Math.abs(texel-edge);
+          worst = Math.max(worst,error);
+          assert.ok(error<1,'iris rim drift '+[side,angleX,angleY,eyeBallX,error]);
+          count++;
+        }
+      }
+    }
+  }
+  console.log(count+' iris rim samples passed. Maximum horizontal error '+worst.toFixed(2)+' px.');
+  rig.update(neutral,{});
+}
+checkTurnedIrises();
 
 // A slow reversal can pass a per-frame speed limit. Measure the whole
 // excursion against the running extreme in the direction of travel.
@@ -3009,6 +3067,7 @@ function checkDipGaze() {
     }
     rig.update({...pose,eyeOpenL:.25,eyeOpenR:0},{});
     near(layers.iris_L.irisFit[3],0);
+    near(layers.iris_L.irisWidthMix,0);
     assert.equal(layers.iris_R.opacity[0],0);
   }
   let previous=0;
@@ -3303,7 +3362,7 @@ function traceDraw(model,pose) {
   const clearPlane = [0,0,0,0];
   let handoff = clearPlane;
   let cut = clearPlane, expectedSum;
-  let starCenters, starSweep, jawShadow, noseOffset, earSlide, farLobe, irisFrame, irisFit, ringCut=0;
+  let starCenters, starSweep, jawShadow, noseOffset, earSlide, farLobe, irisFrame, irisFit, irisWidthMix, ringCut=0;
   const widths = [];
   const arms = Object.values(model.visibleArms).filter(sets=>sets.length>1);
   const pending = arms.flat();
@@ -3333,6 +3392,7 @@ function traceDraw(model,pose) {
     },
     uniform1f(key,n){
       if (key==='noseOffset') noseOffset=n;
+      if (key==='irisWidthMix') irisWidthMix=n;
       if (key==='earSlide') earSlide=n;
       if (key==='farLobe') farLobe=n;
       if (key==='ringCut') ringCut=n;
@@ -3408,6 +3468,7 @@ function traceDraw(model,pose) {
       if (bound.mask) {
         assert.deepEqual(irisFrame,bound.irisFrame);
         assert.deepEqual(irisFit,bound.irisFit);
+        assert.equal(irisWidthMix,bound.irisWidthMix);
       }
       const ring = bound===model.byName.earring_R && model.behindEar;
       assert.equal(ringCut,ring ? (draws.includes(bound) ? ring : -ring) : 0,'ring mask on '+bound.name);
@@ -3470,7 +3531,7 @@ function traceDraw(model,pose) {
     u:{handoff:'handoff',faceCut:'faceCut',starCenters:'starCenters',starSweep:'starSweep',
       mode:'mode',bangs:'bangs',fringe:'fringe',jawShadow:'jawShadow',noseOffset:'noseOffset',
       earSlide:'earSlide',farLobe:'farLobe',ringCut:'ringCut',jawLeft:'jawLeft',jawRight:'jawRight',
-      irisFrame:'irisFrame',irisFit:'irisFit'},
+      irisFrame:'irisFrame',irisFit:'irisFit',irisWidthMix:'irisWidthMix'},
     background:{},canvas:{width:960,height:1120},resize(){}
   });
   renderer.resetCamera();

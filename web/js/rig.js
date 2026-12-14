@@ -342,13 +342,19 @@ export class Rig {
     const field = pitchField(pitch,yaw,fallback);
     // ART-10 looks back at the viewer from the dip. The upper lash
     // rises 4 px and the lower rim drops 10 px relative to ART-04.
-    // The turned drawings already show most of this opening.
+    // In a centered gaze the upper lid still clears the catchlight,
+    // while the lower lid stays closer to ART-04. Ease the upper lid
+    // into the turned drawings beyond the +4.5 degree partial view.
     const dip = smooth(0,1,fallback[1]);
     let lookUp;
     if (field && dip) {
-      const front = dip*(1-smooth(0,1,Math.abs(yaw)));
-      lookUp = eyes.map(eye=>front*smooth(.5,1,eye.open)*(1-eye.weight)*
-        mix(.23,1,smooth(0,-1,p.eyeBallY)));
+      const front = 1-smooth(0,1,Math.abs(yaw));
+      const upper = 1-smooth(.375,1,Math.abs(yaw));
+      const up = smooth(0,-1,p.eyeBallY);
+      lookUp = eyes.map(eye=>{
+        const amount = dip*smooth(.5,1,eye.open)*(1-eye.weight);
+        return {upper:amount*upper*mix(3.4,4,up),lower:amount*front*mix(2.3,10,up)};
+      });
     }
     // Unregistered custom skins already contain some of their turn.
     const project = this.headViews.length && this.headViews.every(l=>l.profile) ?
@@ -531,10 +537,16 @@ export class Rig {
         const {x,y,move} = l.pupil;
         const c = Math.cos(lean+roll)/(1+approach), s = Math.sin(lean+roll)/(1+approach);
         const far = Math.max(0,yaw*(l.side==='L' ? -1 : 1));
+        // The fitted grid already foreshortens the far socket. Project
+        // the iris at the live angle, not the wider turn in ART-05.
+        const width = project ? Math.cos(far*12*rad) : 1-.18*far;
         l.irisFrame = [x+move(0),y+move(1),c,s];
         const round = Math.max(smooth(0,.72,fallback[1]),.8*smooth(-.5,-20/12,fallback[1]));
-        l.irisFit = [x-l.x,y-l.y,(l.side==='L' ? 1 : -1)/(1-.18*far),round*
-          smooth(.45,.9,eyes[+(l.side==='R')].open)];
+        const open = smooth(.45,.9,eyes[+(l.side==='R')].open);
+        l.irisFit = [x-l.x,y-l.y,(l.side==='L' ? 1 : -1)/width,round*open];
+        // A sideways glance crosses the edge of the narrowing socket
+        // before the chin dips. Release both axes into the blink mesh.
+        l.irisWidthMix = open*(project ? mix(round,1,smooth(0,.75,Math.abs(yaw))) : round);
       }
     }
     // Read the completed face once for all the fitted skins.

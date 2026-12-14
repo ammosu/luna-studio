@@ -178,6 +178,14 @@ Compare the [right turn](./_review/face-0041/grid.webp) with the [paintings](./_
 
 The rig tests project the landmarks through the rendered triangles. Gaze stays independent of the painted pupils. The `reference` rows supply extra visual landmarks. The `contour` rows measure the inner edge of the jaw ink and the outer colored silhouette at fixed canvas heights. These intersections can fall on different strands in different views.
 
+### Eyes during a downward turn
+
+Set **Yaw** to +12° in **Normal**. Sweep **Pitch** from 0° to +12° while holding each of the [three horizontal gaze positions](./_review/eyes-0111/gaze.webp). The far iris should keep its width as the lid lowers. Hold the dip and sweep yaw through center to watch the [lash tips and upper lids](./_review/eyes-0111/sweep.webp). Check [half closure](./_review/eyes-0111/blink.webp) on both sides.
+
+The fitted grid carries the far wing with the temples while the upper and lower lids move independently around the pupil. The iris and catchlight use the same horizontal projection. At full turn the far iris width scales by cos(12°). The shader blends this correction separately from vertical lid compression. The mesh extends past the transparent edges of the iris crop so the white of the eye can mask a glance without the mesh clipping it first.
+
+The [socket measurements](./_review/eyes-0111/sockets.csv) use the landmarks above. The [iris measurements](./_review/eyes-0111/diameters.csv) track the first and last opaque texel centers on the pupil row before lid masking. A blank span means the projected mesh did not reach one of those samples. All measurements use source pixels. The [aligned comparison](./_review/eyes-0111/reference.webp) uses 70 px guides and a red line at x=840.
+
 At +12° pitch, compare [jaw close-ups](./_review/lift-0812/jaw.webp) and [half-size samples](./_review/lift-0812/small.webp) while rolling the head. The rig measures how much the mesh compresses across the jaw at four points on each side. The skin shader uses those measurements to adjust the width of the original painted stroke. All fitted views share the correction.
 
 Hold **Pitch** at +12° and [sweep Yaw](./_review/turn-0214/sweep.webp), then play **Shake head**. The lashes separate slightly as the face turns away from the deep front dip. Try **Sparkle** and [close the right eye](./_review/turn-0214/spark.webp) while speaking. In a [rolled turn](./_review/turn-0214/roll.webp), follow the right stud at (1008,511). It follows the projected ear triangle while the star swings below the ring. The accessory layer supplies the jewel on the [braid tie](./_review/turn-0214/braid.webp). The braid itself supplies the full plait through the shoulder.

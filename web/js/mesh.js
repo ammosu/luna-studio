@@ -120,9 +120,12 @@ export function mesh(layer) {
     heights = stations(divisions,layer.y,layer.h,
       [300,325,350,375,400,420,440,460,480,500,525,550,575,600,625,650]);
   }
-  // Leave room for the lids to travel across the round iris during
-  // a dip. The transparent rim clamps outside the source texture.
+  // The painted iris keeps its radius under a narrowing socket. Leave
+  // room for both the lid sweep and a sideways glance in a turned head.
+  // The transparent rim clamps outside the source texture.
   if (layer.name.startsWith('iris_')) {
+    widths.unshift(-.18);
+    widths.push(1.18);
     heights.unshift(-.18);
     heights.push(1.18);
   }

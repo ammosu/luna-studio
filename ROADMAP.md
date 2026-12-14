@@ -12,8 +12,9 @@ Lead's reading (approximate, measure it yourself): from neutral to yaw +12 the n
 - [x] 1. Iteration 1 (00:41 run) measured nose, eye pair, mouth, jaw, chin and both eyes [before and after at all 63 keys](web/_review/face-0041/travel.csv). See [yaw calibration](web/README.md#calibrated-yaw) for the painted scales and ART-07 overlap.
 - [x] 2. Both yaw stops now give 62 source px of nose travel. From level to full dip, eye offset from the jaw changed by −0.17 px at +12° and +0.34 px at −12°. Compare [both turns](web/_review/face-0041/compare.webp).
 - [x] 3. Near eye at +12° yaw lost 1.0% width and 3.4% height in the dip. Check the [sweep](web/_review/face-0041/sweep.webp) through center.
-- [~] 4. Rendered the [paintings and live poses](web/_review/face-0041/reference.webp) and [3 × 3 grid](web/_review/face-0041/grid.webp) offscreen with the studio shaders. Confirm against the lead's 00:35 views in Chromium.
+- [~] 4. Compared the lead’s 00:35 Chromium crops with [both offscreen iterations](web/_review/eyes-0111/reference.webp) at the same scale. Confirm the [new grid](web/_review/eyes-0111/grid.webp) and [sweep](web/_review/eyes-0111/sweep.webp) in Chromium. Windows blocked the Playwright driver in the 01:11 run.
 - [x] 5. Kept the rigid head, hair balance, ear reveal, contour, cheek tips, ART-11 rear hair and motion timing. The near ear shows 47 px at y=460. Camera and backdrop are unchanged.
+- [x] 6. Iteration 2 (01:11 run) stabilized the [far iris and lash](web/_review/eyes-0111/compare.webp). At +12° yaw the far iris spans 58.69 source px from level through the dip. Lash widening fell from 4.6% to 1.0%. All [702 iris samples](web/_review/eyes-0111/diameters.csv) fit the mesh.
 Later, not this round: widening yaw, thin ear rim near +8 pitch, lace compression.
 New artwork: ask in ART_REQUESTS.md (for example a down-right turn painted at a true 12 degrees), then keep working on what does not depend on it.
 
