@@ -103,15 +103,15 @@ function stations(n,origin,size,pins) {
 
 export function mesh(layer) {
   const [steps, divisions] = resolution(layer);
-  // Three long crops and two short ones meet at the cheek. Match the
-  // tips across all five, then follow the bend down to the shoulder.
+  // Three long crops share the temple loop. Sample its bend on both
+  // sides of row 399, then match the cheek tips to the two short crops.
   const longCurl = ['hair_front_L','hair_side_L','hair_side_R'].includes(layer.name)
     && layer.file==='assets/'+layer.name+'.png';
   const wisp = layer.name==='hair_front_R' || layer.name==='hair_flyaway';
   const widths = stations(steps,layer.x,layer.w,longCurl ?
-    [600,622,648,670,688,710,730] : wisp && [688,710,730]);
+    [463,483,505,528,552,576,600,622,648,670,688,710,730] : wisp && [688,710,730]);
   let heights = stations(divisions,layer.y,layer.h,longCurl ?
-    [450,475,500,525,550,565,585,610,625,640,680,720,745] : wisp && [500,525,550,565]);
+    [330,355,380,399,416,432,450,475,500,525,550,565,585,610,625,640,680,720,745] : wisp && [500,525,550,565]);
   // Leave room for the lids to travel across the round iris during
   // a dip. The transparent rim clamps outside the source texture.
   if (layer.name.startsWith('iris_')) {

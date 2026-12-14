@@ -149,7 +149,7 @@ Compare the [lift sweep](./_review/lift-0812/pitch.webp) against [ART-03 and ART
 
 At either yaw limit, [sweep Pitch](./_review/curl-1017/pitch.webp) through its full range. Check the [outer lashes and ear rims](./_review/contour-0941/eyes.webp) as the eye line passes the ears. Then [sweep Yaw](./_review/curl-1017/yaw.webp) at each pitch limit and [trace the perimeter](./_review/curl-1017/perimeter.webp) of **Face direction**. The [playback](./_review/curl-1017/sweep.webp) cuts between the five sweeps.
 
-For the registered Luna drawings, `js/head-grid.js` interpolates complete poses at seven yaw and nine pitch angles. The cap, fringe, braid, skin and facial features share the same interpolation weights before roll, jaw release and spring motion. Five rows from temple to lobe control the cheek edges. Both sides of the rear hair follow one depth curve from the cap to the shoulders. Compare the [corner drawings](./_review/curl-1017/corners.webp) and [before/after grid](./_review/curl-1017/compare.webp).
+For the registered Luna drawings, `js/head-grid.js` interpolates complete poses at seven yaw and nine pitch angles. The cap, fringe, braid, skin and facial features share the same interpolation weights before roll, jaw release and spring motion. Five rows from temple to lobe control the cheek edges. The inner rear hair follows one depth curve from the cap to the shoulders. The outer locks have their own bends behind the ear and ribbon. Compare the [corner drawings](./_review/curl-1017/corners.webp) and [before/after grid](./_review/balance-1659/edge-grid.webp).
 
 At +12° pitch, move **Gaze** up. The [lids open](./_review/head-0911/dip.webp) toward the ART-10 pose while the chin holds its ART-04 position. The shader projects the iris and catchlight about their moving centers and clips them against the lids. [Closing the eyes](./_review/head-0911/blink.webp) hands control back to the blink mesh.
 
@@ -184,7 +184,11 @@ Hold **Yaw** at +12° and sweep **Pitch** from −20° to +12°. Watch the blue 
 
 ART-11 supplies a 196 × 548 crop at (560,344). Both rear drawings contain the old curl, so `hair_back_inset` sits above them and follows the triangles of `hair_back_L`, including its spring. Its transparent edges blend into the original paint. If the crop fails to load, the original hair remains underneath. The three longer foreground crops share mesh rows and columns at the bend. At load time `js/split.js` clears their repeated cheek tips, leaving those on `hair_front_R` and `hair_flyaway`.
 
-At **Pitch** +12°, [sweep Yaw](./_review/curl-1017/hair.webp) from −12° to +12°. The star emerges below the short locks and swings from the lobe. Repeat at level pitch, where the lock covers more of the ear.
+At **Pitch** +12°, [sweep Yaw](./_review/balance-1659/hair-balance.webp) from −12° to +12°. The star emerges below the short locks and swings from the lobe. Repeat at level pitch, where the lock covers more of the ear.
+
+At load time `js/split.js` transfers the strands behind the [temple loop](./_review/balance-1659/temple.webp) from the center drawing to the left rear crop. It clears both repeated outer edges on the center drawing so the gaps above the shoulders stay open. The three foreground crops bend together about (476,399). On the opposite side, `braidSide` controls how much hair shows from behind the ribbon at each yaw key.
+
+The [coverage comparison](./_review/balance-1659/coverage.png) and [125 measured poses](./_review/balance-1659/widths.csv) use source rows 420–754 and columns 332–1331. Each side's width is the average number of visible hair pixels per row outside the face and neck, including the braid and excluding jewelry, ribbon and gaps. Positive differences mean more hair on screen left. The Node rig test samples every tenth row with binary alpha. The offscreen comparison uses every row and fractional coverage at the edges.
 
 The [ART-07 painting](./_review/ear-0746/fit.webp) puts the nose at (959,553), almost the same as ART-05 right. The rig keeps the ART-02 turn distance and fits the ear locally. The crest sits near (665,425) and the rim meets the lock near x=692 on row 460. The screen-left stud uses (670,511) in the neutral face mesh.
 

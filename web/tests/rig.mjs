@@ -1698,7 +1698,8 @@ function checkSplitParts() {
   }
   const parts = {};
   for (const key of ['hair_acc','neck','hair_ribbon','lower_body','skirt_front','hair_back_L','hair_back_R',
-    'hair_back_center','hair_back_inset','hair_side_L','hair_side_R','hair_front_L','hair_front_R','hair_flyaway']) {
+      'hair_back_center','hair_back_inset','hair_side_L','hair_side_R','hair_front_L','hair_front_R','hair_flyaway',
+      'face','hair_braid','braid_inset','earring_R']) {
     parts[key] = {...layers[key],pixels:pixels(layers[key])};
   }
   const {hair_acc:acc,neck,hair_ribbon:ribbon,lower_body:legs,skirt_front:skirt} = parts;
@@ -1706,6 +1707,7 @@ function checkSplitParts() {
   const original = acc.pixels.slice(), stockings = legs.pixels.slice();
   separateParts(parts);
   checkBackInset(parts,order,at);
+  checkVisibleHair(parts);
   // The upper plait used to restart at a hard horizontal edge under
   // the earring. Only the jewel needs to ride over the braid there.
   for (const [x,y] of [[1060,635],[1060,725],[1090,840]]) {
@@ -1790,6 +1792,87 @@ function checkSplitParts() {
 }
 rig.update(neutral,{});
 checkSplitParts();
+
+// Sample the visible paint between the ear and shoulder every ten rows.
+// Count the braid, leave gaps between curls empty and exclude jewelry,
+// ribbon and everything within the original face and neck silhouettes.
+function checkVisibleHair(parts) {
+  const {face,neck,hair_ribbon,earring_R,hair_acc} = parts;
+  const back = Object.values(parts).filter(l=>l.back);
+  const locks = Object.values(parts).filter(l=>l.longCurl || l.front);
+  const line = new Uint8Array(1000);
+  function scan(y) {
+    line.fill(0);
+    function draw(l,value) {
+      raster(l,332,y,line.length,1,(i,j)=>{
+        if (l===face) {
+          // Alpha of the two receding ears in the skin shader.
+          const x=l.x+j/4%l.w, v=l.y+Math.floor(j/4/l.w);
+          if (v>=416 && v<=528) {
+            if (rig.farLobe && x<650+.4*(v-430)+.1*Math.max(0,v-500)-52*(1-rig.farLobe)) return;
+            if (x>1015.7-.378*(v-450)-.00055*(v-450)**2) {
+              const shift=Math.round(rig.earSlide);
+              if (x+shift>=l.x+l.w) return;
+              j+=4*shift;
+            }
+          }
+        }
+        if (l.pixels[j+3]>127) line[i]=value;
+      });
+    }
+    for (const l of back) draw(l,1);
+    const outer = line.lastIndexOf(1);
+    for (const l of locks) draw(l,1);
+    draw(hair_ribbon,0);
+    if (layers.braid_inset.opacity[0]>.5) draw(parts.braid_inset,1);
+    draw(parts.hair_braid,1);
+    for (const l of [face,neck,hair_acc,earring_R]) draw(l,0);
+    let delta=0;
+    for (let i=0;i<500;i++) delta+=line[i]-line[999-i];
+    return {delta,outer,left:332+line.indexOf(1)};
+  }
+  let mismatch=0, step=0, reversal=0, bulge=0;
+  for (const angleY of [-20,-10,0,6,12]) {
+    let first, last, peak=-Infinity;
+    for (let angleX=-12;angleX<=12;angleX++) {
+      rig.update({...neutral,angleX,angleY},{});
+      let sum=0, count=0, loop=Infinity, widest=0;
+      for (let y=425;y<755;y+=10) {
+        const {delta,outer,left} = scan(y);
+        sum+=delta;
+        count++;
+        if (y<530) loop=Math.min(loop,left);
+        if (y<610) {
+          widest=Math.max(widest,outer);
+          bulge=Math.max(bulge,widest-outer);
+        }
+      }
+      const width=sum/count;
+      if (last!=null) step=Math.max(step,Math.abs(width-last));
+      peak=Math.max(peak,width);
+      reversal=Math.max(reversal,peak-width);
+      first ??= width;
+      last=width;
+      // The outer arc in ART-07 reaches x=499 near row 480.
+      if (angleX===12 && angleY===12) near(loop,499,3);
+      if (Math.abs(angleX)!==12) continue;
+      // The deep sheet must not show a second gold line in either
+      // opening between the two painted shoulder strands.
+      for (const [l,x] of [[parts.hair_back_L,430],[parts.hair_back_R,1225]]) {
+        const [u,v] = projected(l,x,700);
+        for (const rear of back) raster(rear,Math.round(u)-4,Math.round(v),9,1,(_,j)=>{
+          assert.ok(rear.pixels[j+3]<64,'double shoulder curl '+[angleX,angleY,rear.name]);
+        });
+      }
+    }
+    assert.ok(first<-35 && last>35,'hair failed to change sides at pitch '+angleY);
+    mismatch=Math.max(mismatch,Math.abs(first+last));
+  }
+  console.log('Visible hair across 125 turns. End mismatch '+mismatch.toFixed(1)+
+    ' px, maximum step '+step.toFixed(1)+' px, reversal '+reversal.toFixed(1)+' px, bulge '+bulge+' px.');
+  assert.ok(mismatch<10 && step<11 && reversal<2 && bulge<4);
+  rig.update(neutral,{});
+}
 
 // ART-11 covers both rear copies. Check the actual exposed paint in
 // the star's moving frame, before adding the swinging jewelry or face.

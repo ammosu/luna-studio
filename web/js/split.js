@@ -131,24 +131,43 @@ function fitShoulders(torso,neck,upperL,upperR) {
   }
 }
 
-// Bow moves the cuffs away from two diagonal cuts in the back locks.
-// Feather just those cuts into the complete curls on hair_back_center.
-// The outer ringlets exist only on the side crops.
-function clearCurlEdge(l) {
-  // The back-left cutout repeats the entire loop in the temple lock.
-  // Its lower tip peels away during yaw. Keep the complete rear layer
-  // underneath and let the foreground crops own this loop.
-  if (l.name==='hair_back_L') {
-    // The upper fork leaves the cap at y=315. End the fade before
-    // that crossing or a second, cut-off strand shows on a right turn.
+// Both side drawings repeat the outer strands of the center sheet.
+// Give each silhouette to its side mesh before they move apart. Leave
+// overlap inside the solid locks and follow the cuts above the sleeves.
+function separateDrape(l,center) {
+  const left = l.name==='hair_back_L';
+  if (left) {
+    // The side drawing also repeats the foreground loop. Transfer the
+    // clean rear strands from the center before trimming that drawing.
+    // Finish the fade before the upper fork leaves the cap at y=315.
     for (let y=228;y<620;y++) {
       const fade = smooth(228,307,y)*(1-smooth(585,620,y));
       const edge = 540+23*(1-smooth(310,410,y));
       for (let x=430;x<edge+50;x++) {
-        l.pixels[index(l,x,y)+3] *= 1-fade*(1-smooth(edge,edge+50,x));
+        const weight = fade*(1-smooth(edge,edge+50,x));
+        const i = index(l,x,y);
+        if (center) {
+          const j = index(center,x,y);
+          for (let c=0;c<4;c++) l.pixels[i+c] = mix(l.pixels[i+c],center.pixels[j+c],weight);
+        } else l.pixels[i+3] *= 1-weight;
       }
     }
   }
+  if (!center) return;
+  for (let y=225;y<890;y++) {
+    const strength = smooth(225,290,y)*(1-smooth(845,890,y));
+    const edge = left ? 582-130*smooth(680,773,y) : 1080+160*smooth(680,777,y);
+    const start = left ? 220 : Math.ceil(edge), end = left ? edge : 1460;
+    for (let x=start;x<end;x++) {
+      center.pixels[index(center,x,y)+3] *= 1-strength*smooth(0,34,Math.abs(x-edge));
+    }
+  }
+}
+
+// Bow moves the cuffs away from two diagonal cuts in the back locks.
+// Feather just those cuts into the complete curls on hair_back_center.
+// The outer ringlets exist only on the side crops.
+function clearCurlEdge(l) {
   for (let y=1350;y<1650;y++) {
     const edge = 322-.29*(y-1500);
     const weight = smooth(1350,1410,y);
@@ -176,7 +195,10 @@ export function separateParts(parts) {
   for (const l of Object.values(parts)) if (l.longCurl) separateCurl(l);
   clearAccessories(hair_acc);
   clearStar(hair_ribbon);
-  for (const lock of [hair_back_L,hair_back_R]) if (lock) clearCurlEdge(lock);
+  for (const lock of [hair_back_L,hair_back_R]) if (lock) {
+    separateDrape(lock,parts.hair_back_center);
+    clearCurlEdge(lock);
+  }
   clearCollar(neck);
   if (torso) fitShoulders(torso,neck,armL_upper,armR_upper);
   freeHem(lower_body,skirt_front);

@@ -13,6 +13,9 @@ const parting = [-25,-11,-1,4,14,17,7,-1,0];
 // Right wing travel at level pitch relative to the corner chord.
 // The near eye opens out before the left turn reaches the stop.
 const wingArc = [0,3.6,.8,0,0,0,0];
+// Extra width behind the plait on each yaw column. The ribbon hides
+// most of the outer gold strand near +8, then clears it at the stop.
+const braidSide = [51,38,20,0,20,30,51];
 // Silhouette offsets from the registered hair at the two temples.
 // Each pair is [screen left, screen right], for the two yaw limits.
 // The painted dome counterturns relative to the part, particularly
@@ -44,7 +47,7 @@ const profile = [
 function atPitch([up,level,down],y) {
   return y<0 ? mix(level,up,-y/20) : mix(level,down,y/12);
 }
-const keys = rows.flatMap((y,j)=>columns.map(x=>{
+const keys = rows.flatMap((y,j)=>columns.map((x,col)=>{
   const axes = [x/12,y/12];
   const t = axes[0], [left,right] = dome[j];
   const rim = left.map((l,i)=>t*.5*((right[i]-l)+t*(l+right[i])));
@@ -53,7 +56,7 @@ const keys = rows.flatMap((y,j)=>columns.map(x=>{
     return t*.5*((b-a)+t*(a+b));
   }));
   const lock = parting[j]*smooth(0,1,t);
-  return {axes,field:pitchField(axes[1],axes[0]),rim,cheek,lock};
+  return {axes,field:pitchField(axes[1],axes[0]),rim,cheek,lock,spread:braidSide[col]};
 }));
 
 function temple(x,y,dx,{cheek,axes}) {
@@ -83,6 +86,33 @@ function curtain(x,y,yaw,dx) {
   const arc = mix(top,neck,smooth(265,605,y));
   const target = yaw*mix(arc,-5,smooth(620,820,y));
   return mix(dx,target,smooth(160,320,y)*(1-smooth(830,1350,y)));
+}
+
+// The loose outer locks sit in front of the rear curtain. On the
+// braid side some of their width disappears behind the ribbon. On
+// the other side they gather under the exposed ear. Release the outer
+// ends later than the inner strands that meet the shoulder cut.
+function sideDrape(layer,x,y,{axes:[yaw,pitch],spread}) {
+  if (!yaw || y<235 || y>865) return 0;
+  const turn = Math.abs(yaw);
+  if (layer.name==='hair_back_R') {
+    const reach = mix(756,865,smooth(1070,1260,x));
+    const fall = smooth(235,445,y)*(1-smooth(yaw>0 ? 545 : 485,reach,y));
+    return spread*fall*smooth(976,1132,x);
+  }
+  if (layer.name==='hair_back_L') {
+    const reach = mix(865,756,smooth(397,574,x));
+    const fall = smooth(393,567,y)*(1-smooth(570,reach,y));
+    return (yaw>0 ? 33 : 16)*turn*fall*(1-smooth(510,640,x));
+  }
+  if (layer.longCurl) {
+    // Bend about the measured crossing at (476,399). Carry the lower
+    // tip in with the loop while the long strand passes behind the ear.
+    const bend = smooth(360,514,y)-smooth(360,514,399)*smooth(235,350,y);
+    const loop = bend*(1-smooth(490,605,x))*(1-smooth(570,655,y));
+    return turn*loop*(yaw>0 ? 21+7*pitch : 25);
+  }
+  return 0;
 }
 
 // The hanging strand passes behind the ear in ART-02, 07 and 09.
@@ -164,6 +194,7 @@ function bake(layer,pivot) {
       let dx = u-(x-pivot[0])+capOffset(layer,x,y,rim);
       if (layer.back) dx = curtain(x,y,axes[0],dx);
       if (layer.longCurl) dx = hangingCurl(layer,x,y,dx,axes);
+      if (layer.group==='hair') dx += sideDrape(layer,x,y,key);
       if (layer.name==='hair_front_R' || layer.name==='hair_flyaway') {
         dx += key.lock*smooth(508,587,x)*(1-smooth(618,696,x))*smooth(255,400,y)*(1-smooth(490,620,y));
       }
