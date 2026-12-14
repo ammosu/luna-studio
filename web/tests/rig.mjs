@@ -1717,6 +1717,8 @@ function checkSplitParts() {
   const loop = parts.hair_back_L, front = layers.hair_front_L;
   assert.ok(pixels(loop)[at(loop,484,531)+3]>160 && pixels(front)[at(front,484,531)+3]>160);
   assert.equal(loop.pixels[at(loop,484,531)+3],0);
+  assert.ok(pixels(front)[at(front,526,345)+3]>160);
+  assert.equal(loop.pixels[at(loop,526,345)+3],0,'second strand above the temple loop');
   for (const [l,x,outer] of [[parts.hair_back_L,299,218],[parts.hair_back_R,1362,1454]]) {
     const source = pixels(l);
     const cut = at(l,x,1575)+3;
@@ -2283,22 +2285,34 @@ function checkLeftEar() {
   const ear = {...face,triangles:face.earIndices};
   const alpha = new Map([face,lock,flyaway].map(l=>[l,pixels(l)]));
   const row = new Uint8Array(100);
-  let last = 0;
-  for (let angleX=0;angleX<=12;angleX+=.5) {
-    const pose = {...neutral,angleX,angleY:12};
-    rig.update(pose,{});
-    traceDraw(rig,pose);
+  function exposed(height) {
     row.fill(0);
-    raster(ear,610,460,row.length,1,(i,j)=>{
+    raster(ear,610,height,row.length,1,(i,j)=>{
       const x = face.x+j/4%face.w, y = face.y+Math.floor(j/4/face.w);
       if (alpha.get(face)[j+3]>127 && y>=414 && y<=526 && x<646+.40*(y-430)) {
         row[i] = Number(rig.nearEar>.5);
       }
     });
-    for (const l of [lock,flyaway]) raster(l,610,460,row.length,1,(i,j)=>{
+    for (const l of [lock,flyaway]) raster(l,610,height,row.length,1,(i,j)=>{
       if (alpha.get(l)[j+3]>127) row[i]=0;
     });
-    const width = row.reduce((a,b)=>a+b,0);
+    return row.reduce((a,b)=>a+b,0);
+  }
+  // Keep the scanline on the ear while pitching. A fixed canvas row
+  // confuses vertical travel with the short lock covering the bowl.
+  let peak = 0;
+  for (let angleY=-20;angleY<=12;angleY++) {
+    rig.update({...neutral,angleX:12,angleY},{});
+    const width = exposed(projectedY(face,631,415)+35);
+    assert.ok(width>=18 && width>=peak-2,'near ear closed at pitch '+angleY);
+    peak = Math.max(peak,width);
+  }
+  let last = 0;
+  for (let angleX=0;angleX<=12;angleX+=.5) {
+    const pose = {...neutral,angleX,angleY:12};
+    rig.update(pose,{});
+    traceDraw(rig,pose);
+    const width = exposed(460);
     assert.ok(width>=last-1 && width-last<=6,'ear popped at '+angleX);
     if (angleX===0) assert.equal(width,0);
     if (angleX===6) assert.ok(width>10 && width<25);
@@ -2514,6 +2528,47 @@ function checkCrownSweep() {
 }
 checkCrownSweep();
 
+// Follow the inner ear ink, not the outside of the ear or the end of
+// a hair strand. The actual eye and nose heights cross different mesh
+// rows during pitch, so intersect the posed lines in screen space.
+function cheekProfile() {
+  const {face,lash_upper_L:left,lash_upper_R:right} = layers;
+  const sides = [
+    [[618,320],[630,380],[644,420],[656,450],[676,500],[694,537],[716,568],[743,590]],
+    [[1057,320],[1037,380],[1025,420],[1014,450],[995,500],[979,537],[963,564],[932,590]]
+  ].map(points=>points.map(([x,y])=>projected(face,x,y)));
+  function edge(side,h) {
+    const line = sides[side], i = line.findIndex(([,y])=>y>=h);
+    assert.ok(i>0,'cheek sample outside ink');
+    const [a,b] = line[i-1], [x,y] = line[i];
+    return a+(x-a)*(h-b)/(y-b);
+  }
+  const width = h=>edge(1,h)-edge(0,h);
+  const [lx,ly] = projected(left,658,421), [rx,ry] = projected(right,1020,422);
+  const [a,b] = projected(face,631,415), [c,d] = projected(face,1044,415);
+  return [lx-edge(0,ly),edge(1,ry)-rx,width((ly+ry)/2),width(projectedY(face,837+rig.noseOffset,509)),
+    lx-a,ly-b,c-rx,ry-d];
+}
+
+// A slow reversal can pass a per-frame speed limit. Measure the whole
+// excursion against the running extreme in the direction of travel.
+function checkProfileSweep(samples,angleX) {
+  const limits = [3.2,.9,3,5.3,1.3,4.5,1.3,2];
+  return limits.map((limit,i)=>{
+    const sign = Math.sign(samples.at(-1)[i]-samples[0][i]) || 1;
+    let previous = sign*samples[0][i], peak = previous, drift = 0;
+    for (const frame of samples) {
+      const value = sign*frame[i];
+      assert.ok(Math.abs(value-previous)<limit,'contour step '+[angleX,i]);
+      previous = value;
+      peak = Math.max(peak,value);
+      drift = Math.max(drift,peak-value);
+    }
+    if (i===2 || i===3) assert.ok(sign<0 && drift===0,'cheek width reversed at '+angleX);
+    return drift;
+  });
+}
+
 // Width alone misses a sideways slide. Measure both opaque edges,
 // relative to the moving flyaway, at every whole degree on the pad.
 function checkDiagonalGrid() {
@@ -2523,11 +2578,29 @@ function checkDiagonalGrid() {
   // 80 px below the top of ART-09 left/right and ART-05 left / ART-07.
   const corners = [[614,1031],[652,1019],[622,1045],[640,1035]];
   let worst=0, step=0, reversal=0, count=0;
+  let imbalance=0, drift=0, cornerDrift=0;
+  const leftTurns = [];
   const narrowest = [], previousColumn = [];
   for (let angleX=-12;angleX<=12;angleX++) {
     let previous, widest=0;
+    const samples = [];
     for (let angleY=-20;angleY<=12;angleY++) {
       rig.update({...neutral,angleX,angleY},{});
+      const profile = cheekProfile();
+      samples.push(profile);
+      assert.ok(profile[0]>9 && profile[1]>3,'lash crossed the cheek');
+      const back = layers.hair_back_center;
+      const pair = (12-Math.abs(angleX))*33+angleY+20;
+      if (angleX<0) leftTurns[pair] = [];
+      let last;
+      for (let h=330;h<=825;h+=55) {
+        const a = projectedX(back,540,h)-540, b = projectedX(back,1124,h)-1124;
+        imbalance = Math.max(imbalance,Math.abs(a-b));
+        if (last!=null) assert.ok(Math.abs(a-last)<10,'local bulge below ear');
+        last = a;
+        if (angleX<0) leftTurns[pair].push(a);
+        if (angleX>0) near(b,-leftTurns[pair][(h-330)/55],.5);
+      }
       const apex = projectedY(layers.hair_flyaway,773,6);
       line.fill(0);
       cap.forEach((l,k)=>raster(l,424,apex+80,line.length,1,(i,j)=>{
@@ -2557,10 +2630,17 @@ function checkDiagonalGrid() {
       widest = Math.max(widest,width);
       narrowest[row] = Math.min(narrowest[row] ?? Infinity,width);
       reversal = Math.max(reversal,widest-width,width-narrowest[row]);
-      previousColumn[row] = previous = {eye,jaw,height,width};
+      if (across) profile.forEach((v,i)=>near(v,across.profile[i],5.6));
+      previousColumn[row] = previous = {eye,jaw,height,width,profile};
       count++;
     }
+    const error = Math.max(...checkProfileSweep(samples,angleX));
+    drift = Math.max(drift,error);
+    if (Math.abs(angleX)===12) cornerDrift = Math.max(cornerDrift,error);
   }
+  console.log('Maximum rear width change '+imbalance.toFixed(2)+' px, profile reversals '+
+    drift.toFixed(2)+' px overall and '+cornerDrift.toFixed(2)+' px at the yaw limits.');
+  assert.ok(imbalance<.5 && drift<2 && cornerDrift<1);
   // Two binary alpha crossings have one pixel of rounding each.
   assert.ok(reversal<=2 && step<=3 && worst<=12,'cap edges '+[reversal,step,worst]);
   console.log(count+' diagonal poses passed. Maximum edge error '+worst+

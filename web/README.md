@@ -147,9 +147,9 @@ With automatic animation off, drag **Face direction** up from the center. Halfwa
 
 Compare the [lift sweep](./_review/lift-0812/pitch.webp) against [ART-03 and ART-08](./_review/lift-0812/fit.webp). The angles are estimates from the paintings. At −10° the nose rises 39 source pixels. At −20° it rises 77, the chin rises 30 and the parting rises only 8. The jaw widens and the inner lower lids rise across the irises. **Gaze** remains independent. Try [Look around or Shake head](./_review/raised-0839/play.webp) at −20°, then compare [both rolls](./_review/raised-0839/roll.webp).
 
-At either yaw limit, [sweep Pitch](./_review/head-0911/edge.webp) through its full range. Watch the parting move farther than the top strand. Then [sweep Yaw](./_review/head-0911/pan.webp) at each pitch limit and [trace the perimeter](./_review/head-0911/sweep.webp) of **Face direction**. The five numbered segments in the playback start at different poses.
+At either yaw limit, [sweep Pitch](./_review/contour-0941/edge.webp) through its full range. Check the [outer lashes and ear rims](./_review/contour-0941/eyes.webp) as the eye line passes the ears. Then [sweep Yaw](./_review/contour-0941/pan.webp) at each pitch limit and [trace the perimeter](./_review/contour-0941/perimeter.webp) of **Face direction**. The [playback](./_review/contour-0941/sweep.webp) cuts between the five sweeps.
 
-For the registered Luna drawings, `js/head-grid.js` interpolates complete poses at seven yaw and nine pitch angles. The cap, fringe, braid, skin and facial features share the same interpolation weights before roll, jaw release and spring motion. Compare the [corner drawings](./_review/head-0911/corners.webp) and [before/after grid](./_review/head-0911/compare.webp).
+For the registered Luna drawings, `js/head-grid.js` interpolates complete poses at seven yaw and nine pitch angles. The cap, fringe, braid, skin and facial features share the same interpolation weights before roll, jaw release and spring motion. Five rows from temple to lobe control the cheek edges. Both sides of the rear hair follow one depth curve from the cap to the shoulders. Compare the [corner drawings](./_review/contour-0941/corners.webp) and [before/after grid](./_review/contour-0941/compare.webp).
 
 At +12° pitch, move **Gaze** up. The [lids open](./_review/head-0911/dip.webp) toward the ART-10 pose while the chin holds its ART-04 position. The shader projects the iris and catchlight about their moving centers and clips them against the lids. [Closing the eyes](./_review/head-0911/blink.webp) hands control back to the blink mesh.
 
@@ -192,7 +192,7 @@ Hold **Yaw** at +12° and lower **Pitch** from 0° to +12°. The ear narrows to 
 
 The [ART-06 repair](./_review/braid-0236/notch.webp) uses a 72 × 144 crop at (1008,392). Each vertex samples the displacement of the underlying triangle on `hair_braid`, including its spring motion. The inset draws behind the head and stays out of the neutral fringe mask. If it fails to load, the ear stays visible and the earring keeps its original draw order.
 
-The skin shader samples across the ear toward its outer rim, leaving the cheek outline in place. The 12 px level and 56 px deep offsets are in neutral texture coordinates. The ring and star share one mesh and separate at the thin link for drawing. The ring moves behind the head before the star crosses the braid.
+The skin shader samples across the ear toward its outer rim, leaving the cheek outline in place. The 26 px level and 56 px deep offsets are in neutral texture coordinates. The ring and star share one mesh and separate at the thin link for drawing. The ring moves behind the head before the star crosses the braid.
 
 ## Optional head views
 

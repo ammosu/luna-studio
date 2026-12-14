@@ -139,10 +139,13 @@ function clearCurlEdge(l) {
   // Its lower tip peels away during yaw. Keep the complete rear layer
   // underneath and let the foreground crops own this loop.
   if (l.name==='hair_back_L') {
-    for (let y=330;y<620;y++) {
-      const fade = smooth(330,400,y)*(1-smooth(585,620,y));
-      for (let x=430;x<590;x++) {
-        l.pixels[index(l,x,y)+3] *= 1-fade*(1-smooth(540,590,x));
+    // The upper fork leaves the cap at y=315. End the fade before
+    // that crossing or a second, cut-off strand shows on a right turn.
+    for (let y=228;y<620;y++) {
+      const fade = smooth(228,307,y)*(1-smooth(585,620,y));
+      const edge = 540+23*(1-smooth(310,410,y));
+      for (let x=430;x<edge+50;x++) {
+        l.pixels[index(l,x,y)+3] *= 1-fade*(1-smooth(edge,edge+50,x));
       }
     }
   }

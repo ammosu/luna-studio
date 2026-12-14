@@ -352,10 +352,11 @@ export class Rig {
     // entire 54 px rim passes behind the cheek. Uncover the painted
     // braid behind it before sliding the ear out of view.
     const turnR = this.followBraid ? smooth(0,1,fallback[0]) : 0;
-    // ART-09 leaves a sliver of rim between the far cheek and braid.
+    // Keep the narrow ART-09 rim through level pitch, then let it
+    // recede. Opening the full bowl at zero looked like a second turn.
     const raisedEar = this.followBraid && field ? field.raisedRight : 0;
     const dippedEar = this.followBraid && field ? field.deepRight : 0;
-    this.earSlide = 12*turnR + 44*dippedEar + 14*raisedEar;
+    this.earSlide = 26*turnR + 30*dippedEar;
     this.farLobe = this.leftLobe ? smooth(-.30,-.97,fallback[0]) : 0;
     this.braidInset?.opacity.fill(smooth(0,.36,turnR));
     this.behindEar = smooth(3,12,this.earSlide);
@@ -563,7 +564,7 @@ export class Rig {
       // ART-09 places the drop under the receding ring. Carry the
       // displacement into the hanging mesh as the UV shift ends,
       // keeping both tips of the star inside the narrow source crop.
-      const drop = 22*raisedEar*(1+approach);
+      const drop = (22*raisedEar+18*(turnR-raisedEar-dippedEar))*(1+approach);
       const dx = drop*Math.cos(lean+roll), dy = drop*Math.sin(lean+roll);
       for (let i=0;i<stud.data.length;i+=4) {
         // The triangle containing the stud ends at source y=521.5.

@@ -23,10 +23,10 @@ with sync_playwright() as p:
             pg.evaluate("a => snap.begin(a)", dict(group="param", name="angleX", value=y))
             pg.evaluate("v => { const i=document.getElementById('angleY'); i.valueAsNumber=v; i.dispatchEvent(new Event('input',{bubbles:true})); }", pt)
             d = pg.evaluate("ms => snap.frame(ms)", 900)
-            im = Image.open(io.BytesIO(base64.b64decode(d["png"]))).convert("RGB").crop((330,30,1110,640))
+            im = Image.open(io.BytesIO(base64.b64decode(d["png"]))).convert("RGB").crop(tuple(int(v) for v in os.environ.get("BOX","330,30,1110,640").split(",")))
             ImageDraw.Draw(im).text((6,4),f"yaw {y:g} pitch {pt:g}",fill="red",font_size=26); tiles.append(im)
     b.close()
 cols=len(pitches); w,h=tiles[0].size
 s=Image.new("RGB",(cols*w,len(yaws)*h))
 for i,t in enumerate(tiles): s.paste(t,((i%cols)*w,(i//cols)*h))
-s.resize((s.width*5//8,s.height*5//8),Image.LANCZOS).save(sys.argv[1],quality=88)
+s.resize((int(s.width*float(os.environ.get("SCALE",".625"))),int(s.height*float(os.environ.get("SCALE",".625")))),Image.LANCZOS).save(sys.argv[1],quality=88)

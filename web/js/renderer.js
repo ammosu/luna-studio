@@ -162,6 +162,13 @@ void main(){
     float rim = edge-52.*(1.-farLobe);
     pixel *= mix(1.,smoothstep(rim-.7,rim+1.,skin.x),band);
   }
+  if (mode == 0 && farLobe > 0.) {
+    // Only hair_acc receives this in the ordinary pass. The top link
+    // hides behind the turning cheek before the star below the lock.
+    vec2 p = tex*vec2(textureSize(art,0));
+    float edge = mix(448.,517.,farLobe);
+    pixel *= max(step(94.,p.x),smoothstep(edge-5.,edge+5.,p.y));
+  }
   if (mode == ${skinPass} && earSlide > 0.) {
     // The fitted heads all retain the neutral ear. Sample its rim
     // farther out as the cheek overlaps it, preserving the thin ink
@@ -666,7 +673,9 @@ export class Renderer {
         if (fitted) gl.uniform2fv(u.jawShadow,rig.jawShadow);
         else gl.uniform2f(u.jawShadow,0,0);
       }
+      if (l===rig.byName.hair_acc) gl.uniform1f(u.farLobe,rig.farLobe);
       this.drawMesh(l);
+      if (l.group==='head' || l===rig.byName.hair_acc) gl.uniform1f(u.farLobe,0);
       if (l.group==='head') gl.uniform1i(u.mode,0);
       if (l.cut) gl.uniform4f(u.faceCut,0,0,0,0);
     };
