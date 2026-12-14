@@ -256,6 +256,10 @@ export class Rig {
     }
     this.braidInset = this.byName.braid_inset;
     this.followBraid = bindPatch(this.byName.hair_braid,this.braidInset);
+    // ART-11 covers the repeated curl on both rear drawings. Follow
+    // the upper copy through the turn, roll and full back-hair spring.
+    this.backInset = this.byName.hair_back_inset;
+    this.followBack = bindPatch(this.byName.hair_back_L,this.backInset);
     // The supplied z ties the foreground hair. Place these mesh copies
     // between the base features and the existing lid and vowel overlays.
     this.faces = layers.filter(l => l.group === 'face_expr');
@@ -304,6 +308,7 @@ export class Rig {
   }
   dropView(view) {
     if (view===this.braidInset) this.followBraid = null;
+    if (view===this.backInset) this.followBack = null;
     this.headViews = this.headViews.filter(l => l !== view);
     this.torsoViews = this.torsoViews.filter(l => l !== view);
     this.layers = this.layers.filter(l => l !== view);
@@ -399,7 +404,7 @@ export class Rig {
     for (const l of this.layers) {
       const { data, name, group } = l;
       const rest = l.lipPose || l.neutral || l.rest;
-      if (group === 'arm' || l.profile || l.torsoView || l===this.braidInset) continue;
+      if (group === 'arm' || l.profile || l.torsoView || l===this.braidInset || l===this.backInset) continue;
       // Keep the resting lip landmark current even under a fully open patch.
       if (!l.opacity[0] && !l.opacity[1] && !l.fringeInk && name!=='mouth' && !(fitted && l===this.byName.face)) continue;
       const brow = l.brows && browOffsets(l,this.visibleFaces,p.browY);
@@ -576,6 +581,7 @@ export class Rig {
       }
     }
     this.followBraid?.();
+    this.followBack?.();
     // Only the turned fabric is in these patches. Leave the original
     // silhouette and joint overlaps opaque throughout the dissolve.
     for (const view of this.torsoViews) {

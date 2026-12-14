@@ -159,7 +159,21 @@ function clearCurlEdge(l) {
   }
 }
 
-export function separateParts({hair_acc,hair_ribbon,hair_back_L,hair_back_R,neck,lower_body,skirt_front,torso,armL_upper,armR_upper}) {
+// The short cheek wisps also exist on hair_front_R and hair_flyaway,
+// above the ear. Cut the copies below it along the inner gold stroke.
+function separateCurl(l) {
+  for (let y=390;y<606;y++) {
+    const edge = Math.min(614+.0027*Math.max(0,y-430)**2,659+.39*Math.max(0,y-560));
+    const fade = smooth(390,450,y)*(1-smooth(600,606,y));
+    for (let x=610;x<750;x++) {
+      l.pixels[index(l,x,y)+3] *= 1-fade*smooth(edge-2,edge+2,x);
+    }
+  }
+}
+
+export function separateParts(parts) {
+  const {hair_acc,hair_ribbon,hair_back_L,hair_back_R,neck,lower_body,skirt_front,torso,armL_upper,armR_upper} = parts;
+  for (const l of Object.values(parts)) if (l.longCurl) separateCurl(l);
   clearAccessories(hair_acc);
   clearStar(hair_ribbon);
   for (const lock of [hair_back_L,hair_back_R]) if (lock) clearCurlEdge(lock);

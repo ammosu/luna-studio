@@ -147,9 +147,9 @@ With automatic animation off, drag **Face direction** up from the center. Halfwa
 
 Compare the [lift sweep](./_review/lift-0812/pitch.webp) against [ART-03 and ART-08](./_review/lift-0812/fit.webp). The angles are estimates from the paintings. At −10° the nose rises 39 source pixels. At −20° it rises 77, the chin rises 30 and the parting rises only 8. The jaw widens and the inner lower lids rise across the irises. **Gaze** remains independent. Try [Look around or Shake head](./_review/raised-0839/play.webp) at −20°, then compare [both rolls](./_review/raised-0839/roll.webp).
 
-At either yaw limit, [sweep Pitch](./_review/contour-0941/edge.webp) through its full range. Check the [outer lashes and ear rims](./_review/contour-0941/eyes.webp) as the eye line passes the ears. Then [sweep Yaw](./_review/contour-0941/pan.webp) at each pitch limit and [trace the perimeter](./_review/contour-0941/perimeter.webp) of **Face direction**. The [playback](./_review/contour-0941/sweep.webp) cuts between the five sweeps.
+At either yaw limit, [sweep Pitch](./_review/curl-1017/pitch.webp) through its full range. Check the [outer lashes and ear rims](./_review/contour-0941/eyes.webp) as the eye line passes the ears. Then [sweep Yaw](./_review/curl-1017/yaw.webp) at each pitch limit and [trace the perimeter](./_review/curl-1017/perimeter.webp) of **Face direction**. The [playback](./_review/curl-1017/sweep.webp) cuts between the five sweeps.
 
-For the registered Luna drawings, `js/head-grid.js` interpolates complete poses at seven yaw and nine pitch angles. The cap, fringe, braid, skin and facial features share the same interpolation weights before roll, jaw release and spring motion. Five rows from temple to lobe control the cheek edges. Both sides of the rear hair follow one depth curve from the cap to the shoulders. Compare the [corner drawings](./_review/contour-0941/corners.webp) and [before/after grid](./_review/contour-0941/compare.webp).
+For the registered Luna drawings, `js/head-grid.js` interpolates complete poses at seven yaw and nine pitch angles. The cap, fringe, braid, skin and facial features share the same interpolation weights before roll, jaw release and spring motion. Five rows from temple to lobe control the cheek edges. Both sides of the rear hair follow one depth curve from the cap to the shoulders. Compare the [corner drawings](./_review/curl-1017/corners.webp) and [before/after grid](./_review/curl-1017/compare.webp).
 
 At +12° pitch, move **Gaze** up. The [lids open](./_review/head-0911/dip.webp) toward the ART-10 pose while the chin holds its ART-04 position. The shader projects the iris and catchlight about their moving centers and clips them against the lids. [Closing the eyes](./_review/head-0911/blink.webp) hands control back to the blink mesh.
 
@@ -180,7 +180,11 @@ Hold **Pitch** at +12° and [sweep Yaw](./_review/turn-0214/sweep.webp), then pl
 
 ### Left ear and curl
 
-At **Pitch** +12°, [sweep Yaw](./_review/ear-0746/sweep.webp) from 0° to +12°. The long curl passes behind the screen-left ear. The short cheek strands stay in front. The star emerges below them and swings from the lobe. Repeat at level pitch, where the lock covers more of the ear, then [roll the head](./_review/ear-0746/roll.webp) to check the attachment.
+Hold **Yaw** at +12° and sweep **Pitch** from −20° to +12°. Watch the blue and lavender strands behind the screen-left star in the [before and after playback](./_review/curl-1017/turn.webp). The long curl passes behind the lobe and narrows below the star. The two short locks cross the cheek in front. Check the [three painted references](./_review/curl-1017/star.webp) and repeat at [both roll limits](./_review/curl-1017/roll.webp).
+
+ART-11 supplies a 196 × 548 crop at (560,344). Both rear drawings contain the old curl, so `hair_back_inset` sits above them and follows the triangles of `hair_back_L`, including its spring. Its transparent edges blend into the original paint. If the crop fails to load, the original hair remains underneath. The three longer foreground crops share mesh rows and columns at the bend. At load time `js/split.js` clears their repeated cheek tips, leaving those on `hair_front_R` and `hair_flyaway`.
+
+At **Pitch** +12°, [sweep Yaw](./_review/curl-1017/hair.webp) from −12° to +12°. The star emerges below the short locks and swings from the lobe. Repeat at level pitch, where the lock covers more of the ear.
 
 The [ART-07 painting](./_review/ear-0746/fit.webp) puts the nose at (959,553), almost the same as ART-05 right. The rig keeps the ART-02 turn distance and fits the ear locally. The crest sits near (665,425) and the rim meets the lock near x=692 on row 460. The screen-left stud uses (670,511) in the neutral face mesh.
 

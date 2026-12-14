@@ -1697,13 +1697,15 @@ function checkSplitParts() {
     assert.ok(order.includes(layers[a]) && order.indexOf(layers[a])<order.indexOf(layers[b]),a+' behind '+b);
   }
   const parts = {};
-  for (const key of ['hair_acc','neck','hair_ribbon','lower_body','skirt_front','hair_back_L','hair_back_R']) {
+  for (const key of ['hair_acc','neck','hair_ribbon','lower_body','skirt_front','hair_back_L','hair_back_R',
+    'hair_back_center','hair_back_inset','hair_side_L','hair_side_R','hair_front_L','hair_front_R','hair_flyaway']) {
     parts[key] = {...layers[key],pixels:pixels(layers[key])};
   }
   const {hair_acc:acc,neck,hair_ribbon:ribbon,lower_body:legs,skirt_front:skirt} = parts;
   const at = (l,x,y) => 4*((y-l.y)*l.w+x-l.x);
   const original = acc.pixels.slice(), stockings = legs.pixels.slice();
   separateParts(parts);
+  checkBackInset(parts,order,at);
   // The upper plait used to restart at a hard horizontal edge under
   // the earring. Only the jewel needs to ride over the braid there.
   for (const [x,y] of [[1060,635],[1060,725],[1090,840]]) {
@@ -1788,6 +1790,69 @@ function checkSplitParts() {
 }
 rig.update(neutral,{});
 checkSplitParts();
+
+// ART-11 covers both rear copies. Check the actual exposed paint in
+// the star's moving frame, before adding the swinging jewelry or face.
+// Symmetric mesh travel alone missed a gold lock doubling in width.
+function checkBackInset(parts,order,at) {
+  const {hair_back_L:rear,hair_back_inset:patch,hair_back_center:base} = parts;
+  const curls = [parts.hair_side_L,parts.hair_side_R,parts.hair_front_L];
+  const wisps = [parts.hair_front_R,parts.hair_flyaway];
+  const draw = name=>order.indexOf(layers[name]);
+  assert.ok(draw(rear.name)<draw(patch.name) && draw(patch.name)<draw('face'));
+  assert.ok(patch.back);
+  for (const [x,y] of [[560,580],[755,580],[655,344],[655,891]]) {
+    assert.equal(patch.pixels[at(patch,x,y)+3],0,'hard ART-11 edge');
+  }
+  for (const l of curls) {
+    assert.equal(l.pixels[at(l,675,480)+3],0,'second cheek tip behind the ear');
+    assert.equal(l.pixels[at(l,634,565)+3],255,'lost the shoulder curl');
+  }
+  for (const l of wisps) assert.equal(l.pixels[at(l,675,480)+3],255);
+
+  const band = new Int16Array(80*30);
+  const stack = [base,rear,patch,...curls,...wisps];
+  const stops = [];
+  for (let angleY=-20;angleY<=12;angleY++) {
+    let peak=0, last;
+    for (let angleX=0;angleX<=12;angleX++) {
+      rig.update({...neutral,angleX,angleY},{});
+      const [x,y] = projected(layers.hair_acc,670,583);
+      band.fill(-300);
+      for (const l of stack) raster(l,Math.round(x)-40,Math.round(y)-15,80,30,(i,j)=>{
+        const p = l.pixels;
+        if (p[j+3]>127) band[i] = p[j+2]-p[j];
+      });
+      assert.ok(!band.includes(-300),'hole behind the star');
+      const blue = band.filter(d=>d>10).length/30;
+      if (last!=null) assert.ok(blue>peak-1 && blue-last<5,'blue strands popped at '+[angleX,angleY]);
+      last = blue;
+      peak = Math.max(peak,blue);
+    }
+    assert.ok(last>40 && last<56,'curl covered the blue rear strands');
+    if ([-20,0,12].includes(angleY)) stops.push(last.toFixed(1));
+  }
+  let slip=0;
+  for (const angleX of [-12,0,12]) for (const angleY of [-20,0,6,12]) for (const angleZ of [-12,12]) {
+    const bend = {x:-52,y:30,bendX:angleZ*6,bendY:-40};
+    rig.update({...neutral,angleX,angleY,angleZ,bow:1.96},{hair_back_L:bend,hair_back_center:bend});
+    for (const l of [patch,...curls]) checkTriangles(l,'ART-11',angleY);
+    for (const x of [568,623,670,720,748]) for (const y of [365,450,510,585,638,700,800,868]) {
+      const [u,v] = projected(rear,x,y), [a,b] = projected(patch,x,y);
+      slip = Math.max(slip,Math.hypot(u-a,v-b));
+    }
+  }
+  assert.ok(slip<1,'ART-11 seam slipped '+slip);
+  const missing = syntheticRig([]);
+  missing.dropView(missing.backInset);
+  missing.update({...neutral,angleX:12,angleY:12},{});
+  assert.ok(!missing.followBack && !missing.layers.includes(missing.backInset));
+  assert.deepEqual(missing.byName.hair_back_L.opacity,[1,1]);
+  rig.update(neutral,{});
+  assert.deepEqual(patch.data,patch.rest);
+  console.log('ART-11 blue hair at raised, level and dipped right turns '+stops.join(' / ')+
+    ' px per row. Maximum rolled seam drift '+slip.toFixed(2)+' px.');
+}
 
 function checkProceduralYaw(rig) {
   const layers = rig.byName;

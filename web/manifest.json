@@ -1426,6 +1426,17 @@
    "z": 12.9,
    "group": "hair",
    "variant": true
+  },
+  {
+   "name": "hair_back_inset",
+   "file": "assets/hair_back_inset.png",
+   "x": 560,
+   "y": 344,
+   "w": 196,
+   "h": 548,
+   "z": 1.5,
+   "group": "hair",
+   "variant": false
   }
  ],
  "pivots": {

@@ -73,6 +73,9 @@ function resolution(layer) {
   if (layer.group === 'eye' && layer.variant) return [Math.ceil(layer.w / 10), 8];
   if (layer.group === 'mouth' && layer.variant) return [32, 24];
   if (layer.group === 'arm') return [Math.ceil(layer.w / 16), Math.ceil(layer.h / 16)];
+  // Sample across the coarse rear triangles where they bend under
+  // roll. A single row per triangle lets the feathered seam slide.
+  if (layer.name === 'hair_back_inset') return [16,40];
   // Preserve the matched rows through the braid tie. Sample the other
   // locks more closely around the part and the loop over the temple.
   if (layer.name === 'hair_acc' || layer.name === 'hair_braid') return [10, Math.ceil(layer.h / 64)];
@@ -87,9 +90,28 @@ function resolution(layer) {
   return layer.variant ? [16, 8] : [8, 8];
 }
 
+// Replace the regular divisions near a shared stroke. Avoid narrow
+// slivers where a division nearly coincides with a new station.
+function stations(n,origin,size,pins) {
+  const values = Array.from({length:n+1},(_,i)=>i/n);
+  if (!pins) return values;
+  const keep = values.filter(t=>t===0 || t===1 ||
+    origin+t*size<pins[0]-12 || origin+t*size>pins.at(-1)+12);
+  for (const p of pins) if (p>origin && p<origin+size) keep.push((p-origin)/size);
+  return keep.sort((a,b)=>a-b);
+}
+
 export function mesh(layer) {
-  const [cols, divisions] = resolution(layer);
-  let heights = Array.from({length:divisions+1},(_,j)=>j/divisions);
+  const [steps, divisions] = resolution(layer);
+  // Three long crops and two short ones meet at the cheek. Match the
+  // tips across all five, then follow the bend down to the shoulder.
+  const longCurl = ['hair_front_L','hair_side_L','hair_side_R'].includes(layer.name)
+    && layer.file==='assets/'+layer.name+'.png';
+  const wisp = layer.name==='hair_front_R' || layer.name==='hair_flyaway';
+  const widths = stations(steps,layer.x,layer.w,longCurl ?
+    [600,622,648,670,688,710,730] : wisp && [688,710,730]);
+  let heights = stations(divisions,layer.y,layer.h,longCurl ?
+    [450,475,500,525,550,565,585,610,625,640,680,720,745] : wisp && [500,525,550,565]);
   // Leave room for the lids to travel across the round iris during
   // a dip. The transparent rim clamps outside the source texture.
   if (layer.name.startsWith('iris_')) {
@@ -115,20 +137,20 @@ export function mesh(layer) {
     }
     heights.sort((a,b)=>a-b);
   }
-  const rows = heights.length-1;
+  const cols = widths.length-1, rows = heights.length-1;
   const data = new Float32Array((cols+1)*(rows+1)*4);
   const triangles = [], lines = [];
   for (let j = 0; j <= rows; j++) {
     for (let i = 0; i <= cols; i++) {
       const a = j*(cols+1)+i, b = a+1, c = a+cols+1, d = c+1;
-      const u = i/cols, v = heights[j];
+      const u = widths[i], v = heights[j];
       data.set([layer.x + u*layer.w, layer.y + v*layer.h, u, v], a*4);
       if (i < cols && j < rows) triangles.push(a, c, b, b, c, d);
       if (i < cols) lines.push(a, b);
       if (j < rows) lines.push(a, c);
     }
   }
-  const result = { ...layer, data, rest: data.slice(), triangles: new Uint16Array(triangles), lines: new Uint16Array(lines) };
+  const result = { ...layer, longCurl, data, rest: data.slice(), triangles: new Uint16Array(triangles), lines: new Uint16Array(lines) };
   if (layer.group==='mouth' || layer.group==='face_expr') fitLips(result,cols,rows);
   fitBrows(result,cols);
   return result;

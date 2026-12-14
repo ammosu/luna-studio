@@ -419,11 +419,11 @@ export class Renderer {
         if (l === face && rig.headViews.some(v=>v.profile)) center = {...face,pixels:readPixels(image)};
         if (l.profile || l.group === 'arm' || l.name === 'torso' || l.name === 'hair_acc' ||
             l.name === 'hair_ribbon' || l.name === 'neck' || l.name === 'lower_body' || l.name === 'skirt_front' ||
-            l.name === 'hair_back_L' || l.name === 'hair_back_R' || l.name.startsWith('iris_') || isFacePatch(l)) {
+            l.longCurl || l.name === 'hair_back_L' || l.name === 'hair_back_R' || l.name.startsWith('iris_') || isFacePatch(l)) {
           l.pixels = readPixels(image);
         } else l.texture = texture(gl,image);
       } catch (error) {
-        if (l.headView || l.torsoView || l===rig.braidInset) {
+        if (l.headView || l.torsoView || l===rig.braidInset || l===rig.backInset) {
           rig.dropView(l);
           console.warn('Skipping optional view',l.file);
         } else if (l.pose) console.warn('Skipping optional arm pose',l.pose,l.file);

@@ -1,5 +1,5 @@
 import { headTurn } from './head.js';
-import { pitchField } from './pitch.js';
+import { hairDrape, pitchField } from './pitch.js';
 import { clamp, mix, smooth } from './params.js';
 
 // Whole poses in source pixels. Include both intermediate ART-04
@@ -79,10 +79,25 @@ function curtain(x,y,yaw,dx) {
   const d = Math.abs(x-832);
   const outer = smooth(180,280,d);
   const top = mix(34,14,outer);
-  const neck = mix(9,-26,outer);
+  const neck = mix(-10,-26,outer);
   const arc = mix(top,neck,smooth(265,605,y));
   const target = yaw*mix(arc,-5,smooth(620,820,y));
   return mix(dx,target,smooth(160,320,y)*(1-smooth(830,1350,y)));
+}
+
+// The hanging strand passes behind the ear in ART-02, 07 and 09.
+// At the star its bend has already come back to the shoulder line.
+// Keeping the cheek's forward travel here doubled the painted width.
+function hangingCurl(layer,x,y,dx,[yaw,pitch]) {
+  if (yaw<=0 || y<=370 || y>=815) return dx;
+  // Follow the fine thread out underneath the star. Release it well
+  // outside the painted edge so the change in depth cannot kink it.
+  const edge = 679+.72*clamp(y-565,0,90);
+  const across = smooth(510,600,x)*(1-smooth(edge,edge+31,x));
+  const root = atPitch([78,67,60],pitch*12);
+  const offset = yaw*root*(1-smooth(400,603,y))+hairDrape(x,y,layer,pitch);
+  const depth = smooth(370,480,y)*(1-smooth(710,815,y));
+  return mix(dx,offset,across*depth);
 }
 
 function capOffset(layer,x,y,rim) {
@@ -148,6 +163,7 @@ function bake(layer,pivot) {
       const [u,v] = headTurn(x,y,pivot,axes[0],axes[1],[],layer,0,axes,field);
       let dx = u-(x-pivot[0])+capOffset(layer,x,y,rim);
       if (layer.back) dx = curtain(x,y,axes[0],dx);
+      if (layer.longCurl) dx = hangingCurl(layer,x,y,dx,axes);
       if (layer.name==='hair_front_R' || layer.name==='hair_flyaway') {
         dx += key.lock*smooth(508,587,x)*(1-smooth(618,696,x))*smooth(255,400,y)*(1-smooth(490,620,y));
       }
