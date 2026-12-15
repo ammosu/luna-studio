@@ -176,3 +176,11 @@ Delivered files are raw. Cropping, masking, registering and adding manifest entr
     - Notes: use the extended part only (below about y=2300, blended into the existing stocking tops under the skirt); keep all original layers. Cut the shadow into its own soft layer or drop it.
   - Integrated 2026-12-15, 14:43 run. [Legs and shoes](web/assets/legs.png) use the registered 576 × 1632 crop at (544,2472) without the floor shadow. The original lace and garters remain on `lower_body`. The [24 px overlap](web/_review/figure-1443/weave.webp) ends at the old canvas edge. The last opaque sole row is 4083.
 
+- [x] ART-15 Wave with the elbow out (full frame), made by the lead without a request
+  - Why: the painted Wave arm tucks the wrist against the shoulder with the puff hanging below the cuff, so the upper arm looks missing (user feedback 2026-12-15 20:30).
+  - Delivered 2026-12-15 21:00 (GPT image generation via the Codex CLI, edited from `src/pose_wave.png`; Nano Banana 3 refused three times to move the elbow):
+    - `src/art_in/ART-15/wave_elbow_out.png`: 1664x2496 opaque, the 1024x1536 output scaled by 1.625. Registered against `src/pose_wave.png` at zero offset (mean grey error about 8 on the untouched left side: redraw softness only).
+    - `src/art_in/ART-15/wave_elbow_out_raw.png`: the raw 1024x1536 output. `compare_with_pose_wave.jpg`: side by side with the old painting.
+    - Pose: upper arm out and slightly down from the shoulder, elbow outside the torso at about bust height, forearm vertical, open palm at face height right of the head, lace cuff with the navy ribbon and jewel at the wrist, slim sheer sleeve over upper arm and forearm.
+    - Notes: use the arm only. The hair on the right side, the background and small details elsewhere were redrawn and must not replace existing layers. The sleeve is slimmer than the resting puff, so the rest-to-Wave transition needs care. Background is a mottled grey-brown, not flat: cut the arm by its silhouette, not by color keying alone. Copy what you use into web/assets/ under new names.
+

@@ -3,28 +3,21 @@
 Goal: a web Live2D-style avatar from one illustration that feels as alive and polished as a hand-rigged Live2D model, comparable to the NoLang "Nemu Studio" demo.
 Status marks: `[ ]` todo, `[~]` in progress or partial, `[x]` done, `[art]` blocked on new artwork (made by the human-side pipeline with Nano Banana 3; do not fake it).
 
-## Current priorities (set by the project lead 2026-12-15 16:45, user feedback)
-The full-figure round (14:43 to 16:13, bc9493c..3133f76) is done and pushed, and the lead changed the cinematic camera (8863e2f: gestures and Bow get an `upper` shot, Bounce stays wide). Keep both.
-Two items this round, in this order.
+## Current priorities (set by the project lead 2026-12-15 21:00, user feedback)
+The shoulder-seam and portrait-framing round (16:45 to 18:14, 00b76d1..b9cac12) is done and pushed. Keep it all.
+One item this round.
 
-### 1. Shoulder seam on raised arms (user: "when the hand moves, the upper arm and the shoulder come apart")
-- [x] Iteration 1 (16:37 snapshots) attached the clean shoulder and both lace tiers to the arm, lifted the collarbone and kept the folded cuff in front. The [shoulder bands](web/_review/shoulder-1637/coverage.csv) had zero holes across 2,616 samples. Compare [both sides](web/_review/shoulder-1637/compare.webp) and [slow playback](web/_review/shoulder-1637/play.webp). The existing sleeves supplied all the paint.
-- [x] Iteration 3 (17:36 snapshots) matched the resting sleeve to Wave through [entry](web/_review/cuff-1736/entry.webp) and [release](web/_review/cuff-1736/release.webp). Mean [silhouette overlap](web/_review/cuff-1736/overlap.csv) rose from 78.9% to 97.9% around the cuff and from 83.2% to 95.5% around the puff over 78 frames. Check the compressed lace below the knot at 165 ms in [slow playback](web/_review/cuff-1736/play.webp).
+### 1. Wave: the raised upper arm reads wrong (user: "when waving, the upper arm position looks strange")
+Evidence: `web/_review/lead/wave-arm-2100.jpg` (left: the original AI wave painting `src/pose_wave.png`; middle: current render at Wave 1.0 s; right: a failed retry). The three painted Wave drawings (`armR_wave`, `_in`, `_out`) put the wrist cuff right next to the shoulder ruffle with the sheer puff hanging straight down below the cuff. No elbow is visible, so it looks like the upper arm hangs from the wrist and the bare forearm sprouts from the shoulder. The render is faithful to the painting; the painting is the problem. The lead tried a code-only fix (rotating the arm at the shoulder, tilting the puff about the cuff) and it did not read better.
+New artwork, ART-15 (delivered, see ART_REQUESTS.md): `src/art_in/ART-15/wave_elbow_out.png`, a full 1664x2496 frame registered at zero offset to the canvas. Upper arm goes out from the shoulder, the elbow is clearly outside the torso at about bust height, forearm vertical, palm at face height, lace cuff with the navy ribbon at the wrist.
+- Cut new raised-arm layers (upper with the shoulder ruffle and the sheer upper sleeve to the elbow, forearm sleeve with the cuff, hand) from ART-15 and make Wave use them. Only the arm pixels are usable: ART-15 redrew some hair on the right and the sleeve is slimmer than the resting puff; hair stays from the existing layers. The arm should sit in front of the hair as the old Wave drawings do.
+- The waving itself: rotate the forearm and hand about the new elbow (and a little wrist) procedurally instead of switching the `_in`/`_out` drawings, unless a painted variant is clearly better. The elbow stays roughly in place while the hand swings.
+- Rest to Wave and Wave to rest transitions, and interruptions (Smile close-up into Wave, Wave into Peace/Greet), must not show a missing upper arm, a doubled sleeve or a flying sleeve. Keep the shoulder seam work of the last round: no hair/background between the shoulder ruffle and the sleeve.
+- Keep the old drawings if other code still needs them, but Wave should no longer show them at its peak.
+- Show before/after crops at Wave 0.3/0.6/1.0/1.5/2.1 s and slow playback, plus a 390x844 stage with Cinematic on (hand and elbow inside the frame).
+- Peace, Cheer and Idea use the same tucked-elbow painting style. Do not change them this round, but note in REVIEW.md whether the same approach would work, and request artwork (ART-16, full-frame edits, one per pose) if it would.
 
-Evidence: `web/_review/lead/shoulder-gap-1640.jpg` (screen-right shoulder, crops of the motion snapshots at Wave 0.25/0.60, Peace 1.00, Idea 1.00, Cheer 0.60). When the arm lifts, the off-shoulder lace ruffle stays on the torso while the sheer puff sleeve hangs below it and the forearm rises out of the cuff; hair and background show between ruffle and puff, so the arm reads as detached from the shoulder. The dress is off-shoulder, so nothing hides the joint.
-How puppet rigs usually solve this (ideas only): glue the upper-arm mesh edge to the shoulder/torso mesh so both deform together at the joint; paint generous hidden overlap (skin and fabric) under the joint so rotation reveals paint, not a gap; make the joint end round with the pivot at its centre; let the shoulder/clavicle and the ruffle lift and rotate partly with the arm.
-- Measure the gap (background/hair pixels inside the shoulder-to-sleeve region) for every arm set and motion, both arms.
-- Make the ruffle and the top of the sleeve follow the upper arm near the joint (blended weights, a shared seam), add overlap fill where paint is missing, lift the shoulder a little on raised arms.
-- If the existing paintings lack fabric/skin for the joint, request artwork (ART-15) with precise placement: a full-frame edit of the current Wave peak is the most reliable kind of request.
-- Show before/after crops at the same poses as the evidence, both arms, plus slow playback.
-
-### 2. Default framing closer (user: "the camera can be closer by default; users can adjust it themselves")
-- [x] Iteration 2 (17:06 snapshots) restored the [100% portrait and 50% full figure](web/_review/portrait-1706/reset.webp) with buttons, wheel and pinch. Kept the lead's shot choices. [Wave on a 390 × 844 stage](web/_review/portrait-1706/narrow.webp) went from 105.6 px beyond the edge to at least 4.57 px inside it with Cinematic on. The supplied 17:36 Chromium cinema sheet confirms the hands fit on both stages when starting from rest.
-- 100% zoom (the reset view) should frame like the original portrait: head to about mid-thigh, as before ART-14. Zooming out below 100% must still reach the whole figure down to the shoes with a small margin (the full figure must be reachable with the zoom buttons/wheel/pinch on desktop and phone). The backdrop must cover the stage at every zoom.
-- director.js: its `wide` shot is the reset framing, so it follows automatically; keep `upper`/`medium`/`close` relative to the portrait as now. Bounce may crop the feet at 100%; that is fine.
-- Update tests and snapshots that assume a full-figure reset view; keep a full-figure snapshot at the minimum zoom.
-
-Keep everything from earlier rounds. Leave backdrop.js alone unless coverage needs it (say so).
+Keep everything from earlier rounds. Leave backdrop.js alone.
 
 - [~] Smile to Wave. The [compact](web/_review/cuff-1736/compact.webp) and [expanded](web/_review/cuff-1736/tall.webp) phone renders still crop the entering fingers at 180 ms after a close-up. Check the [pullback at speed](web/_review/cuff-1736/speed.webp) in Chromium and try touch zoom at 50% and 100% before changing narrow-stage margins.
 
