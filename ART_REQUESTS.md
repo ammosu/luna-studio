@@ -185,10 +185,15 @@ Delivered files are raw. Cropping, masking, registering and adding manifest entr
     - Notes: use the arm only. The hair on the right side, the background and small details elsewhere were redrawn and must not replace existing layers. The sleeve is slimmer than the resting puff, so the rest-to-Wave transition needs care. Background is a mottled grey-brown, not flat: cut the arm by its silhouette, not by color keying alone. Copy what you use into web/assets/ under new names.
   - Integrated 2026-12-15, 20:53 snapshots. Cut the three `armR_elbowOut` layers, supplying the hidden inner shoulder from the original resting sleeve. [Wave](web/_review/elbow-2053/compare.webp) pivots at the elbow and wrist. All hair remains on the existing layers.
 
-- [ ] ART-16 Elbows out for Peace, Idea and Cheer
+- [x] ART-16 Elbows out for Peace, Idea and Cheer
   - Why: In these gestures the wrist ribbon nearly touches the shoulder trim. The hanging puff hides the bend and makes the hand look attached to the shoulder. ART-15 solved this in Wave.
   - Want: Three edits. For Peace, keep the raised arm on screen right and make a V with index and middle fingers, palm forward. For Idea, raise just the index finger, with the other fingers curled. For Cheer, raise two small loosely closed fists by the cheeks, with both elbows out and slightly down. In each case show a continuous sheer upper sleeve from the shoulder ruffle to a distinct elbow, then an upright forearm with the lace, navy bow and jewel at the wrist. Leave space between the wrist and shoulder. Keep the unraised arm at rest.
   - Reference: Edit `src/art_in/ART-15/wave_elbow_out.png` for Peace and Idea. Use the neutral full frame for Cheer with ART-15 as the sleeve reference. Match the hand shapes in `src/pose_peace.jpg`, `src/pose_point.jpg` and `src/pose_cheer.jpg`.
   - Must match: 1664 × 2496 canvas, front-facing. Keep the shoulder roots near (1135,900) and (529,900), elbows near (1495,1075) and (169,1075), wrists near y=680. Leave the fingertips and both sleeve edges entirely inside the frame. Preserve face, braid, bodice, framing and palette.
   - Deliver as: Three opaque registered full frames, one each for Peace, Idea and Cheer. No separate cutouts needed.
+  - Delivered 2026-12-15 21:40 (GPT image generation via the Codex CLI, three parallel edits; Peace and Idea from ART-15 raw, Cheer from the neutral frame with ART-15 as the sleeve reference). Opaque full frames 1664x2496 (the 1024x1536 outputs scaled by 1.625), raw outputs alongside as `*_raw.png`, overview `sheet.jpg`:
+    - `src/art_in/ART-16/peace_elbow_out.png`: ART-15 arm pose, V sign palm forward. Background is the ART-15 mottled grey-brown.
+    - `src/art_in/ART-16/idea_elbow_out.png`: ART-15 arm pose, index finger up, other fingers curled. Same background.
+    - `src/art_in/ART-16/cheer_elbow_out.png`: both arms raised, loosely closed fists beside the cheeks, elbows out at the sides around bust height, lace cuffs at the wrists. Flat light grey background like the neutral frame.
+    - Registration: the face region matches the neutral frame at zero offset in all three (mean grey error 14, 15 and 8; redraw softness, mostly hair strands). Measure the shoulder roots, elbows and wrists yourself; the generator did not take exact coordinates. Use the arm pixels only, as with ART-15.
 
