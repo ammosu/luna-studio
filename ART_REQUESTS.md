@@ -198,10 +198,14 @@ Delivered files are raw. Cropping, masking, registering and adding manifest entr
     - Registration: the face region matches the neutral frame at zero offset in all three (mean grey error 14, 15 and 8; redraw softness, mostly hair strands). Measure the shoulder roots, elbows and wrists yourself; the generator did not take exact coordinates. Use the arm pixels only, as with ART-15.
   - Integrated 2026-12-15, 21:29 snapshots. [Peace and Idea](web/_review/art16-2129/compare.webp) share the ART-15 upper arm and a shorter cut of its forearm. Moved the ART-16 hands right by 30 and 5 source px respectively. Cut [both Cheer arms](web/_review/art16-2129/shoulders.webp) from their own painting, retaining the original shoulder overlap. No new face or hair pixels.
 
-- [ ] ART-17 Half-turned hands during the lift
+- [x] ART-17 Half-turned hands during the lift
   - Why: At [183–184 ms](web/_review/art16-2129/entry.webp) the resting hand seen edge-on changes straight to the final gesture. In Cheer the shortened fingers briefly form a ring, then snap into a fist. The missing three-quarter view needs the thumb and knuckles to overlap differently.
   - Want: Two intermediate drawings. On the ART-15 Wave frame turn the raised palm halfway inward toward Luna's head so we see the thumb edge and part of the palm. Keep the four long fingers loosely together, gently curved, ready to spread or point. On the ART-16 Cheer frame loosen both fists halfway, with the fingers folding into the palms and the thumbs relaxed over them. Avoid an OK sign. Keep the exact raised arms, cuffs, ribbon jewels, bare wrists, skin tones and lighting.
   - Reference: Edit `src/art_in/ART-15/wave_elbow_out.png` and `src/art_in/ART-16/cheer_elbow_out.png`. See the [reverse switch](web/_review/art16-2129/release.webp) for how the fingers open.
   - Must match: 1664 × 2496 canvas. Keep the Wave wrist centered at (1485,676), jewel at (1505,810). Keep the Cheer wrists near (308,760) and (1352,760), jewels at (278,869) and (1380,869). Preserve the skin just above each lace edge and leave all fingertips inside the frame.
   - Deliver as: Two opaque full frames with the same registration as the references. Only the hands will be cut.
+  - Delivered 2026-12-15 22:05 (GPT image generation via the Codex CLI, edited from the ART-15 and ART-16 raw outputs). Opaque full frames 1664x2496 (1024x1536 outputs scaled by 1.625), raw outputs as `*_raw.png`:
+    - `src/art_in/ART-17/wave_half_turn.png`: the Wave hand turned about halfway toward the head, thumb edge and part of the palm visible, four fingers loosely together and gently curved. Cuff, ribbon and jewel unchanged.
+    - `src/art_in/ART-17/cheer_half_open.png`: both Cheer fists loosened halfway, fingers folding into the palms, thumbs relaxed. No ring shapes.
+    - Registration: the body matches its reference at zero offset. Measure the wrists and jewels yourself before cutting; only the hands changed.
 
