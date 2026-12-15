@@ -38,7 +38,7 @@ function torsoX(dx,y,turn,kind) {
   // The jewel is rigid, but the far loop turns away from the viewer.
   if (kind==='bow') return dx+turn*(torsoTurn.bow-12*smooth(30,170,Math.abs(dx))-.034*turn*dx);
   const height = 1-smooth(1090,1448,y);
-  const center = mix(torsoTurn.neck,72,smooth(720,1010,y));
+  const center = mix(torsoTurn.neck,torsoTurn.front,smooth(720,1010,y));
   const side = mix(torsoTurn.neck,17,smooth(720,875,y));
   const front = 1-smooth(35,310,Math.abs(dx));
   const depth = mix(side,center,front);
@@ -478,8 +478,11 @@ export class Rig {
     const fitted = views.some(l=>l.profile);
     const lean = rad*p.bodyAngleZ, turn = clamp(p.bodyAngleX/torsoTurn.limit,-1,1);
     const {depth,approach,drop,tuck,jawCut,stretch} = torsoBend(p);
+    const fabric = displacement(swing.torso);
+    const inhale = p.breath*(1-depth);
     this.jawCut = jawCut;
     const body = (x, y, kind) => {
+      const row = y;
       let dx = torsoX(x-wx,y,turn,kind);
       if (depth) {
         // Roll the outer shoulders inward around the nearer collar.
@@ -494,6 +497,23 @@ export class Rig {
         const gem = drop(835,0,wy) - mix(stretch,.17,depth)*(y-835);
         y += mix(gem,drop(y,x-wx,wy),.55*smooth(875,1056,y));
       } else y += drop(y,x-wx,wy);
+      // Work in the torso frame, after projection but before lean.
+      // Leave the shoulder lift to drop(). The clasp rises with the
+      // neckline as one piece and the tails keep their own spring.
+      if (kind==='bow') y -= 3.5*inhale;
+      else if (row>750 && row<1330 && kind!=='pendant' && (inhale || fabric.x || fabric.y)) {
+        const d = Math.abs(x-wx);
+        const support = 1-smooth(1090,1330,row);
+        const collar = smooth(750,835,row)*support*(1-smooth(110,260,d));
+        // ART-01's middle lace tier stays forward across both folds.
+        // Ease back to the side seams and down into the stiff corset.
+        const underarm = 875 + 75*smooth(160,260,d);
+        const band = smooth(underarm,1040,row)*support;
+        const front = band*(1-smooth(115,305,d));
+        const spread = band*(1-smooth(200,340,d));
+        dx += .022*inhale*spread*(x-wx) + front*fabric.x;
+        y += front*fabric.y - inhale*(3.5*collar + 6.5*front);
+      }
       const weight = 1 - smooth(wy, 2500, y);
       const c = Math.cos(lean*weight), s = Math.sin(lean*weight);
       const dy = y-wy;
@@ -559,7 +579,7 @@ export class Rig {
             // its centerline, keeping the rings and the moon round.
             const edge = smooth(18,70,Math.abs(x-cx));
             const u = mix(cx,x,edge), v = mix(685,Math.min(y,704),edge);
-            const [bx,by] = body(x+px,y+py), [ax,ay] = body(u,v);
+            const [bx,by] = body(x+px,y+py,'pendant'), [ax,ay] = body(u,v);
             lace = [bx-ax,by-ay];
             x = u;
             y = v;

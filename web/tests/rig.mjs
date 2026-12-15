@@ -1840,6 +1840,91 @@ function checkTorsoTurns() {
 }
 checkTorsoTurns();
 
+function checkBodiceMotion() {
+  const {torso,chest_bow:bow,skirt_front:skirt,lower_body:legs} = layers;
+  // Measure in the posed triangles, not just at spring roots. Compare
+  // the middle lace tier with the two painted outlines on the same row.
+  const rise = x => 1085-projectedY(torso,x,1085);
+  const lead = () => (rise(715)+rise(955)-rise(554)-rise(1110))/2;
+  let inhale;
+  for (let i=0;i<=10;i++) {
+    const breath = i/10;
+    rig.update({...neutral,breath,physics:0},{});
+    inhale = lead();
+    near(inhale,9.5*breath,.15);
+    near(projectedX(torso,955,1085)-projectedX(torso,715,1085),240+5.28*breath,.05);
+    near(projectedY(bow,843,835),projectedY(torso,843,835),.1);
+    // The hanging moon follows only the original neck stretch.
+    const moon = projectedY(layers.choker,842,765)-projectedY(layers.choker,842,710);
+    near(moon,55*(1+.01*breath),.001);
+    near(projectedY(torso,540,880),880-6.2*breath,.01);
+    near(projectedY(torso,838,1350),1350-1.5*breath,.01);
+    near(projectedY(torso,832,1500),1500,.05);
+    // The original breathing scale includes the overlap above the waist.
+    for (const {data,rest} of [skirt,legs]) for (let j=0;j<data.length;j+=4) {
+      near(data[j],rest[j]);
+      near(data[j+1],rest[j+1]-.01*breath*Math.max(0,1500-rest[j+1]),.001);
+    }
+  }
+
+  const actor = new Animator(rig.armSets), sim = new Springs(rig.layers);
+  function sample(name,hz) {
+    actor.reset();
+    sim.reset();
+    actor.play(name);
+    return Array.from({length:3*hz+1},(_,i)=>{
+      const dt = i ? 1/hz : 0;
+      const p = actor.frame(defaults,manual,null,dt);
+      return sim.frame(p,actor.time,dt).torso;
+    });
+  }
+  let drift = 0;
+  for (const name of ['Bounce','Cheer','Bow','Peace','Idea','Wave','Look around']) {
+    const frames = sample(name,120);
+    for (const hz of [30,60]) sample(name,hz).forEach(({x,y},i)=>{
+      const ref = frames[i*120/hz];
+      drift = Math.max(drift,Math.abs(x-ref.x),Math.abs(y-ref.y));
+    });
+    const peak = axis => Math.max(...frames.map(f=>Math.abs(f[axis])));
+    assert.ok(peak('x')<=1.7 && peak('y')<=2.4);
+    if (name==='Bounce' || name==='Cheer') {
+      // Downward lag on the way up, then carry through the reversal.
+      const top = name==='Bounce' ? .44 : .5;
+      const offsets = frames.map(f=>f.y);
+      const high = offsets.indexOf(Math.min(...offsets))/120;
+      assert.ok(high>top+.025 && high<top+.09);
+      for (const [t,sign] of [[top-.1,-1],[high,1]]) {
+        rig.update(neutral,{torso:frames[Math.round(120*t)]});
+        assert.ok(sign*lead()>.4);
+        near(projectedY(torso,838,1350),1350,.001);
+        assert.deepEqual(bow.data,bow.rest);
+        assert.deepEqual(skirt.data,skirt.rest);
+      }
+    }
+    if (name==='Wave') assert.ok(peak('x')>.08);
+    if (name==='Bow') assert.ok(peak('y')>.3 && peak('y')<1);
+    if (name==='Peace') assert.ok(frames[56].x<-.5);
+    if (name==='Idea') assert.ok(frames[60].x>.5);
+    if (name==='Look around') near(peak('x')+peak('y'),0);
+    near(Math.hypot(frames.at(-1).x,frames.at(-1).y),0,.02);
+  }
+  assert.ok(drift<.25);
+  // A hard slider cut at minimum stiffness must settle even in wind.
+  sim.reset();
+  sim.frame({...neutral,bodyAngleX:-15},0,0);
+  const stop = {...neutral,bodyAngleX:15,wind:1,stiffness:0,physics:2};
+  for (let i=1;i<=30;i++) {
+    const {x,y} = sim.frame(stop,i/60,1/60).torso;
+    if (i===3) assert.ok(x< -2);
+    near(y,0);
+    assert.ok(Math.abs(x)<=3.4);
+    if (i===30) near(x,0,.05);
+  }
+  rig.update(neutral,{});
+  console.log('Bodice rise over seams '+inhale.toFixed(2)+' px, maximum spring drift '+drift.toFixed(2)+' px.');
+}
+checkBodiceMotion();
+
 function checkSplitParts() {
   const delivered = JSON.parse(readFileSync(new URL('../split_parts.json',import.meta.url)));
   for (const {name,file,x,y,w,h} of delivered.parts) {

@@ -124,11 +124,16 @@ export class Timeline {
     }
     const split = this.strands.some(s => s.names.includes('skirt_front'));
     const eyes = this.strands.filter(s => s.eye).map(s => s.names[0]);
+    // Pre-bodice recordings omit this channel throughout the take.
+    // Reject a missing sample in an otherwise complete recording.
+    const fixedTorso = this.strands.some(s => s.names.includes('torso')) &&
+      frames.every(f => object(f?.offsets) && !('torso' in f.offsets));
     let last = -1;
     for (const [i,frame] of frames.entries()) {
       // Earlier v1 takes recorded the ribbon and skirt on the combined
       // drawings. Keep their motion and start the newly freed drops at rest.
       const old = frame?.offsets;
+      if (fixedTorso) old.torso = [0,0,0,0];
       // Older takes had no eye physics. Preserve their still highlights
       // and wings, but reject a partial set of the new spring channels.
       if (object(old) && eyes.every(name => !(name in old))) {

@@ -63,6 +63,7 @@ export async function checkTimeline(rig) {
   assert.ok(take.frames.some(f => f.pose.eyeOpenL<.5));
   assert.ok(take.frames.some(f => Math.abs(f.offsets.iris_hl_L[0])>.1));
   assert.ok(take.frames.some(f => Math.abs(f.offsets.lash_upper_L[1])>1));
+  assert.ok(take.frames.some(f => Math.abs(f.offsets.torso[1])>1));
   assert.ok(take.frames.some(f => f.pose.faceWeights?.filter(Boolean).length===2));
   const json = take.exportJSON();
   const replay = new Timeline(rig.armSets,springs);
@@ -172,8 +173,18 @@ export async function checkTimeline(rig) {
   assert.equal(lips.validPose({...between,formWeights:[0,1]}),false);
   assert.equal(lips.validPose({...between,vowelWeights:[1,0,0,0,0]}),false);
   const good = pair.exportJSON();
+  const previous = JSON.parse(good);
+  for (const frame of previous.frames) delete frame.offsets.torso;
+  await pair.importFile(new Blob([JSON.stringify(previous)]));
+  pair.replay();
+  const rigid = pair.playback(0).swing;
+  assert.deepEqual(rigid.torso,{x:0,y:0,bendX:0,bendY:0});
+  assert.deepEqual(rigid.chest_bow,final.swing.chest_bow);
+  pair.stop();
+  await pair.importFile(new Blob([good]));
   const legacy = JSON.parse(good);
   const eyes = ['iris_hl_L','lash_upper_L','lash_upper_R'];
+  for (const frame of legacy.frames) delete frame.offsets.torso;
   for (const frame of legacy.frames) for (const key of eyes) delete frame.offsets[key];
   const migrated = new Timeline(rig.armSets,springs);
   await migrated.importFile(new Blob([JSON.stringify(legacy)]));
@@ -213,7 +224,8 @@ export async function checkTimeline(rig) {
     d => d.frames[1].pose.faceWeights = [1,0,-.1,0,0,0],
     d => d.frames[1].offsets.hair_braid[0] = null, d => d.frames[1].offsets = {},
     d => delete d.frames[0].offsets.lash_upper_R, d => d.frames[1].offsets.iris_hl_L[0] = 8,
-    d => delete d.frames[1].offsets.earring_R, d => d.frames[0].offsets.choker[0] = 40
+    d => delete d.frames[1].offsets.earring_R, d => d.frames[0].offsets.choker[0] = 40,
+    d => delete d.frames[0].offsets.torso, d => d.frames[0].offsets.torso[1] = 5
   ]) {
     const data = JSON.parse(good);
     change(data);

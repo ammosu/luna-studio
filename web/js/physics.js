@@ -21,6 +21,7 @@ const profiles = {
   hair_front_R:{ w:23, x:9, y:6 },
   hair_front_C:{ w:26, x:7, y:5 },
   hair_flyaway:{ w:24, x:10, y:7 },
+  torso:{ w:26, x:1.7, y:2.4, fitted:true },
   chest_bow:{ w:20, x:15, y:11, root:'chest' },
   skirt_front:{ w:13, x:20, y:19, root:'waist', long:true }
 };
@@ -84,17 +85,21 @@ function strandMotion(s,p,t,speed,dt,rate,depth) {
   if (s.bend) advance(s.bend,s.w*rate*1.7,dt,x,y);
 }
 
+// Keep absolute velocity between frames. Subtract the moving base
+// during integration so only a change in velocity supplies an impulse.
+function inertialStep(tip,w,dt,vx,vy,damping,x=0,y=0) {
+  tip.vx -= vx;
+  tip.vy -= vy;
+  advance(tip,w,dt,x,y,damping);
+  tip.vx += vx;
+  tip.vy += vy;
+}
+
 function eyeMotion(s,root,last,speed,dt,rate) {
   const tip = s.tip;
   if (s.eye==='light') {
-    // Store absolute velocity between frames. Subtracting the new base
-    // velocity here applies only the change in head speed as an impulse.
     const vx = .14*speed('eyeX')/s.x, vy = .08*speed('eyeY')/s.y;
-    tip.vx -= vx;
-    tip.vy -= vy;
-    advance(tip,s.w*rate,dt,-.24*speed('gazeX')/s.x,-.16*speed('gazeY')/s.y,.34);
-    tip.vx += vx;
-    tip.vy += vy;
+    inertialStep(tip,s.w*rate,dt,vx,vy,.34,-.24*speed('gazeX')/s.x,-.16*speed('gazeY')/s.y);
     return;
   }
   // A tracked lid can hover near contact. Re-arm only after a real
@@ -147,6 +152,11 @@ export class Springs {
     const neck = drop(700) - p.lift;
     const root = {
       hips, bow:hips + turn*torsoTurn.bow, body, head:body + p.angleX*2.2 + p.angleZ*7,
+      // Follow the ruffles at y=1085, 415 px above the waist. A single
+      // raised arm also transmits a small impulse through the shoulder.
+      frontX:415*Math.sin(p.bodyAngleZ*Math.PI/180) + torsoTurn.front*turn +
+        .45*(p.armR-p.armL) + .85*(p.elbowR-p.elbowL),
+      frontY:drop(1085) - p.lift,
       eyeX:body + p.angleX*3.5 + p.angleZ*3, eyeY:neck + tuck - 260*approach + p.angleY*2.5,
       gazeX:p.eyeBallX, gazeY:p.eyeBallY,
       L:lidOpening(p.eyeOpenL,p.eyeSmile+(p.wink ?? 0)), R:lidOpening(p.eyeOpenR,p.eyeSmile),
@@ -162,7 +172,12 @@ export class Springs {
     const midDepth = this.last ? (depth+this.last.depth)/2 : depth;
     for (const s of this.strands) {
       if (s.eye) eyeMotion(s,root,this.last,speed,dt,rate);
-      else if (dt) strandMotion(s,p,t,speed,dt,rate,midDepth);
+      else if (s.fitted) {
+        // Lag a turn without snapping back on a slider jump. Vertically,
+        // carry the lift through its reversal. Wind only catches loose cloth.
+        const vy = .36*speed('frontY')/s.y;
+        inertialStep(s.tip,s.w*(1+rate)/2,dt,0,vy,.74,-speed('frontX')/240);
+      } else if (dt) strandMotion(s,p,t,speed,dt,rate,midDepth);
       const offset = {
         x:p.physics*s.x*Math.tanh(s.tip.x), y:p.physics*s.y*Math.tanh(s.tip.y),
         bendX:p.physics*s.x*Math.tanh(s.bend?.x ?? 0),

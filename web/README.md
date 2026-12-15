@@ -37,6 +37,8 @@ The `luna-motion` JSON format has `version: 1` and a `frames` array. Each frame 
 
 The two live catchlights share the `iris_hl_L` offset. Each lash has its own offset under `lash_upper_L` or `lash_upper_R`. Older v1 files without these three channels keep their original eye motion on import.
 
+The fitted bodice uses the first two values of `offsets.torso` for horizontal and vertical follow-through. If every frame in a v1 take omits this channel, Luna loads it with zero follow-through. The recorded Breath value still drives the current breathing shape.
+
 A pose can optionally store one vowel mix in A, I, U, E, O order. Its five nonnegative weights must sum to one. `pose.vowelWeights` gives live speech control through silent rests. `pose.formWeights` preserves a direct blend between preset vowels, allowing a painted expression to share the mouth during an interruption. Without either field, `mouthForm` selects adjacent vowels.
 
 ## Lip-sync and audio recording
@@ -152,6 +154,14 @@ The two ART-01 cutouts were registered offline to the 718 × 846 crop at (475, 7
 `neckChain` in `js/head.js` carries the head and hair from a moving pivot. Both neck drawings follow the torso at y=740, take 45% of the pivot displacement at y=660 and reach full displacement at y=580. As the jaw releases into the neck, the front of the neck twists toward the turn. The lace ends follow the skin while the pendant swings from the center. The shader shifts the painted shadow toward the trailing side of the neck.
 
 To inspect the bend, combine full **Yaw** and **Roll** in the same direction. Sweep **Pitch** down with one eye closed and the mouth open. Watch the jaw above the lace, then reverse **Body lean** and check that the clasp stays on the band.
+
+### Bodice motion
+
+With automatic motion off, move **Breath** from 0 to 1. The brooch rises with the neckline. The middle lace tier lifts a little farther and widens across the two embroidered folds. Compare the [breath cycle](./_review/volume-1233/cycle.webp) or [both extremes](./_review/volume-1233/breath.webp). This shape works at **Strength** 0 and fades out in the deepest **Bow**.
+
+Set **Strength** to 1 and try [Bounce and Cheer](./_review/volume-1233/play.webp). The fitted fabric follows the lift through its reversal, reaching its largest offset about 50 ms later. The ribbon tails swing separately. A turn or one raised arm pulls the fabric slightly sideways. **Wind** leaves the fitted fabric alone. The mesh applies these offsets before body lean, fading them out above the waist by row 1330.
+
+The [measurements](./_review/volume-1233/landmarks.csv) give displacements from rest in source pixels, positive right and down. The third column holds degrees for turns, 0–1 for Breath and milliseconds for motions sampled every 20 ms. On row 1085 the two folds (`apexL`, `apexR`) start at x=715 and 955, the center (`front`) at 835 and the edges at 554 and 1110. Each `Lead` subtracts the mean displacement of those edges. The table also tracks the clasp at (843,835), lace point at (841,1210), crossings at (838,1274) and (838,1350), narrow waist edges at (635,1350) and (1030,1350), and pivot at (832,1500).
 
 ### Eye, hair and fabric motion
 
