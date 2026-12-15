@@ -17,7 +17,7 @@ WEB = Path(__file__).resolve().parents[1] / "web"
 # Allow both extended hands in Welcome without triggering the renderer's
 # automatic pan/zoom. Crop quieter poses after rendering at the same scale.
 STAGE = (960, 1120)
-FACE_ZOOM = 1.75  # Restore the portrait sampling density after ART-14.
+FULL_ZOOM = .5
 FIGURE = [
     ("Neutral", "neutral", "", None, 0),
     ("Turn -15", "param", "bodyAngleX", -15, 900),
@@ -109,9 +109,8 @@ def motion(out, label, capture):
                    duration=FRAME_MS, loop=0, optimize=False)
     # Keep the start and release dissolves in the strip, even for short gestures.
     indices = [round(1 + i * (release - 2) / 6) for i in range(7)] + [len(frames) - 1]
-    # The new fit has more horizontal sky. Preserve the original PNGs and
-    # GIFs, but trim the sides of the sheet cells so gestures stay legible.
-    return [(f"{label}   {i * FRAME_MS / 1000:.2f}s", centered(frames[i], 270, 448)) for i in indices]
+    # At portrait scale the hands need the sides of the stage too.
+    return [(f"{label}   {i * FRAME_MS / 1000:.2f}s", frames[i]) for i in indices]
 
 
 def snapshot(page, out, only):
@@ -140,7 +139,7 @@ def snapshot(page, out, only):
     if "expr" in only:
         expressions = []
         for label in presets("expressions"):
-            begin("expressions", label, zoom=FACE_ZOOM)
+            begin("expressions", label)
             image, _ = capture(700, portrait=True)
             image.save(out / f"expr_{label.replace(' ', '_')}.png")
             expressions.append((label, face(image)))
@@ -158,28 +157,27 @@ def snapshot(page, out, only):
         heads, body = [], []
         for key, value in PARAMS:
             is_head = key.startswith(("angle", "eye", "mouth"))
-            begin("param", key, value, zoom=FACE_ZOOM if is_head else 1)
+            begin("param", key, value)
             image, _ = capture(900, portrait=is_head)
             image.save(out / f"param_{key}_{value}.png")
             label = f"{key}  {value:+}"
             if is_head:
                 heads.append((label, face(image)))
             else:
-                # At 35 degrees the fingertips reach x=123 and x=837.
-                body.append((label, centered(image, 768, image.height)))
+                body.append((label, image))
             count += 1
         sheet(out / "sheet_param.png", [heads[:6], heads[6:], body], 270)
     if "figure" in only:
         row = []
         for label, group, name, value, ms in FIGURE:
-            begin(group, name, value)
+            begin(group, name, value, zoom=FULL_ZOOM)
             image, _ = capture(ms)
             row.append((label, centered(image, 560, image.height)))
         sheet(out / "sheet_figure.png", [row], 420)
         for device, size in [("desktop", (1440, 900)), ("phone", (390, 844))]:
             w, h = size
             page.add_style_tag(content=f"#stage {{ width:{w}px; height:{h}px }}")
-            for view, zoom in [("fit", 1), ("min", .5)]:
+            for view, zoom in [("fit", 1), ("min", FULL_ZOOM)]:
                 begin("neutral", zoom=zoom)
                 capture(0, size=size)[0].save(out / f"stage_{device}_{view}.png")
                 count += 1
@@ -202,10 +200,11 @@ def snapshot(page, out, only):
         begin("neutral", zoom=1.75)
         click("#expand")
         shot("175%")
-        page.mouse.move(195, 716)
-        page.mouse.down()
-        page.mouse.move(195, 146, steps=8)
-        page.mouse.up()
+        for _ in range(2):
+            page.mouse.move(195, 716)
+            page.mouse.down()
+            page.mouse.move(195, 251, steps=8)
+            page.mouse.up()
         shot("Drag up")
         click("#in")
         shot("200%")
@@ -214,7 +213,7 @@ def snapshot(page, out, only):
         click("#out", 9)
         shot("Back to 175%")
         click("#zoom")
-        shot("Fit")
+        shot("Portrait")
         click("#expand")
         begin("expressions", "Smile")
         click('[data-auto="cinema"]')
@@ -228,16 +227,16 @@ def snapshot(page, out, only):
         # brief camera correction as the hand passes the right edge.
         tall = (320, 900)
         page.add_style_tag(content="#stage { width:320px; height:900px }")
-        begin("motions", "Wave")
+        begin("motions", "Wave", zoom=FULL_ZOOM)
         frames = []
         previous = 0
         for ms in (0, 120, 135, 150, 2645):
             frames.append((f"Wave  {ms} ms", capture(ms - previous, size=tall)[0]))
             previous = ms
-        begin("motions", "Welcome")
+        begin("motions", "Welcome", zoom=FULL_ZOOM)
         frames.append(("Welcome  580 ms", capture(580, size=tall)[0]))
         # Preserve the moving elbow and wrist when the second motion starts.
-        begin("motions", "Greet")
+        begin("motions", "Greet", zoom=FULL_ZOOM)
         frames.append(("Greet  180 ms", capture(180, size=tall)[0]))
         page.evaluate("name => snap.interrupt(name)", "Wave")
         previous = 0
@@ -245,6 +244,20 @@ def snapshot(page, out, only):
             frames.append((f"Then Wave  +{ms} ms", capture(ms - previous, size=tall)[0]))
             previous = ms
         footing(out, frames)
+
+        # Check the real director too. The regular motion strip disables it.
+        rows = []
+        for w, h in [(390, 523), (390, 844)]:
+            page.add_style_tag(content=f"#stage {{ width:{w}px; height:{h}px }}")
+            row = []
+            for name, ms in [("Wave", 135), ("Wave", 1620), ("Wave", 2645),
+                             ("Welcome", 1450), ("Peace", 1000), ("Idea", 1000),
+                             ("Cheer", 900), ("Bow", 1580), ("Bounce", 440)]:
+                begin("motions", name)
+                click('[data-auto="cinema"]')
+                row.append((f"{name}  {ms} ms", capture(ms, size=(w, h))[0]))
+            rows.append(row)
+        sheet(out / "sheet_cinema.png", rows, 210)
     print("saved", count, "shots to", out)
 
 

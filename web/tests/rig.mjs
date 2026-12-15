@@ -14,6 +14,7 @@ import {
 import { Rig } from '../js/rig.js';
 import { fitFace } from '../js/face-fit.js';
 import { Renderer, stageView, viewCenterY } from '../js/renderer.js';
+import { Director } from '../js/director.js';
 import { Animator, motionNames, expressionNames } from '../js/motions.js';
 import { icon } from '../js/icons.js';
 import { defaults, paintedFaces, smooth, torsoBend, vowels } from '../js/params.js';
@@ -948,10 +949,10 @@ function checkTriangles(layer, name, frame) {
   }
 }
 
-// Both ankle ribbons and the entire shoe stay on the same screen pixels.
+// At minimum zoom both ankle ribbons and the entire shoe stay on the same screen pixels.
 // Include a stage narrow enough to trigger the extended-hand camera.
 const stages = [[1440,900],[390,844],[320,900]];
-const restingViews = stages.map(([w,h])=>stageView(rig,w,h,1,null));
+const restingViews = stages.map(([w,h])=>stageView(rig,w,h,.5,null));
 function checkFooting() {
   const {data,rest} = layers.legs;
   for (let i=0;i<data.length;i+=4) if (rest[i+1]>=3600) {
@@ -959,7 +960,7 @@ function checkFooting() {
     near(data[i+1],rest[i+1]);
   }
   for (const [i,[w,h]] of stages.entries()) {
-    const view = stageView(rig,w,h,1,null);
+    const view = stageView(rig,w,h,.5,null);
     const base = restingViews[i];
     near(view.s,base.s);
     near(view.x,base.x);
@@ -1002,6 +1003,7 @@ function checkMotion(name, animator, restingArms) {
   animator.reset();
   springs.reset();
   animator.play(name);
+  const director = new Director();
   let changed = false;
   for (let frame = 0; frame < 190; frame++) {
     const p = animator.frame(defaults,manual,null,1/60);
@@ -1009,6 +1011,31 @@ function checkMotion(name, animator, restingArms) {
     // The fallback Wave swings the straight arm beyond the painted
     // gesture's reach. Only that version needs moving hand protection.
     if (!restingArms || name!=='Wave') checkFooting();
+    if (!restingArms || name==='Bow') {
+      const face = Renderer.prototype.faceCenter.call({rig});
+      const shot = director.frame(1/60,true,{expression:'Normal',motion:animator.motion},face);
+      const hair = layers.hair_back_center;
+      let crown = Infinity, reach = 0, lowest = 0;
+      for (let i=0;i<hair.data.length;i+=4) {
+        if (Math.abs(hair.rest[i+2]-.5)<.06) crown = Math.min(crown,hair.data[i+1]);
+      }
+      for (const sets of Object.values(rig.visibleArms)) for (const set of sets) {
+        for (const index of set.handVertices) {
+          const data = set.layers[2].data;
+          reach = Math.max(reach,Math.abs(data[index*4]-832));
+          lowest = Math.max(lowest,data[index*4+1]);
+        }
+      }
+      for (const [w,h] of [...stages,[390,523],[960,1120]]) {
+        const view = stageView(rig,w,h,1,shot);
+        const label = [name,frame,w,h].join(' ');
+        assert.ok(Number.isFinite(crown) && h/2+(crown-view.y)*view.s>.012*h,'lost crown '+label);
+        assert.ok(w/2-(reach+Math.abs(view.x-832))*view.s>1,'lost fingertips '+label);
+        if (name==='Welcome' && frame>=24 && frame<=125) {
+          assert.ok(h/2-(lowest-view.y)*view.s>0,'lost open palms '+label);
+        }
+      }
+    }
     if (name === 'Wave') {
       assert.ok(p.armR<=12 && p.elbowR<=20);
       if (restingArms && frame%10===0) checkArms();
@@ -1031,9 +1058,8 @@ for (const name of gestures) checkMotion(name,new Animator(rig.armSets),false);
 // far corner of the right hand peaks between the 60 Hz Wave samples.
 function checkHandFraming() {
   const w = 320, h = 900;
-  const fit = stageView(rig,w,h,1);
-  function clearance() {
-    const view = stageView(rig,w,h,1);
+  function clearance(zoom = 1) {
+    const view = stageView(rig,w,h,zoom);
     let gap = Infinity;
     for (const sets of Object.values(rig.visibleArms)) for (const set of sets) {
       const hand = set.layers[2];
@@ -1055,7 +1081,11 @@ function checkHandFraming() {
       while (ms/1000-actor.time>.01) actor.frame(base,manual,null,.01);
       rig.update(actor.frame(base,manual,null,ms/1000-actor.time),{});
       checkFooting();
-      minimum = Math.min(minimum,clearance());
+      minimum = Math.min(minimum,clearance(.5));
+      assert.ok(clearance()>2,'portrait clipped Wave at '+ms);
+      const reset = stageView(rig,w,h,1);
+      near(reset.x,832);
+      near((430-reset.y)*reset.s,(430-1248)*.93*w/1664);
     }
   }
   assert.ok(minimum>5,'Wave fingertip clearance '+minimum);
@@ -1069,7 +1099,7 @@ function checkHandFraming() {
   for (let ms=0;ms<=240;ms+=10) {
     rig.update(actor.frame(defaults,manual,null,ms ? .01 : 0),{});
     checkFooting();
-    assert.ok(clearance()>4,'Greet to Wave cropped at '+ms);
+    assert.ok(clearance(.5)>4 && clearance()>2,'Greet to Wave cropped at '+ms);
     const palm = rig.visibleArms.R.reduce(([x,y],set)=>{
       const [u,v] = handCenter(set.layers[2]);
       return [x+set.weight*u,y+set.weight*v];
@@ -1083,11 +1113,10 @@ function checkHandFraming() {
   for (const arms of [{armL:35},{armR:35},{armL:35,armR:35,elbowL:42,elbowR:42}]) {
     rig.update({...neutral,...arms},{});
     assert.ok(clearance()>=12,'manual fingertips too close to the edge');
-    for (const zoom of [.5,1.25]) {
-      const view = stageView(rig,w,h,zoom);
-      near(view.x,832);
-      near(view.s,fit.s*zoom);
-    }
+    assert.ok(clearance(.5)>=12,'full-figure manual fingertips too close to the edge');
+    const view = stageView(rig,w,h,1.25);
+    near(view.x,832);
+    near(view.s,.93*w/1664*1.25);
   }
   rig.update(neutral,{});
   console.log('Fixed preset framing, Wave fingertip clearance '+minimum.toFixed(2)+' px at '+w+' px.');
@@ -1375,7 +1404,10 @@ function checkHeadroom() {
       const center = viewCenterY(portrait,height,scale,1);
       const crown = topEdge();
       const gap = height/2 + (crown-center)*scale;
-      const view = stageView(rig,960,height,1,null);
+      const reset = stageView(rig,960,height,1,null);
+      near(reset.s,scale);
+      near(reset.y,center);
+      const view = stageView(rig,960,height,.5,null);
       fullMinimum = Math.min(fullMinimum,height/2+(crown-view.y)*view.s);
       assert.ok(fullMinimum>=20,name+' full crown at '+ms+' ms: '+fullMinimum);
       assert.ok(height/2-(4084-view.y)*view.s>=40,'shoe clipped');
@@ -1713,12 +1745,23 @@ function checkLegs() {
   for (let y=2496;y<4104;y++) {
     for (const x of [550,832,1115]) assert.equal(alpha(x,y),0,'matte at '+[x,y]);
   }
-  for (const [w,h] of stages) for (const zoom of [.5,.75,1]) {
-    const view = stageView(rig,w,h,zoom,null);
-    near(view.x,832);
-    near(view.y,2052);
-    assert.ok(view.s*2052<=.47*h);
-    assert.ok(view.s*832<=.47*w);
+  rig.update(neutral,{});
+  for (const [w,h] of stages) {
+    const full = stageView(rig,w,h,.5), reset = stageView(rig,w,h,1);
+    near(full.y,2052);
+    near(full.s,.925*Math.min(w/1824,h/4104));
+    near(reset.y,1248);
+    near(reset.s,.93*Math.min(w/1664,h/2496));
+    let lastS = 0, lastFoot = 0;
+    for (let percent=50;percent<=100;percent++) {
+      const view = stageView(rig,w,h,percent/100);
+      near(view.x,832);
+      const foot = h/2+(4084-view.y)*view.s;
+      assert.ok(view.s>lastS && foot>lastFoot,'zoom reversal');
+      assert.ok(h/2-view.y*view.s>=.034*h,'crown clipped');
+      lastS = view.s;
+      lastFoot = foot;
+    }
   }
   let slip = 0;
   for (const bodyAngleZ of [-8,-4,0,4,8]) for (const lift of [-22,0,79]) {

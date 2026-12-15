@@ -1,5 +1,6 @@
 import { sky, picture, solid, backdropView } from './backdrop.js';
-import { smooth } from './params.js';
+import { clamp, mix, smooth } from './params.js';
+import { shots } from './director.js';
 import { fitFace } from './face-fit.js';
 import { separateParts } from './split.js';
 import {
@@ -392,89 +393,113 @@ function blendTarget(gl, width, height) {
 const fit = .93;
 const figureFit = .925;
 
-// The director's medium and close shots are calibrated to the original
-// portrait. Blend the framing in screen space so the head doesn't leave
-// the frame halfway through the longer push in from the shoes.
-export function applyShot(x, y, scale, shot, portraitY = y, portraitScale = scale) {
+export function applyShot(x, y, scale, shot) {
   if (!shot) return [x,y,scale];
-  if (shot.tight && portraitY !== y) {
-    const wide = scale*(1-shot.tight);
-    const tight = portraitScale*(shot.zoom-1+shot.tight);
-    const s = wide+tight;
-    const aim = shot.aim/shot.tight;
-    return [x+(shot.x-x)*aim*tight/s,
-      (wide*y+tight*(portraitY+(shot.y-portraitY)*aim))/s,s];
-  }
-  return [x+(shot.x-x)*shot.aim, y+(shot.y-y)*shot.aim, scale*shot.zoom];
+  return [mix(x,shot.x,shot.aim),mix(y,shot.y,shot.aim),scale*shot.zoom];
+}
+
+function crownY(rig) {
+  // The two top vertices straddling the part follow the crown. The outer
+  // corners of the hair crop are transparent and swing high on head rolls.
+  const hair = rig.byName.hair_back_center;
+  if (!hair) return 0;
+  const {rest,data} = hair;
+  let left = 0;
+  while (rest[left+6] < .5) left += 4;
+  return Math.min(data[left+1],data[left+5]);
 }
 
 export function viewCenterY(rig, height, scale, zoom) {
-  const middle = rig.canvas[1]/2;
-  // Leave the ground fixed in wide shots. Zoom out around the whole
-  // figure and zoom in from the crown.
-  if (rig.byName.legs) return middle/Math.max(1,zoom);
+  const middle = (rig.portrait || rig.canvas)[1]/2;
+  if (rig.byName.legs && zoom > 1) return middle/zoom;
   if (zoom !== 1) return 430 + (middle-430)/zoom;
-
-  // The two top vertices straddling the part follow the crown. The outer
-  // corners of the hair crop are transparent and swing high on head rolls.
-  const {rest, data} = rig.byName.hair_back_center;
-  let left = 0;
-  while (rest[left+4+2] < .5) left += 4;
-  const crown = Math.min(data[left+1],data[left+4+1]);
   // Only follow a rise that consumes the normal 3.5% top margin. Ease in
   // over 1% of the viewport, then leave 40% of the travel on screen.
   const span = height/scale;
-  const rise = Math.max(0,middle - fit*span/2 - crown);
+  const rise = Math.max(0,middle - fit*span/2 - crownY(rig));
   const ramp = .01*span;
   const follow = rise < ramp ? rise*rise/(2*ramp) : rise-ramp/2;
   return middle - .6*follow;
 }
 
-// Reserve 80 source px beyond the canvas on each side, plus 74 px of
-// padding at the narrowest fit. Wave uses up to 124 px including sway.
-// Let fingers enter 48 px of padding before tracking them, then restore
-// the full margin as the arm extends farther under manual control.
-function figureReach(distance) {
-  return Math.max(80,distance-48*smooth(256,128,distance));
+function handBounds(rig,cw) {
+  let left = 0, right = cw;
+  for (const sets of Object.values(rig.visibleArms)) {
+    let min = 0, max = cw;
+    for (const set of sets) {
+      const hand = set.layers[2], weight = hand.opacity[0];
+      // Fade the framing too, so a barely visible hand cannot snap the camera.
+      let lo = 0, hi = cw;
+      const vertices = set.handVertices;
+      const count = vertices ? vertices.length : hand.data.length/4;
+      for (let i=0;i<count;i++) {
+        const x = hand.data[4*(vertices ? vertices[i] : i)];
+        lo = Math.min(lo,x);
+        hi = Math.max(hi,x);
+      }
+      min += weight*lo;
+      max += weight*(hi-cw);
+    }
+    left = Math.min(left,min);
+    right = Math.max(right,max);
+  }
+  return [-left,right-cw];
+}
+
+// Fit occupied hand cells, letting the fingers enter part of the side
+// padding. Longer manual reaches progressively restore the full margin.
+function fitHands(w,cw,heightScale,[left,right],reserve) {
+  const reach = d => Math.max(reserve,d-48*smooth(256,128,d));
+  const lo = reach(left), hi = reach(right);
+  const padding = mix(fit,figureFit,smooth(0,160,lo+hi));
+  const s = Math.min(heightScale,w*padding/(cw+lo+hi));
+  const half = w*padding/(2*s);
+  return [clamp(cw/2,cw+hi-half,half-lo),s];
 }
 
 export function stageView(rig,w,h,zoom,shot) {
-  const [cw,ch] = rig.canvas;
-  const full = !!rig.byName.legs;
-  const padding = full ? figureFit : fit;
-  let left = 0, right = cw;
-  if (zoom === 1) {
-    for (const sets of Object.values(rig.visibleArms)) {
-      let min = 0, max = cw;
-      for (const set of sets) {
-        const hand = set.layers[2], weight = hand.opacity[0];
-        // Fade the framing too, so a barely visible hand cannot snap the camera.
-        let lo = 0, hi = cw;
-        const vertices = full && set.handVertices;
-        const count = vertices ? vertices.length : hand.data.length/4;
-        for (let i=0;i<count;i++) {
-          const x = hand.data[4*(vertices ? vertices[i] : i)];
-          lo = Math.min(lo,x);
-          hi = Math.max(hi,x);
-        }
-        min += weight*lo;
-        max += weight*(hi-cw);
-      }
-      left = Math.min(left,min);
-      right = Math.max(right,max);
+  const [cw,ch] = rig.canvas, ph = rig.portrait[1];
+  const portrait = fit*Math.min(w/cw,h/ph);
+  let center = cw/2, scale = portrait*zoom, centerY;
+  if (zoom === 1 || (zoom < 1 && rig.byName.legs)) {
+    const hands = handBounds(rig,cw);
+    // Anticipate the reach through the 240 ms pose fade. The resting
+    // fingers swing widest a little over halfway into Wave.
+    const reserve = 80*smooth(0,.54,rig.armPoseWeight || 0);
+    [center,scale] = fitHands(w,cw,portrait,hands,reserve);
+    centerY = viewCenterY(rig,h,scale,1);
+    // When a narrow stage has to pull back, keep the eye line steady.
+    centerY += (centerY-430)*(portrait/scale-1);
+    if (zoom < 1) {
+      // Reserve the whole preset sweep at 50% to keep the soles planted.
+      // Interpolate projected positions so the crown stays in frame while
+      // zooming between the full figure and the original portrait.
+      const [x,full] = fitHands(w,cw,figureFit*h/ch,hands,80);
+      const t = 2*zoom-1, s = mix(full,scale,t);
+      center = mix(x*full,center*scale,t)/s;
+      centerY = mix(ch/2*full,centerY*scale,t)/s;
+      scale = s;
     }
+  } else {
+    centerY = viewCenterY(rig,h,scale,zoom);
   }
-  if (full) {
-    left = -figureReach(-left);
-    right = cw+figureReach(right-cw);
+
+  let [x,y,s] = applyShot(center,centerY,scale,zoom === 1 ? shot : null);
+  if (zoom === 1 && shot?.upper) {
+    // Reserve a stable envelope through the wrist reversals, including
+    // the 135 ms reach on entry and release. Preserve the director's lens
+    // on wider stages. Let Bow rise out of the fold ahead of the slow aim.
+    const upper = clamp(shot.upper);
+    const target = Math.min(portrait*shots.upper.zoom,w/2000);
+    s -= upper*(scale*shots.upper.zoom-target);
+    s -= (shot.open || 0)*Math.max(0,target-h/2050);
+    // Tipping toward the face without the corresponding push-in leaves
+    // a large empty band over the head on tall phones.
+    const blockedAim = upper*shots.upper.aim*smooth(shots.upper.zoom,1,target/portrait);
+    x -= blockedAim*(shot.x-center);
+    y -= blockedAim*(shot.y-centerY);
+    y -= smooth(0,.65,upper)*Math.max(0,y-crownY(rig)-.475*h/s);
   }
-  const scale = padding * Math.min(w/(right-left),h/ch) * zoom;
-  const margin = w*padding/(2*scale);
-  const center = zoom===1 ? Math.max(right-margin, Math.min(cw/2, left+margin)) : cw/2;
-  const centerY = viewCenterY(rig,h,scale,zoom);
-  const portrait = rig.portrait[1];
-  const [x,y,s] = applyShot(center,centerY,scale,zoom===1 ? shot : null,
-    portrait/2,fit*Math.min(w/cw,h/portrait));
   return {x,y,s,center,centerY,scale};
 }
 

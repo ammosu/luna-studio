@@ -1,7 +1,7 @@
 // Cinematic camera. Picks a shot from what the avatar is doing and eases the
 // framing toward it with critically damped springs, so a new expression gets
 // a push-in to the face, arm gestures an upper-body shot and head motions a
-// chest-up shot. The wide shot is the whole figure.
+// chest-up shot. The wide shot is the reset portrait.
 // Output is applied by the renderer on top of its fitted framing, only while
 // the manual zoom is at 100%.
 
@@ -16,7 +16,7 @@ export const shots = {
   close:  { zoom: 2.7,  aim: 1,   drop: 70 }
 };
 
-// Gestures and the bow read best from the hips up; the hop needs the feet.
+// Gestures and the bow read best from the hips up. Leave Bounce at reset.
 const armMotions = new Set(['Wave','Greet','Welcome','Peace','Cheer','Idea','Bow']);
 const wideMotions = new Set(['Bounce']);
 const headMotions = new Set(['Nod','Tilt head','Look around','Shake head']);
@@ -39,7 +39,8 @@ export class Director {
   reset(expression = 'Normal') {
     this.time = 0;
     this.zoom = { x: 1, v: 0 };
-    this.tight = { x: 0, v: 0 };
+    this.upper = { x: 0, v: 0 };
+    this.open = { x: 0, v: 0 };
     this.aim = { x: 0, v: 0 };
     this.drop = { x: 0, v: 0 };
     this.fx = null;
@@ -74,12 +75,16 @@ export class Director {
       this.target(this.pick());
     }
     const goal = shots[this.shot];
-    // Push in briskly, pull out slowly.
-    const omega = goal.zoom >= this.zoom.x ? 4.2 : 2.4;
+    // The ordinary slow release from a close-up can hide most of the
+    // first wave. Clear the hands by the first wrist reversal, keeping
+    // the spring's current velocity when an expression is interrupted.
+    const upper = this.shot === 'upper';
+    const omega = goal.zoom >= this.zoom.x ? 4.2 : upper ? 14 : 2.4;
     spring(this.zoom, goal.zoom, omega, dt);
-    // Both tighter shots use the original portrait as their reference.
-    // Keep this blend independent of the expression kick and lens drift.
-    spring(this.tight, this.shot==='wide' ? 0 : 1, omega, dt);
+    // Ease the space reserved for gestures with the lens. Welcome also
+    // needs room below the waist for the two downward pointing palms.
+    spring(this.upper, upper ? 1 : 0, omega, dt);
+    spring(this.open, upper && this.motion === 'Welcome' ? 1 : 0, omega, dt);
     spring(this.aim, goal.aim, omega, dt);
     spring(this.drop, goal.drop, omega, dt);
     if (face) {
@@ -95,7 +100,8 @@ export class Director {
     const t = this.time;
     return {
       zoom: this.zoom.x * (1 + .012*amount*Math.sin(.53*t)),
-      tight: this.tight.x,
+      upper: this.upper.x,
+      open: this.open.x,
       aim: this.aim.x,
       x: this.fx + 7*amount*Math.sin(.37*t + 1.3),
       y: this.fy + this.drop.x + 5*amount*Math.sin(.29*t)

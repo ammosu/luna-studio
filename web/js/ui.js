@@ -90,15 +90,16 @@ function sliders(base) {
 export function viewport(renderer, animator, director) {
   const canvas = renderer.canvas;
   const [w,h] = renderer.rig.canvas;
+  const portraitHeight = renderer.rig.portrait[1];
   const {legs} = renderer.rig.byName;
-  const limitY = y => clamp(y,h/(2*renderer.zoom)-h,690);
+  const limitY = y => clamp(y,portraitHeight/(2*renderer.zoom)-h,690);
   let drag = null, focus = null;
   function dragFocus(y,scale) {
-    const center = h/(2*renderer.zoom)-y;
+    const center = portraitHeight/(2*renderer.zoom)-y;
     const span = canvas.clientHeight/scale;
-    // The 20 transparent rows below the sole can occupy nearly 2% of the
-    // stage at 400%. When both ends fit, an upward pan favors the shoes.
-    const feetInView = y < 0 && h-center <= .52*span;
+    // ART-14 has 20 transparent rows below the sole. At 400% they can
+    // take up 3% of the stage, so test the painted edge in source pixels.
+    const feetInView = y < 0 && h-20-center <= .5*span+1e-6;
     const edge = feetInView || center >= h/2 ? h : 0;
     // Move the pivot from the inspected area to the approaching edge.
     const pivot = mix(edge,center,smooth(.52,.65,Math.abs(center-edge)/span));
@@ -124,7 +125,7 @@ export function viewport(renderer, animator, director) {
     return [x,limitY(y)];
   }
   function zoom(level) {
-    renderer.zoom = clamp(level, .5, 4);
+    renderer.zoom = clamp(Math.round(level*100)/100, .5, 4);
     if (renderer.zoom <= 1) {
       drag = null;
       focus = null;
@@ -137,19 +138,69 @@ export function viewport(renderer, animator, director) {
     $('#in').disabled = renderer.zoom >= 4;
     canvas.classList.toggle('zoomed',renderer.zoom > 1);
   }
-  $('#out').onclick = () => zoom(renderer.zoom-.25);
-  $('#in').onclick = () => zoom(renderer.zoom+.25);
+  // A pinch can stop between button stops. Always land on 100% when
+  // stepping back across the reset view in either direction.
+  const stepOut = () => zoom((Math.ceil(renderer.zoom*4)-1)/4);
+  const stepIn = () => zoom((Math.floor(renderer.zoom*4)+1)/4);
+  $('#out').onclick = stepOut;
+  $('#in').onclick = stepIn;
   const fit = () => zoom(1);
   $('#zoom').onclick = fit;
+  let wheel = 0, lastWheel = 0;
+  canvas.onwheel = e => {
+    if (!e.deltaY) return;
+    e.preventDefault();
+    if (e.ctrlKey) {
+      // Trackpad pinch is delivered as a stream of small Ctrl+wheel events.
+      zoom(renderer.zoom*Math.exp(-e.deltaY/100));
+      return;
+    }
+    if (e.timeStamp-lastWheel>180 || wheel*e.deltaY<0) wheel = 0;
+    lastWheel = e.timeStamp;
+    wheel += e.deltaY*(e.deltaMode === 1 ? 30 : e.deltaMode === 2 ? canvas.clientHeight : 1);
+    if (Math.abs(wheel)>=60) {
+      if (wheel>0) stepOut();
+      else stepIn();
+      wheel = 0;
+    }
+  };
+  const touches = new Map();
+  let pinch = null;
+  function distance() {
+    const [a,b] = touches.values();
+    return Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY);
+  }
   canvas.onpointerdown = e => {
-    if (renderer.zoom <= 1 || drag || e.button !== 0) return;
+    if (e.button !== 0) return;
+    if (e.pointerType === 'touch') {
+      if (touches.size >= 2) return;
+      touches.set(e.pointerId,e);
+      canvas.setPointerCapture(e.pointerId);
+      if (touches.size === 2) {
+        drag = null;
+        pinch = {span:Math.max(1,distance()), zoom:renderer.zoom};
+      } else if (renderer.zoom > 1) drag = e;
+      return;
+    }
+    if (renderer.zoom <= 1 || drag || touches.size) return;
     canvas.setPointerCapture(e.pointerId);
     drag = e;
   };
   canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = e => {
+    if (touches.delete(e.pointerId) && pinch) {
+      pinch = null;
+      if (renderer.zoom > 1) drag = touches.values().next().value;
+    }
     if (drag?.pointerId === e.pointerId) drag = null;
   };
   canvas.onpointermove = e => {
+    if (touches.has(e.pointerId)) {
+      touches.set(e.pointerId,e);
+      if (pinch) {
+        zoom(pinch.zoom*distance()/pinch.span);
+        return;
+      }
+    }
     if (drag) {
       if (e.pointerId !== drag.pointerId) return;
       const [x,y] = renderer.pan;

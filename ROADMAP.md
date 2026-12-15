@@ -18,12 +18,14 @@ How puppet rigs usually solve this (ideas only): glue the upper-arm mesh edge to
 - Show before/after crops at the same poses as the evidence, both arms, plus slow playback.
 
 ### 2. Default framing closer (user: "the camera can be closer by default; users can adjust it themselves")
-- [ ] Next after the 16:37 shoulder pass. Preserve the lead's cinematic shot choices and recheck the raised hands on narrow stages.
+- [x] Iteration 2 (17:06 snapshots) restored the [100% portrait and 50% full figure](web/_review/portrait-1706/reset.webp) with buttons, wheel and pinch. Kept the lead's shot choices. [Wave on a 390 × 844 stage](web/_review/portrait-1706/narrow.webp) went from 105.6 px beyond the edge to at least 4.57 px inside it with Cinematic on. Confirm the new `sheet_cinema.png` in Chromium.
 - 100% zoom (the reset view) should frame like the original portrait: head to about mid-thigh, as before ART-14. Zooming out below 100% must still reach the whole figure down to the shoes with a small margin (the full figure must be reachable with the zoom buttons/wheel/pinch on desktop and phone). The backdrop must cover the stage at every zoom.
 - director.js: its `wide` shot is the reset framing, so it follows automatically; keep `upper`/`medium`/`close` relative to the portrait as now. Bounce may crop the feet at 100%; that is fine.
 - Update tests and snapshots that assume a full-figure reset view; keep a full-figure snapshot at the minimum zoom.
 
 Keep everything from earlier rounds. Leave backdrop.js alone unless coverage needs it (say so).
+
+Follow-up from the 17:06 run. Watch the [Smile to Wave release](web/_review/portrait-1706/release.webp) at normal speed, then inspect the two cuff outlines around 180 ms. Check the expanded phone at 50% and 100% with touch before changing the narrow-stage margins.
 
 ## A. Artwork (human-side pipeline, Nano Banana 3 → parts → manifest)
 - [x] A1 Head angle grid. Iteration 2 (08:54 run) fitted all eight painted views from 2026-12-13 (`src/head_raw/hv_01..08.png`, about 20° yaw / 15° pitch) to a shared moving contour and reversed the left-facing `yawRDown` skin in memory. Maximum nose error was 0.62 source px and neck separation was 0.83 px. Recheck the [four-way blends](web/_review/head-0854/blends.png) and thin jaw edge on [downward diagonals](web/_review/head-0854/diagonals.png) in Chromium.

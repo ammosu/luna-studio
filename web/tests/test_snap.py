@@ -75,20 +75,25 @@ class SnapshotTests(unittest.TestCase):
         preview = Preview()
         with output_dir() as out:
             snap.snapshot(preview, out, {"figure"})
-            self.assertEqual(preview.poses[1:5], [
-                ("bodyAngleX", -15, 900, 1), ("bodyAngleX", 15, 900, 1),
-                ("Bounce", None, 440, 1), ("Bow", None, 760, 1)])
+            self.assertEqual(preview.poses[:5], [
+                ("", None, 0, .5), ("bodyAngleX", -15, 900, .5), ("bodyAngleX", 15, 900, .5),
+                ("Bounce", None, 440, .5), ("Bow", None, 760, .5)])
             self.assertEqual([p[-1] for p in preview.poses[5:9]], [1, .5, 1, .5])
             self.assertEqual(preview.viewport, dict(width=390, height=844))
             self.assertEqual(preview.mouse.mock_calls, [
-                call.move(195, 716), call.down(), call.move(195, 146, steps=8), call.up()])
+                call.move(195, 716), call.down(), call.move(195, 251, steps=8), call.up()] * 2)
             self.assertEqual([p[-1] for p in preview.poses[9:17]], [1.75, 1.75, 2, 4, 1.75, 1, 1, 1])
             self.assertIn(('[data-auto="cinema"]', 1), preview.clicks)
             self.assertEqual(preview.poses[15:17], [("Smile", None, 1600, 1), ("Smile", None, 0, 1)])
-            self.assertEqual(preview.poses[17:],
-                             [("Wave", None, dt, 1) for dt in (0, 120, 15, 15, 2495)] +
-                             [("Welcome", None, 580, 1), ("Greet", None, 180, 1)] +
-                             [("Wave", None, dt, 1) for dt in (100, 40, 40)])
+            self.assertEqual(preview.poses[17:27],
+                             [("Wave", None, dt, .5) for dt in (0, 120, 15, 15, 2495)] +
+                             [("Welcome", None, 580, .5), ("Greet", None, 180, .5)] +
+                             [("Wave", None, dt, .5) for dt in (100, 40, 40)])
+            self.assertEqual(preview.poses[27:36], preview.poses[36:])
+            self.assertEqual(preview.poses[29], ("Wave", None, 2645, 1))
+            self.assertEqual(preview.clicks.count(('[data-auto="cinema"]', 1)), 19)
+            with Image.open(out / "sheet_cinema.png") as sheet:
+                self.assertEqual(sheet.size, (1914, 780))
             with Image.open(out / "sheet_footing.png") as sheet:
                 self.assertEqual(sheet.size, (1947, 762))
             with Image.open(out / "sheet_zoom.png") as sheet:
@@ -124,7 +129,7 @@ class SnapshotTests(unittest.TestCase):
                     return Image.new("RGB", (24, 28), (elapsed // 20, 0, 0)), elapsed < duration
 
                 row = snap.motion(out, "Test turn", capture)
-                self.assertEqual(row[0][1].size, (270, 448))
+                self.assertEqual(row[0][1].size, (384, 448))
                 self.assertEqual(len(row), 8)
                 self.assertEqual(row[0][0], "Test turn   0.10s")
                 for ms in snap.STILLS:

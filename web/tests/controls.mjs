@@ -86,7 +86,8 @@ function checkViewport(width,height,dpr) {
     const shot = director.frame(1/60,true,animator,[840,482]);
     const view = stageView(rig,width*dpr,height*dpr,renderer.zoom,shot);
     renderer.cssScale = view.s/dpr;
-    return y => height/2+(y-view.y+renderer.pan[1])*renderer.cssScale;
+    const scale = renderer.cssScale, panY = renderer.pan[1];
+    return y => height/2+(y-view.y+panY)*scale;
   }
   function press(id,n=1) {
     while (n--) buttons['#'+id].onclick();
@@ -97,7 +98,8 @@ function checkViewport(width,height,dpr) {
   const fit = draw();
   const crown = fit(0), floor = fit(4104);
   near(press('in',3)(0),crown);
-  const dy = -.73*renderer.cssScale*4104/renderer.zoom;
+  // Bring the soles just above the toolbar from the closer portrait.
+  const dy = height-60-crown-4084*renderer.cssScale;
   canvas.onpointerdown(pointer(160,height*.85));
   assert.equal(canvas.captured,3);
   canvas.onpointermove(pointer(10,10,7));
@@ -136,7 +138,7 @@ function checkViewport(width,height,dpr) {
   press('in',8);
   const scale = renderer.cssScale;
   canvas.onpointerdown(pointer(80,100));
-  canvas.onpointermove(pointer(80+42*scale,100+(4104/6-1500)*scale));
+  canvas.onpointermove(pointer(80+42*scale,100+(2496/6-1500)*scale));
   canvas.onpointercancel(pointer(80,100));
   near(press('in')(1500),height/2);
   near(renderer.pan[0],42);
@@ -154,6 +156,44 @@ function checkViewport(width,height,dpr) {
   near(press('in',3)(0),crown);
   press('zoom');
   assert.equal(director.shot,'wide');
+  assert.ok(floor>height,'reset should crop the feet');
+  const full = press('out',2);
+  assert.ok(full(0)>0 && full(4084)<height && full(4084)-full(0)>.7*height);
+  assert.equal(buttons['#out'].disabled,true);
+  const wheel = (deltaY,deltaMode=0,timeStamp=0,ctrlKey=false) => {
+    let handled = false;
+    canvas.onwheel({deltaY,deltaMode,timeStamp,ctrlKey,preventDefault(){handled=true;}});
+    assert.equal(handled,true);
+    return draw();
+  };
+  near(wheel(-100)(0),(crown+full(0))/2);
+  press('zoom');
+  wheel(3,1);
+  near(wheel(1,2)(4084),full(4084));
+  wheel(-15,0,1000);
+  wheel(-45,0,1020);
+  assert.equal(renderer.zoom,.75);
+  near(wheel(-100)(0),crown);
+  near(wheel(80,0,1100,true)(4084),full(4084));
+
+  const touch = (x,id) => ({...pointer(x,150,id),pointerType:'touch'});
+  press('zoom');
+  canvas.onpointerdown(touch(30,4));
+  canvas.onpointerdown(touch(230,5));
+  canvas.onpointermove(touch(130,5));
+  near(draw()(4084),full(4084));
+  canvas.onpointermove(touch(206,5));
+  assert.equal(renderer.zoom,.88);
+  canvas.onpointermove(touch(260,5));
+  assert.equal(renderer.zoom,1.15);
+  draw();
+  canvas.onpointerup(touch(30,4));
+  canvas.onlostpointercapture(touch(30,4));
+  canvas.onpointermove(touch(270,5));
+  near(renderer.pan[0],10/renderer.cssScale);
+  canvas.onpointercancel(touch(270,5));
+  near(press('out')(0),crown);
+  assert.deepEqual(renderer.pan,[0,0]);
 }
 try {
   checkViewport(1440,900,1);

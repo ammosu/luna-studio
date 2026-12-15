@@ -573,6 +573,9 @@ export class Rig {
     const tuckX = -Math.sin(lean)*tuck, tuckY = Math.cos(lean)*tuck;
     this.debugPoints = [body(wx,wy), pivot];
     this.visibleArms = { L: [], R: [] };
+    // The hand is already moving before the raised drawing becomes visible.
+    // Keep the continuous pose weight for framing, including during replay.
+    this.armPoseWeight = p.poses ? Object.values(p.poses).reduce((a,b)=>a+b,0) : 0;
     for (const side of sides) {
       const sets = this.armSets.filter(set => set.side === side);
       this.visibleArms[side] = moveArms(sets,p,body,lean,this.debugPoints,depth);
