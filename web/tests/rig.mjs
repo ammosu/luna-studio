@@ -1792,6 +1792,21 @@ function checkTorsoTurns() {
     const point = projectedX(torso,841,1210);
     if (last!=null) assert.ok(point>last && point-last<2.5,'lace jump');
     last = point;
+    // ART-01 has a drifting waist. Compare each feature with the mean
+    // travel of the two alpha edges on its own row, in source pixels.
+    const travel = (x,y) => projectedX(torso,x,y)-x;
+    const edges = (l,r,y) => (travel(l,y)+travel(r,y))/2;
+    const folds = (travel(715,1085)+travel(955,1085))/2;
+    const middle = edges(554,1110,1085);
+    const turn = a/15;
+    near(folds-middle,45.6*turn,1.5);
+    near(travel(835,1085)-middle,49*turn,2);
+    near(travel(835,1175)-edges(585,1079,1175),62*turn,3);
+    near(point-841-edges(599,1065,1210),65.5*turn,2);
+    near(travel(838,1274)-edges(623,1042,1274),45*turn,3);
+    // Across the turn the folds narrow more than the outer silhouette.
+    near(travel(715,1085)-travel(955,1085),12*turn*turn,2);
+    near(travel(554,1085)-travel(1110,1085),3.5*turn*turn,1);
     for (const view of rig.torsoViews) {
       near(view.opacity[0],smooth(0,1,a*view.torsoView/15));
       assert.deepEqual(view.data,torso.data);
@@ -1810,6 +1825,18 @@ function checkTorsoTurns() {
       const shift = (layer,x,y) => dir*(projectedX(layer,x,y)-x);
       const gem = shift(bow,843,835);
       assert.ok(gem>44 && gem<51 && shift(torso,841,1210)>gem);
+      const tails = (shift(bow,738,1025)+shift(bow,951,1025))/2;
+      assert.ok(tails>gem+4 && tails<dir*folds,'ribbon trails or overtakes the lace');
+      // The far edge tucks in under the middle tier. Keep enough
+      // horizontal room in the silver trim for the embroidery.
+      const far = (d,y) => shift(torso,832+dir*d,y);
+      near(far(278,1085)-far(233,1210),26,3);
+      for (const y of [1175,1210,1240,1274]) {
+        for (let d=60;d<=200;d+=20) {
+          const width = 20+far(d,y)-far(d-20,y);
+          assert.ok(width>9,'pinched far panel '+[a,d,y,width]);
+        }
+      }
       assert.ok(shift(torso,838,1274)>30 && shift(torso,838,1385)<7);
       assert.ok(shift(torso,841,1090)>shift(torso,side,1090)+42);
       assert.ok(shift(torso,side,1090)<shift(torso,1664-side,1090));

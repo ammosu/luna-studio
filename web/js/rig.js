@@ -28,21 +28,38 @@ function bowCrown(x,y,flyaway) {
   return [.04*dx*arc*smooth(175,230,d),strand-crest*(1-.62*side)-35*arc];
 }
 
-// Project the chest before applying lean. ART-01's lower lace point moves
-// about 80 px and the top crossing about 60 px, but the drawings also
-// move the waist. Ease the twist out above the skirt and keep the shoulder
-// stubs shallow so the far panel narrows as the near one comes into view.
+// ART-01, measured relative to the midpoint of the two outlines on each
+// row. The front folds lead by ~46 px at y=1085. Below them the sides
+// turn in under the lace while its point still leads by ~65 px at y=1210.
 function torsoX(dx,y,turn,kind) {
-  if (!turn || y>=1448) return dx;
+  if (!turn || y>=1430) return dx;
   if (y<=720) return dx+torsoTurn.neck*turn;
-  // The jewel is rigid, but the far loop turns away from the viewer.
-  if (kind==='bow') return dx+turn*(torsoTurn.bow-12*smooth(30,170,Math.abs(dx))-.034*turn*dx);
-  const height = 1-smooth(1090,1448,y);
+  const d = Math.abs(dx);
+  if (kind==='bow') {
+    // Keep the jewel rigid. Let the tails rest partway onto the lace
+    // without bending the chains across the two loops.
+    const tails = 15*smooth(900,1056,y);
+    return dx+turn*(torsoTurn.bow+tails-12*smooth(30,170,d)-.034*turn*dx);
+  }
   const center = mix(torsoTurn.neck,torsoTurn.front,smooth(720,1010,y));
   const side = mix(torsoTurn.neck,17,smooth(720,875,y));
-  const front = 1-smooth(35,310,Math.abs(dx));
-  const depth = mix(side,center,front);
-  return dx+turn*height*(depth-.034*turn*dx*smooth(720,920,y));
+  const shoulder = mix(center,side,smooth(35,310,d));
+  const chest = smooth(945,1060,y);
+  // The outside rolls back first. Narrow the broad lace profile to
+  // the corset's ~220 px half-width, easing the slope at the piping.
+  // Below the point the first two eyelets sit on a flatter panel.
+  const edge = mix(23,3,smooth(1115,1190,y));
+  const corset = smooth(1155,1220,y);
+  const u = Math.min(d/220,1);
+  const panel = mix(u*u*(1.5-.5*u),smooth(78,222,d),smooth(1210,1290,y));
+  const rim = mix(smooth(91,278,d),panel,corset);
+  const depth = mix(shoulder,mix(center,edge,rim),chest);
+  // Foreshortening is even in the turn angle. The rounded outline
+  // loses less width than the fabric that wraps around it.
+  const squeeze = mix(.05,mix(.006,.04,corset),smooth(130,275,d));
+  const scale = mix(.034*smooth(720,920,y),squeeze,chest);
+  const height = 1-smooth(1185,1430,y);
+  return dx+turn*height*(depth-turn*dx*scale);
 }
 
 // Keep the ring or clasp fixed, then rotate the whole drop about it.

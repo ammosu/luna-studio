@@ -149,7 +149,13 @@ Turn off automatic motion and sweep **Body turn** through zero. The upper ruffle
 
 The two ART-01 cutouts were registered offline to the 718 × 846 crop at (475, 759). The lace and corset were fitted separately using matching details in the paintings. The cutouts retain the new fabric inside the original opaque outline, with the shoulder overlaps, waist tip and unmatched trim left to the base drawing. Both patches use the torso grid and render between the base and the bow. A `torsoView` of −1 selects screen left and 1 selects screen right. If a patch fails to load, the base still turns.
 
-`torsoX` in `js/rig.js` projects each point before lean and lift. The bow travels farther than the neck, and the turn tapers out before the skirt begins at y=1448. A pure torso turn leaves the skirt spring at rest.
+`torsoX` in `js/rig.js` projects each point before lean and lift. The middle tier stays broad across both folds. The sides tuck in below it while the center lace stays forward over the first crossing. The bow tails follow part of the turn between the clasp and the lace. Twist fades out by source row 1430, above the skirt. A pure torso turn leaves the skirt spring at rest.
+
+Watch the [turn sweep, Peace and Idea](./_review/volume-1254/play.webp) at 20 fps. Compare the [close-ups](./_review/volume-1254/turns.webp) and [both breath limits](./_review/volume-1254/fit.webp). At full turn the silver trim should remain visible on the far side. Try [raised arms](./_review/volume-1254/sleeves.webp) and [Bow with lean](./_review/volume-1254/bow.webp) to check the shoulder overlaps.
+
+The [turn measurements](./_review/volume-1254/profile.csv) use source pixels. On each row, positive travel points toward the turn. Subtract the average travel of the two outline pixels to get the lead of the center at x=835 or the mean of the folds at x=715 and 955. This cancels sideways drift in [ART-01](./_review/volume-1233/art01.csv). Far width is the distance from the center to the far edge as a percentage of its resting span. Width change is the signed difference in total width from rest. The fit covers rows 1040 through 1274. Row 1350 shows the effect of pinning the lower corset.
+
+The [gesture samples](./_review/volume-1254/motion.csv) use horizontal displacements from rest every 20 ms, positive toward screen right. They follow the jewel, mean of both ribbon tails, mean of both folds, lace tip at (841,1210), upper crossing and waist pivot with springs enabled.
 
 `neckChain` in `js/head.js` carries the head and hair from a moving pivot. Both neck drawings follow the torso at y=740, take 45% of the pivot displacement at y=660 and reach full displacement at y=580. As the jaw releases into the neck, the front of the neck twists toward the turn. The lace ends follow the skin while the pendant swings from the center. The shader shifts the painted shadow toward the trailing side of the neck.
 
