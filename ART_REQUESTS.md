@@ -160,3 +160,9 @@ Delivered files are raw. Cropping, masking, registering and adding manifest entr
     - Notes: the nose positions are rough visual estimates; measure both. Interpolating between the two (or using the mild frame with a small shift) should reach the calibrated +12° point. The eye line may sit slightly higher than y=493 in both; check before use. Delivered files are in src/, which is not published: copy what you use into web/assets/ under new names.
   - Integrated 2026-12-15, 02:03 run. Measured the nose strokes at (879,554) and (935,549). Interpolated the pupil spacing and lid openings at x=899 and checked both the matching nose height and the full dip. See the [comparison](web/_review/art12-0203/fit.webp). Both frames supplied measurements only. The live iris, reflection and lid layers provide all runtime pixels.
 
+- [x] ART-13 Bow keyframe (front view), made by the lead without a request
+  - Why: the Bow motion squashes the torso instead of folding forward (user feedback 2026-12-15).
+  - Delivered 2026-12-15 09:40 (Nano Banana 3, edited from `src/art_in/ART-13/ref_neutral.jpg`, the neutral frame). Opaque full frames, 1664x2496, same grey:
+    - `src/art_in/ART-13/bow_hands_front.png`: eyes closed with a soft smile, head very slightly lowered, both hands brought together in front of the skirt. Torso still upright.
+    - `src/art_in/ART-13/bow_deep_attempt.png`: asked for a 45 degree bow; got a lowered, slightly tilted head, closed eyes, hands clasped in front. The torso is still upright and the whole figure is slightly rescaled and shifted, so register on the waist and skirt before use.
+    - Notes: three attempts; Nano Banana 3 would not draw the upper body folding toward the camera. Treat these as references for the face, eyes and hand clasp only; do the torso foreshortening in the rig.

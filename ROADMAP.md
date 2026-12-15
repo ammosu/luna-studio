@@ -3,20 +3,20 @@
 Goal: a web Live2D-style avatar from one illustration that feels as alive and polished as a hand-rigged Live2D model, comparable to the NoLang "Nemu Studio" demo.
 Status marks: `[ ]` todo, `[~]` in progress or partial, `[x]` done, `[art]` blocked on new artwork (made by the human-side pipeline with Nano Banana 3; do not fake it).
 
-## Current priorities (set by the project lead 2026-12-15 09:05, user feedback)
-User: "now, when she looks all the way to the left, the back hair on the right sticks out in a lump." This round is about that only. The down-right eye work of the previous round (00:35 to 02:50, commits 6b62514..ec004ce, see git log and REVIEW.md) is done and pushed; keep it.
-Lead's evidence, rendered in Chromium at ec004ce (source box x 760-1360, y 60-900, i.e. the screen-right side of the head, braid, shoulder and back hair):
-- `web/_review/lead/hair-left-bulge-0320.jpg`: yaw 0 pitch 0, yaw -12 pitch 0, yaw -12 pitch -12, yaw -12 pitch +12.
-- The same frames at f62eb0c look identical, so this is older than the eye round; it was simply noticed now.
-Lead's reading (approximate, measure it yourself): at yaw -12 the far-side (screen right) back hair between the ear/ribbon and the shoulder bow (roughly source y 300-700, just outside the braid) reads as a swollen mass pushed outward, instead of tucking behind the turned head as the far side of a turning head should. The user sees a lump in the outline there. It is clearest at pitch 0 and -12.
-- [x] Measure the [outermost hair pixels](web/_review/drape-0904/outline.csv) on rows 250–1000 at five yaws and three pitches. The ribbon spread on `hair_back_R` added to the rear counterturn. At −12° yaw and level pitch the edge moved out 65 px on row 448 with springs off.
-- [x] Tuck the outer strands on [both turns](web/_review/drape-0904/grid.webp). Iteration 1 of the 09:04 run found no outward step in 30,040 rear edge comparisons at five pitches. At level pitch row 465 now moves from x=1140 to 1135 on a left turn.
-- [x] Compare [the lead's framing](web/_review/drape-0904/compare.webp), [source crop](web/_review/drape-0904/source.webp) and [mirror turn](web/_review/drape-0904/mirror.webp) before and after at −12°, 0° and +12° pitch.
-- [x] Preserve the down-right eyes, ear reveal and ART-11. At pitches −20°, 0° and +12° the center and [full right renders](web/_review/hem-0954/turns.webp) matched iteration 2 pixel for pixel. The visible hair width mismatch between stops is now 2.1 source px.
-- [x] Keep the [long ribbon](web/_review/ribbon-0929/ribbon.webp) visible beside the braid. Iteration 2 of the 09:29 run reduced poses with a hidden section from 55 to zero in [118 samples](web/_review/ribbon-0929/visibility.csv). All 30,040 rear edge comparisons still pass.
-- [x] Preserve the [gold trim](web/_review/hem-0954/motion.webp) through the left turn. Iteration 3 of the 09:54 run increased minimum projected trim width from 2.69 to 4.38 source px and cut maximum seam reversal from 21.76 to 4.85 px in [118 samples](web/_review/hem-0954/seam.csv). All 30,040 rear edge comparisons still pass.
-- [x] Tuck the [short point above the seam](web/_review/point-1019/point.webp). Iteration 4 of the 10:19 run moved it from 8 px outside to at least 5 px inside the rear edge across 15 held left stops. At 200 ms in Shake head it moved from 12 px outside to 4 px inside. See the [118 samples](web/_review/point-1019/clearance.csv).
-- [~] Confirm [normal zoom](web/_review/point-1019/scale.webp) and [half-speed playback](web/_review/point-1019/play.webp) in Chromium. The comparisons use offscreen ANGLE. In **Left turn · Ribbon** on [the turn check page](web/tests/turn.html), compare the +12° roll row, Look around at 480 ms and Shake head at 160–240 ms. Watch the longer free end below the seam as the point passes inside the hair.
+## Current priorities (set by the project lead 2026-12-15 10:45, user feedback)
+The left-turn back-hair bulge round (09:04 to 10:35, ea27b0e..2b61321) is done and confirmed in Chromium; keep it.
+User: "the bow looks a bit unnatural." This round is the Bow motion only. (Next round, not now: "when she moves, it looks like she has no chest", i.e. torso volume. Do not start it here.)
+Lead's reading of the current Bow (web/_snaps/motion_Bow_*.png): the upper body is squashed downward, so she seems to shrink and sink rather than fold forward. What a front-view bow shows, and how 2D puppet rigs usually do it (Live2D: whole body in a warp deformer driven by a body-Y/forward-lean parameter, head and arms nested under it, with time offsets):
+- the pivot is the waist; hips, skirt and legs stay put;
+- the chest tilts toward the camera: choker-to-waist distance shortens (foreshortening), the collar ruffles and chest bow are seen more from above, shoulders come forward and slightly inward;
+- the head lowers more than the chest and comes slightly toward the camera (a few percent larger), so more of the crown and parting shows; eyes close; neck is hidden by the chin;
+- loose front hair and the braid hang forward under gravity, away from the body, and swing back late on the way up;
+- timing: ease in, short hold, slower return than descent, a slight overshoot settle; head leads slightly on the way down and returns last.
+1. Rebuild the bow pose with that geometry: a waist-pivot forward lean for the torso (vertical foreshortening growing toward the shoulders, not a uniform squash), head lowering plus a small scale-up, shoulders forward. No visible shrinking of the whole figure.
+2. Use ART-13 (see ART_REQUESTS.md): `bow_hands_front.png` and `bow_deep_attempt.png` show closed eyes, a lowered head and both hands clasped in front of the skirt. Nano Banana 3 would not draw the torso folding, so the torso foreshortening is yours to do procedurally; take the head/eyes and the hand clasp from the paintings if they help. The clasped hands are optional: do it if the arm rig can reach it cleanly, otherwise keep arms hanging and slightly forward.
+3. Hair and braid drape forward during the bow and settle after.
+4. Show it: frame strips of Bow at the same times as the snap (0.25, 0.60, 1.00, 1.50, 2.10 s) before and after, plus a side-by-side at the deepest frame.
+5. Keep all earlier work (down-right eyes, left-turn hair, ART-11, ear reveal, motion timings of other motions). Leave director.js and backdrop.js alone.
 
 ## A. Artwork (human-side pipeline, Nano Banana 3 → parts → manifest)
 - [x] A1 Head angle grid. Iteration 2 (08:54 run) fitted all eight painted views from 2026-12-13 (`src/head_raw/hv_01..08.png`, about 20° yaw / 15° pitch) to a shared moving contour and reversed the left-facing `yawRDown` skin in memory. Maximum nose error was 0.62 source px and neck separation was 0.83 px. Recheck the [four-way blends](web/_review/head-0854/blends.png) and thin jaw edge on [downward diagonals](web/_review/head-0854/diagonals.png) in Chromium.
