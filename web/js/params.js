@@ -28,22 +28,23 @@ export function torsoBend(p) {
     const height = Math.max(0,waist-y);
     const dip = height*stretch;
     if (!depth || !height) return dip;
-    // Stop bending at the base of the neck. Carry the central ruffles
-    // a little lower than the shoulder seams as they come forward.
-    const h = Math.min(height/755,1);
-    const bib = (1-smooth(65,290,Math.abs(dx)))*smooth(745,920,y)*(1-smooth(880,1210,y));
+    // Finish the bend at the shoulder line (y=780). The collar recedes
+    // behind the chin while the bib rolls forward already at the brooch
+    // (y=835). Delaying this until the lower ruffles buries the stone.
+    const h = Math.min(height/720,1);
+    const bib = (1-smooth(65,290,Math.abs(dx)))*smooth(745,855,y)*(1-smooth(880,1210,y));
     // The sleeve cap is rigid above its joint at y=900. Match that
     // shallower slope at the outer ends of the collarbones.
     const cap = smooth(160,280,Math.abs(dx))*clamp((900-y)/130);
     // Finish rolling the seam up only below the jaw-to-neck blend.
     const rise = 32 + 13*clamp((y-718)/52);
-    return dip + bend*(110*h*h + 21*bib - rise*cap);
+    return dip + bend*(100*h*h + 24*bib - rise*cap);
   }
   // Release the duplicate neck on the face texture before the chin
   // starts to cross the lace. The hanging hair follows the same pivot.
   const jawCut = smooth(0,.09,drape);
   const travel = Math.max(0,drape-.09);
-  const tuck = 143*travel*travel/(travel+.08);
+  const tuck = 140*travel*travel/(travel+.08);
   return {depth,approach:.065*depth,drop,tuck,jawCut,drape,stretch};
 }
 

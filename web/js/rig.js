@@ -444,10 +444,11 @@ export class Rig {
         dx *= 1+depth*(.055-.11*shoulder)*(1-smooth(900,1448,y));
       }
       if (depth && kind==='bow') {
-        // The brooch sits on top of the ruffles. Tip it as one piece,
-        // then ease the free tails back to the cloth.
+        // Tip the brooch as one piece. The loose tails hang between
+        // its plane and the bib. Pulling them flush halfway down
+        // pinches the two chains and flattens the hanging crystal.
         const gem = drop(835,0,wy) - mix(stretch,.17,depth)*(y-835);
-        y += mix(gem,drop(y,x-wx,wy),smooth(40,146,Math.abs(y-835)));
+        y += mix(gem,drop(y,x-wx,wy),.55*smooth(875,1056,y));
       } else y += drop(y,x-wx,wy);
       const weight = 1 - smooth(wy, 2500, y);
       const c = Math.cos(lean*weight), s = Math.sin(lean*weight);

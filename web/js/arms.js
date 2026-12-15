@@ -180,7 +180,13 @@ function fitElbow(upper, fore, shoulder, wrist) {
 // so that recombining the two textures still gives the original neutral art.
 function splitSleeve(upper, fore, [cx,cy], dx, dy, radius) {
   const a = upper.pixels, b = fore.pixels;
+  // Bow swings the curl away from the left shoulder. Here the forearm
+  // crop starts with bare chiffon *behind* the embroidered flounce.
+  // Use the upper drawing through the last scallop, then crossfade in
+  // the matching folds before transferring the rest of the puff.
+  const flounce = upper.file==='assets/armL_upper.png' && fore.file==='assets/armL_fore.png';
   for (let y=Math.max(upper.y,fore.y); y<Math.min(upper.y+upper.h,fore.y+fore.h); y++) {
+    const lace = flounce ? 1-smooth(1204,1224,y) : 0;
     for (let x=Math.max(upper.x,fore.x); x<Math.min(upper.x+upper.w,fore.x+fore.w); x++) {
       const i = pixel(upper,x,y), j = pixel(fore,x,y);
       const alpha = b[j+3]/255;
@@ -189,8 +195,12 @@ function splitSleeve(upper, fore, [cx,cy], dx, dy, radius) {
       const keep = smooth(-4,4,Math.max(along-gatherInset-3,radius+14-Math.hypot(x-cx,y-cy)));
       if (keep === 1) continue;
       const moved = alpha*(1-keep)/(1-alpha*keep);
-      const under = a[i+3]/255*(1-moved);
-      for (let k=0;k<3;k++) a[i+k] = (a[i+k]*under+b[j+k]*moved)/(under+moved);
+      const coverage = a[i+3]/255;
+      const under = coverage*(1-moved);
+      // Reverse the draw order only where the two paintings overlap.
+      // The combined alpha, including the translucent rim, stays fixed.
+      const shared = lace*coverage*moved;
+      for (let k=0;k<3;k++) a[i+k] = (a[i+k]*(under+shared)+b[j+k]*(moved-shared))/(under+moved);
       a[i+3] = 255*(under+moved);
       b[j+3] *= keep;
     }

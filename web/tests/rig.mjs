@@ -580,6 +580,28 @@ for (const {joints:[shoulder,elbow,wrist],layers:[upper,fore,hand]} of rig.armSe
   // No second ruffle rotating about the elbow.
   assert.ok(!fore.pixels.subarray(0,(1300-fore.y)*fore.w*4).some((a,i)=>i%4===3 && a>127));
 }
+// The hanging curl uncovers this embroidery during Bow. Both PNGs
+// contain opaque paint here, so joint coverage alone misses the cut.
+function checkSleeveTrim() {
+  const {armL_upper:upper,armL_fore:fore} = layers;
+  const lace = pixels(upper), puff = pixels(fore);
+  let protectedPixels = 0, rim = 0;
+  for (let y=fore.y;y<1224;y++) for (let x=upper.x;x<fore.x+fore.w;x++) {
+    const i = 4*((y-upper.y)*upper.w+x-upper.x);
+    const j = 4*((y-fore.y)*fore.w+x-fore.x);
+    const a = lace[i+3], b = puff[j+3];
+    if (!b) continue;
+    assert.equal(fore.pixels[j+3],0,'puff still rotates above the gather');
+    assert.equal(upper.pixels[i+3],Math.round(a+b*(1-a/255)),'flounce alpha changed');
+    if (a>0 && a<255) rim++;
+    if (y>=1200 || a!==255 || b<240 || puff[j]-lace[i]<50) continue;
+    for (let c=0;c<3;c++) assert.equal(upper.pixels[i+c],lace[i+c],'chiffon over embroidery');
+    protectedPixels++;
+  }
+  assert.ok(protectedPixels>8000 && rim>200);
+}
+checkSleeveTrim();
+
 for (const bow of [.2,1]) for (const arm of [0,17,35]) for (const elbow of [0,10,21,32,42]) {
   rig.update({...neutral,armL:arm,armR:arm,elbowL:elbow,elbowR:elbow,wristL:7,wristR:-7,
     breath:1,bodyAngleX:10,bodyAngleZ:-8,bow,lift:70},{});
@@ -1487,6 +1509,7 @@ function checkBow() {
   const sim = new Springs(rig.layers);
   actor.play('Bow');
   let peak = 0, lag = 0, bend = 0, tip = 0, gap = 0, lastNose = 509;
+  let clearance = Infinity, ribbonScale = 1;
   const frames = [];
   for (let i=0;i<=288;i++) {
     const dt = i ? 1/120 : 0;
@@ -1505,6 +1528,14 @@ function checkBow() {
     assert.ok(Math.abs(nose-lastNose)<38,'Bow rushes through the fold at '+i/120);
     lastNose = nose;
     peak = Math.max(peak,dip);
+    // The jaw can overlap the gold setting, but the blue starts at
+    // (843,797). Follow the crystal and both tails through spring lag.
+    const chin = projectedY(layers.face,839,642);
+    clearance = Math.min(clearance,projectedY(gem,843,797)-chin);
+    for (const x of [732,843,950]) for (let y=880;y<=990;y+=10) {
+      const height = projectedY(gem,x,y+20)-projectedY(gem,x,y);
+      ribbonScale = Math.min(ribbonScale,height/20);
+    }
     if (rig.jawCut) {
       const [x,y,left,right] = rig.bowShadow;
       near(x,projectedX(layers.face,839,642),.01);
@@ -1533,7 +1564,6 @@ function checkBow() {
       const noseDrop = projectedY(layers.face,840,500)-500;
       near(noseDrop-neckDrop,183,6);
       assert.equal(p.angleY,12);
-      const chin = projectedY(layers.face,839,642);
       const lace = projectedY(layers.choker,842,690);
       assert.ok(chin>lace+40 && chin<835+dip,'chin must cover the lace and clear the gem center');
       const draws = traceDraw(rig,p);
@@ -1596,6 +1626,10 @@ function checkBow() {
     }
   }
   assert.ok(tip-bend>=5 && tip-bend<=12 && lag>20 && lag<30 && gap<1);
+  assert.ok(clearance>4,'chin covers the stone');
+  assert.ok(ribbonScale>.54,'pinched chest ribbon');
+  console.log('Bow stone clearance '+clearance.toFixed(2)+' px, minimum ribbon height '+
+    (100*ribbonScale).toFixed(1)+'%.');
   console.log('Bow chest drop '+peak.toFixed(1)+' px, braid lag '+lag.toFixed(1)+
     ' px, tip peak '+Math.round((tip-bend)*1000/120)+' ms after bend, tie gap '+gap.toFixed(2)+' px.');
 
