@@ -1799,6 +1799,7 @@ function checkTorsoTurns() {
     const folds = (travel(715,1085)+travel(955,1085))/2;
     const middle = edges(554,1110,1085);
     const turn = a/15;
+    near(rig.bodiceTurn,turn);
     near(folds-middle,45.6*turn,1.5);
     near(travel(835,1085)-middle,49*turn,2);
     near(travel(835,1175)-edges(585,1079,1175),62*turn,3);
@@ -1858,8 +1859,24 @@ function checkTorsoTurns() {
   for (const [motion,dir] of [['Peace',1],['Idea',-1]]) {
     actor.reset();
     actor.play(motion);
-    rig.update(actor.frame(defaults,manual,null,.8),{});
+    const frame = actor.frame(defaults,manual,null,.8);
+    rig.update(frame,{});
     assert.ok(rig.torsoViews.find(l=>l.torsoView===dir).opacity[0]>.5);
+    traceDraw(rig,frame);
+  }
+  // A missing ART-01 patch must leave the base lit. During a fold the
+  // upright light fades independently of the painted view weight.
+  const missing = syntheticRig([]);
+  missing.dropView(missing.torsoViews[0]);
+  for (const bodyAngleX of [-8,9]) {
+    for (const [bow,gain] of [[0,1],[.2,1],[1.08,.5],[1.96,0]]) {
+      const pose = {...neutral,bodyAngleX,bodyAngleZ:8,breath:1,bow};
+      missing.update(pose,{});
+      near(missing.bodiceTurn,bodyAngleX/15*gain);
+      const drawn = traceDraw(missing,pose);
+      assert.ok(drawn.includes(missing.byName.torso));
+      assert.equal(drawn.includes(missing.torsoViews[0]),bodyAngleX>0);
+    }
   }
   rig.update(neutral,{});
   console.log(samples+' combined torso turns passed. Neck gap '+seam.toFixed(2)+
@@ -3979,6 +3996,7 @@ checkHeadViews();
 // opacity before its weight is added to the same target used for head views.
 function traceDraw(model,pose) {
   let target=null, additive=false, opacity, bound, image, sum=0;
+  let bodiceTurn=0;
   let mode=0, unit=0, sampler=0, mask, viewport, over;
   const locks = [], fills = [], overlays = [];
   const uploads = new Set();
@@ -4014,6 +4032,7 @@ function traceDraw(model,pose) {
       if (key==='bangs') sampler=n;
     },
     uniform1f(key,n){
+      if (key==='bodiceTurn') bodiceTurn=n;
       if (key==='noseOffset') noseOffset=n;
       if (key==='irisWidthMix') irisWidthMix=n;
       if (key==='earSlide') earSlide=n;
@@ -4046,6 +4065,8 @@ function traceDraw(model,pose) {
     },
     drawElements(_,count,type,offset){
       assert.ok(uploads.has(bound.data),'stale vertices for '+bound.name);
+      const fabric = bound===model.byName.torso || model.torsoViews.includes(bound);
+      near(bodiceTurn,fabric ? model.bodiceTurn : 0);
       assert.deepEqual(cut,bound.cut ?? clearPlane,'expression mask leaked into '+bound.name);
       assert.equal(unit,0);
       if (mode===4) {
@@ -4130,6 +4151,7 @@ function traceDraw(model,pose) {
       draws.push(bound);
     },
     drawArrays(){
+      assert.equal(bodiceTurn,0,'bodice light leaked into a composite');
       if (!draws.length) return; // sky
       if (target==='sum') {
         assert.equal(image,'arm');
@@ -4154,7 +4176,7 @@ function traceDraw(model,pose) {
   const renderer = Object.assign(Object.create(Renderer.prototype),{
     gl,rig:model,targets:['sum','arm'].map(buffer=>({buffer,image:buffer})),
     fringe:{image:'fringe',buffer:'fringe'},
-    u:{handoff:'handoff',faceCut:'faceCut',starCenters:'starCenters',starSweep:'starSweep',
+    u:{bodiceTurn:'bodiceTurn',handoff:'handoff',faceCut:'faceCut',starCenters:'starCenters',starSweep:'starSweep',
       mode:'mode',bangs:'bangs',fringe:'fringe',jawShadow:'jawShadow',noseOffset:'noseOffset',
       earSlide:'earSlide',farLobe:'farLobe',ringCut:'ringCut',jawLeft:'jawLeft',jawRight:'jawRight',
       irisFrame:'irisFrame',irisFit:'irisFit',irisCrop:'irisCrop',irisWidthMix:'irisWidthMix'},

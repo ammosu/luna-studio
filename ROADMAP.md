@@ -19,12 +19,13 @@ Tasks:
 5. Show it: before/after strips for body turn -15/0/+15, a breathing cycle (inhale vs exhale overlay or diff), and Bounce and Cheer at their peak frames; plus an animated comparison.
 6. Keep everything from earlier rounds (Bow, left-turn hair, down-right eyes, ART-11, ear reveal, other motion timings). Keep it tasteful and subtle. Leave director.js and backdrop.js alone.
 
-### Torso progress · 12:33 and 12:54 runs
+### Torso progress · 12:33, 12:54 and 13:14 runs
 
 - [x] 1. [Landmarks](web/_review/volume-1233/landmarks.csv) show 53.0 / 52.8 source px of center travel relative to the seams at −15° / +15°. Vertical separation was zero during breathing, Bounce and Cheer. Deep Bow already had 7.7 px at the center.
 - [x] 2. The 12:54 [turns](web/_review/volume-1254/turns.webp) carry the folds 45.8 / 45.5 source px ahead of the side seams at −15° / +15° and the lower lace center 65.7 / 65.3 px. Mean absolute error against [ART-01](web/_review/volume-1233/art01.csv) fell from 15.51 to 1.74 px across [24 measurements](web/_review/volume-1254/profile.csv) through the upper crossing. The twist fades out above the skirt.
 - [x] 3. [Full inhale](web/_review/volume-1233/breath.webp) lifts the folds 9.54 px relative to the seams and widens their spacing 5.27 px. [Bounce and Cheer](web/_review/volume-1233/lag.webp) now have a damped response about 50 ms after lift peaks.
-- [ ] 4. Check [turn playback](web/_review/volume-1254/play.webp) and [Peace and Idea](web/_review/volume-1254/gestures.webp) in Chromium at fit zoom. The painted sheen on the navy panel still follows the fabric. Try shifting the sheen and lower shadow only if the difference reads at the gesture angles of +9° and −8°.
+- [x] 4. The 13:14 [fit comparison](web/_review/volume-1314/fit.webp) shows the near satin catching light and the far folds darkening in Peace and Idea. The [shift](web/_review/volume-1314/sweep.csv) fades to zero at center and in deep Bow.
+- [~] Chromium confirmation. Run the [six lighting checks](web/tests/bodice.html) and watch [playback](web/_review/volume-1314/play.webp) at fit zoom. Check the thin silver piping on the far side with [raised sleeves](web/_review/volume-1314/sleeves.webp). The 13:14 comparisons used offscreen ANGLE.
 - [x] 5. Compare [turns](web/_review/volume-1233/turns.webp), [one breath](web/_review/volume-1233/cycle.webp), [lift peaks](web/_review/volume-1233/peaks.webp) and [playback](web/_review/volume-1233/play.webp) from offscreen ANGLE. Confirm in Chromium.
 - [x] 6. Bow retains 6.52 px of blue stone clearance. Head, hair, choker, arm, skirt and leg meshes matched the previous build across 744 motion samples. The 12:54 run also checked [both breath limits](web/_review/volume-1254/fit.webp), [raised sleeves](web/_review/volume-1254/sleeves.webp) and [Bow with lean](web/_review/volume-1254/bow.webp) offscreen.
 

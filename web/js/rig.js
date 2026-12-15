@@ -497,6 +497,8 @@ export class Rig {
     const {depth,approach,drop,tuck,jawCut,stretch} = torsoBend(p);
     const fabric = displacement(swing.torso);
     const inhale = p.breath*(1-depth);
+    // Retire the upright lighting as the chest tips forward in Bow.
+    this.bodiceTurn = turn*(1-depth);
     this.jawCut = jawCut;
     const body = (x, y, kind) => {
       const row = y;

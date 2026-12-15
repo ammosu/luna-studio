@@ -45,6 +45,7 @@ uniform vec4 fringe;
 uniform vec2 jawShadow;
 uniform float jawCut;
 uniform vec4 bowShadow;
+uniform float bodiceTurn;
 uniform vec4 jawLeft;
 uniform vec4 jawRight;
 uniform float noseOffset;
@@ -75,6 +76,10 @@ float shadow(vec2 uv){
     a += w*texture(bangs,uv+vec2(i,j)*(3./512.)).a;
   }
   return a/16.;
+}
+// Broad peaks of the painted satin on either side of the lace.
+float sheen(float x){
+  return 1.-smoothstep(0.,63.,abs(abs(x)-246.));
 }
 void main(){
   if (mode == 3) {
@@ -280,6 +285,23 @@ void main(){
     pixel.rgb = mix(pixel.rgb,vec3(1.,.26,.42)*pixel.a,
                     .48*blush*(1.-smoothstep(.06,1.,length(dp))));
   }
+  if (bodiceTurn != 0.) {
+    // Both ART-01 patches share the base crop. Work relative to the
+    // painted highlights at y=1040, clear of the shoulders and piping.
+    vec2 p = tex*vec2(textureSize(art,0))-vec2(359.,281.);
+    float side = bodiceTurn*clamp(p.x/210.,-1.,1.);
+    float hem = p.y-.0008*p.x*p.x;
+    float panel = smoothstep(-55.,-6.,p.y-.5*max(0.,abs(p.x)-248.))
+                * (1.-smoothstep(87.,127.,hem));
+    // Subtract the resting lobe as its reflection rolls across the
+    // folds. The far panel falls into shade first below the ruffles.
+    float top = 1.-smoothstep(0.,138.,abs(p.y));
+    float shine = sheen(p.x-19.*bodiceTurn);
+    float light = top*(.46*(shine-sheen(p.x))-.18*side*shine)-.15*side;
+    light -= .10*side*side*smoothstep(20.,95.,hem);
+    // Taper at ink and white embroidery, preserving premultiplied alpha.
+    pixel.rgb += panel*light*pixel.rgb*(1.-pixel.rgb/max(.001,pixel.a));
+  }
   if (bowShadow.y > 0.) {
     vec2 p = stage-bowShadow.xy;
     float edge = p.x*(p.x<0. ? bowShadow.z : bowShadow.w);
@@ -403,7 +425,7 @@ export class Renderer {
     this.u = {};
     for (const key of ['view','mode','opacity','handoff','maskRect','maskWeight','mouthPatch','faceCut',
       'starCenters','starSweep','pointSize','blush','eyeWhite','bangs','fringe','jawShadow','jawCut','bowShadow','noseOffset',
-        'earSlide','farLobe','ringCut','jawLeft','jawRight','irisFrame','irisFit','irisWidthMix','irisCrop']) {
+        'earSlide','farLobe','ringCut','jawLeft','jawRight','irisFrame','irisFit','irisWidthMix','irisCrop','bodiceTurn']) {
       this.u[key] = gl.getUniformLocation(prog,key);
     }
     gl.uniform1i(this.u.eyeWhite,1);
@@ -734,7 +756,10 @@ export class Renderer {
       if (l===rig.byName.hair_acc) gl.uniform1f(u.farLobe,rig.farLobe);
       const shaded = rig.bowShadow && l.group==='body';
       if (shaded) gl.uniform4f(u.bowShadow,...rig.bowShadow);
+      const bodice = rig.bodiceTurn && (l===rig.byName.torso || l.torsoView);
+      if (bodice) gl.uniform1f(u.bodiceTurn,rig.bodiceTurn);
       this.drawMesh(l);
+      if (bodice) gl.uniform1f(u.bodiceTurn,0);
       if (shaded) gl.uniform4f(u.bowShadow,0,0,0,0);
       if (l.group==='head' || l===rig.byName.hair_acc) gl.uniform1f(u.farLobe,0);
       if (l.group==='head') gl.uniform1i(u.mode,0);

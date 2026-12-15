@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<base href="../">
+<title>Luna · Bodice lighting checks</title>
+<style>
+  body { margin: 16px; background: #111120; color: white; font: 14px system-ui }
+  header { margin-bottom: 12px }
+  output { margin-left: 12px; color: #8cdeed }
+  main { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit,minmax(min(100%, 384px),384px)) }
+  figure { margin: 0 }
+  figure canvas { width: 100%; display: block; margin-top: 4px }
+  #stage { position: absolute; left: -10000px }
+</style>
+<header>
+  <strong>Bodice at fit zoom</strong> · Painted light above, turn lighting below
+  <output>Loading…</output>
+</header>
+<canvas id="stage"></canvas>
+<main></main>
+<script type="module" src="tests/bodice.js"></script>
+</html>
