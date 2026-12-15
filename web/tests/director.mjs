@@ -43,11 +43,14 @@ const idle = { expression:'Normal', motion:null, talking:false };
   assert.ok(out === null || out.zoom < 1.1);
 }
 
-// Arm and body motions stay wide even during a new expression; head motions get a medium shot.
+// Gestures get the upper-body shot even during a new expression, the hop
+// stays wide for the feet, and head motions get a medium shot.
 {
   const d = new Director();
   const out = run(d, 1.5, true, { expression:'Smile', motion:'Peace', talking:false });
-  assert.ok(out === null || out.zoom < 1.01, 'hands stay in frame');
+  assert.ok(Math.abs(out.zoom - shots.upper.zoom) < .05, 'gesture framing ' + out.zoom);
+  const hop = run(new Director(), 1.5, true, { ...idle, motion:'Bounce' });
+  assert.ok(hop === null || hop.zoom < 1.01, 'feet stay in frame');
   const nod = run(new Director(), 2, true, { ...idle, motion:'Nod' });
   assert.ok(Math.abs(nod.zoom - shots.medium.zoom) < .05);
 }
