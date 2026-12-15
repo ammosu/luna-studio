@@ -1838,9 +1838,25 @@ function checkRearSilhouette(parts) {
 // in its rolled frame. The short flap beside it must not count as a bridge.
 function checkRibbonTurn({hair_ribbon:ribbon,hair_braid:braid,hair_acc:acc,hair_front_L:loop}) {
   let count=0, minimum=Infinity, widest=0;
+  let reversal=-Infinity, trim=Infinity, tilt=0;
   function inspect(p,swing,label) {
     rig.update(p,swing);
     checkTriangles(ribbon,'ribbon',label);
+    // The panel can stay visible while the gold diagonal folds back
+    // on itself. Compare the notch, lower corner and tip in head space.
+    const [a,b]=projected(ribbon,1186,470), [x,y]=projected(ribbon,1148,540);
+    const [u,v]=projected(ribbon,1193,581);
+    const roll=p.angleZ*Math.PI/180;
+    const drift=(x-a)*Math.cos(roll)+(y-b)*Math.sin(roll);
+    const angle=Math.atan2(u-x,v-y)*180/Math.PI+p.angleZ;
+    // Project the eight painted gold pixels on row 485 perpendicular
+    // to the seam. Measuring along the row would count shear as width.
+    const [i,j]=projected(ribbon,1175,485), [k,l]=projected(ribbon,1183,485);
+    const gold=((k-i)*(y-b)-(l-j)*(x-a))/Math.hypot(x-a,y-b);
+    assert.ok(drift<7 && gold>4 && angle<63,'ribbon fold at '+[label,drift,gold,angle]);
+    reversal=Math.max(reversal,drift);
+    trim=Math.min(trim,gold);
+    tilt=Math.max(tilt,angle);
     const top=Math.ceil(projectedY(ribbon,1150,375));
     const bottom=Math.floor(projectedY(ribbon,1163,530));
     const height=bottom-top+1, width=320;
@@ -1890,6 +1906,8 @@ function checkRibbonTurn({hair_ribbon:ribbon,hair_braid:braid,hair_acc:acc,hair_
   rig.update(neutral,{});
   console.log(count+' ribbon poses passed. Minimum visible width '+minimum+
     ' px, widest temple loop stroke '+widest.toFixed(1)+' px.');
+  console.log('Gold seam minimum width '+trim.toFixed(2)+' px, maximum reversal '+
+    reversal.toFixed(2)+' px, tip angle '+tilt.toFixed(2)+' degrees.');
 }
 
 // Sample the visible paint between the ear and shoulder every ten rows.

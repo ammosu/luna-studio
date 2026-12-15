@@ -3,7 +3,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <base href="../">
-<title>Luna · Downward turn check</title>
+<title>Luna · Head turn checks</title>
 <style>
   body { margin: 12px; background: #111120; color: #fff; font: 14px system-ui }
   header { display: flex; align-items: center; gap: 16px; flex-wrap: wrap }
@@ -11,15 +11,17 @@
   main { display: grid; gap: 6px; margin-top: 10px; grid-template-columns: repeat(3,1fr);
     max-width: min(1680px, max(720px, 80vh - 120px)); margin-inline: auto }
   main.strip { max-width: min(1680px, 140vh); grid-template-columns: repeat(2,1fr) }
+  main.ribbon { max-width: 1680px }
   figure { margin: 0; min-width: 0 }
   figure canvas { width: 100%; display: block }
   #stage { position: absolute; left: -10000px; width: 560px; height: 700px }
   @media (max-width: 640px) { main,main.strip { grid-template-columns: 1fr } }
 </style>
 <header>
-  <strong>Downward turn</strong>
+  <strong>Head turns</strong>
   <button disabled id="grid">Face grid</button>
   <button disabled id="strip">Eye sweep</button>
+  <button disabled id="ribbon">Left turn · Ribbon</button>
   <label><input type="checkbox" id="up" disabled> Look up</label>
   <label><input type="checkbox" id="guides" disabled> 70 px guides</label>
   <output>Loading…</output>

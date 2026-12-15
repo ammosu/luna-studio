@@ -4,6 +4,7 @@ import { Rig } from '../js/rig.js';
 import { Renderer } from '../js/renderer.js';
 import { Animator } from '../js/motions.js';
 import { defaults } from '../js/params.js';
+import { ribbonPoses } from './ribbon-poses.js';
 
 const status = document.querySelector('output');
 const sheet = document.querySelector('main');
@@ -40,26 +41,36 @@ async function start() {
   rig.update(neutral,{});
   renderer.draw(neutral);
   // Use the same scale throughout, including when the viewport changes.
-  renderer.shot = {aim:1,x:840,y:650,zoom:1/renderer.cssScale};
-  function show(strip) {
+  let mode;
+  function show(view) {
+    mode = view;
+    const strip = mode==='strip', ribbon = mode==='ribbon';
+    up.disabled = ribbon;
+    renderer.shot = {aim:1,x:ribbon ? 1060 : 840,y:ribbon ? 480 : 650,zoom:1/renderer.cssScale};
     sheet.replaceChildren();
     sheet.classList.toggle('strip',strip);
-    const yaws = strip ? [-12,-8,-6,-4,-2,0,2,4.5,6,8,10,12] : [0,6,12];
-    for (const angleX of yaws) for (const angleY of strip ? [12] : [0,6,12]) {
-      const pose = {...neutral,angleX,angleY,eyeBallY:up.checked ? -1 : 0};
-      rig.update(pose,{});
+    sheet.classList.toggle('ribbon',ribbon);
+    function tile(label,pose,offsets={}) {
+      rig.update(pose,offsets);
       renderer.draw(pose);
       const figure = document.createElement('figure');
-      figure.append(`Yaw ${angleX}°   ·   Pitch ${angleY}°`,copyCrop(stage,strip));
+      figure.append(label,copyCrop(stage,strip));
       sheet.append(figure);
+    }
+    if (ribbon) {
+      for (const frame of ribbonPoses(rig)) tile(...frame);
+    } else {
+      const yaws = strip ? [-12,-8,-6,-4,-2,0,2,4.5,6,8,10,12] : [0,6,12];
+      for (const angleX of yaws) for (const angleY of strip ? [12] : [0,6,12]) {
+        tile(`Yaw ${angleX}°   ·   Pitch ${angleY}°`,{...neutral,angleX,angleY,eyeBallY:up.checked ? -1 : 0});
+      }
     }
     const error = renderer.gl.getError();
     status.textContent = error ? `WebGL error ${error}` : `${sheet.childElementCount} poses`;
   }
-  document.querySelector('#grid').onclick = ()=>show(false);
-  document.querySelector('#strip').onclick = ()=>show(true);
-  up.onchange = guides.onchange = ()=>show(sheet.classList.contains('strip'));
+  for (const id of ['grid','strip','ribbon']) document.querySelector('#'+id).onclick = ()=>show(id);
+  up.onchange = guides.onchange = ()=>show(mode);
   for (const control of document.querySelectorAll('button,input')) control.disabled = false;
-  show(false);
+  show('grid');
 }
 start().catch(error=>{ status.textContent = error.message; });

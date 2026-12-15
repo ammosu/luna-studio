@@ -223,6 +223,10 @@ At load time `js/split.js` transfers the strands behind the [temple loop](./_rev
 
 ### Rear hair during a turn
 
+Open [the head turn checks](./tests/turn.html) through the local server and choose **Left turn · Ribbon**. The first nine tiles hold yaw at −12° with roll and pitch at −12°, 0° and +12°. The last two rows show [Look around and Shake head](./_review/hem-0954/motion.webp) with live springs stepped every 20 ms. Compare the middle tiles at 480 ms and 200 ms. The gold seam should remain visible below the ear and the outer strand should stay tucked behind the ribbon. Turning on guides repeats the same samples.
+
+The [seam measurements](./_review/hem-0954/seam.csv) track the notch at (1186,470), the lower corner at (1148,540) and the tip at (1193,581). Positive drift means the lower corner has moved to the right of the notch after removing head roll. Width is the projection of the eight gold pixels at x=1175–1182 on row 485 perpendicular to the seam. The tip angle runs from downward toward screen right, relative to the head. Lengths use source pixels and angles use degrees.
+
 With automatic motion and springs off, hold **Pitch** at 0° and [sweep Yaw left](./_review/ribbon-0929/ribbon.webp). The short flap slips behind the plait. The long ribbon should stay visible from the star to the gold trim while the outer gold strand stays inside its centered outline. Compare [both turns](./_review/ribbon-0929/turns.webp) with the chin raised and lowered. Restore springs and try [Look around and Shake head](./_review/ribbon-0929/play.webp).
 
 The [visibility table](./_review/ribbon-0929/visibility.csv) follows the long ribbon between the projected heights of (1150,375) and (1163,530). The rig test excludes the short flap, braid and accessory paint at an alpha threshold of 127. Each pose records the number of rows tested, rows with no visible ribbon, the smallest uninterrupted width across those rows and the distance between (454,465) and (466,465) on the [opposite curl](./_review/ribbon-0929/loop.webp). Widths are in source pixels. Moving samples use 20 ms steps and include yaw at or below −7°.

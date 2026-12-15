@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { Animator } from '../js/motions.js';
 import { defaults, panels } from '../js/params.js';
+import { ribbonPoses } from './ribbon-poses.js';
 
 // Exercise the injected clock and tab lookup without launching Chromium.
 const animator = new Animator();
@@ -68,3 +69,20 @@ assert.ok(Math.abs(pose.lift - 79) < 1e-6);
 assert.equal(snap.frame(560).playing, false);
 assert.equal(pose.lift, 0);
 console.log('Passed snapshot tab discovery, isolated slider poses and motion clock checks.');
+
+// The browser comparison must replay exactly the same samples when
+// guides are toggled. Check the spring at both marked reversals.
+const reviewRig = {layers:[{name:'hair_ribbon',z:36.5}]};
+const frames = [...ribbonPoses(reviewRig)];
+assert.equal(frames.length,15);
+assert.deepEqual(frames,[...ribbonPoses(reviewRig)]);
+for (const [i,[,p,s]] of frames.slice(0,9).entries()) {
+  assert.deepEqual([p.angleX,p.angleY,p.angleZ],[-12,12*(i%3-1),12*(Math.floor(i/3)-1)]);
+  assert.deepEqual(s,{});
+}
+for (const [index,time,yaw,offset] of [[10,480,-11.992,6.91],[13,200,-10,19.24]]) {
+  const [label,p,s] = frames[index];
+  assert.ok(label.endsWith(time+' ms'));
+  assert.ok(Math.abs(p.angleX-yaw)<.01 && Math.abs(s.hair_ribbon.x-offset)<.1);
+}
+console.log('Passed ribbon review poses, motion times and repeatability.');
