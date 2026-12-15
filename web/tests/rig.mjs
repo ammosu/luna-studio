@@ -1709,6 +1709,7 @@ function checkSplitParts() {
   checkBackInset(parts,order,at);
   checkRearSilhouette(parts);
   checkVisibleHair(parts);
+  checkRibbonTurn(parts);
   // The upper plait used to restart at a hard horizontal edge under
   // the earring. Only the jewel needs to ride over the braid there.
   for (const [x,y] of [[1060,635],[1060,725],[1090,840]]) {
@@ -1830,6 +1831,65 @@ function checkRearSilhouette(parts) {
   }
   rig.update(neutral,{});
   console.log(count+' rear hair row comparisons passed across both turns.');
+}
+
+// The tail can sit inside the rear silhouette and still disappear behind
+// the braid. Follow the long panel from under the star to the gold seam
+// in its rolled frame. The short flap beside it must not count as a bridge.
+function checkRibbonTurn({hair_ribbon:ribbon,hair_braid:braid,hair_acc:acc,hair_front_L:loop}) {
+  let count=0, minimum=Infinity, widest=0;
+  function inspect(p,swing,label) {
+    rig.update(p,swing);
+    checkTriangles(ribbon,'ribbon',label);
+    const top=Math.ceil(projectedY(ribbon,1150,375));
+    const bottom=Math.floor(projectedY(ribbon,1163,530));
+    const height=bottom-top+1, width=320;
+    assert.ok(height>120,'ribbon collapsed at '+label);
+    const mask=new Uint8Array(width*height);
+    for (const l of [ribbon,braid,acc]) raster(l,945,top,width,height,(i,j)=>{
+      if (l.pixels[j+3]<=127) return;
+      if (l===ribbon) {
+        const x=l.x+j/4%l.w, y=l.y+Math.floor(j/4/l.w);
+        // Follow the diagonal gap between the two painted tails.
+        if (x<1126+.08*(y-360)) return;
+      }
+      mask[i]=Number(l===ribbon);
+    });
+    let narrowest=width;
+    for (let row=0;row<height;row++) {
+      let span=0, best=0;
+      for (let x=0;x<width;x++) {
+        span=mask[row*width+x] ? span+1 : 0;
+        best=Math.max(best,span);
+      }
+      narrowest=Math.min(narrowest,best);
+    }
+    assert.ok(narrowest>=5,'lost long ribbon at '+[label,narrowest]);
+    minimum=Math.min(minimum,narrowest);
+    count++;
+  }
+  for (const angleY of [-20,-12,0,6,12]) for (const angleZ of [-12,0,12]) {
+    for (const angleX of [-8,-10,-11,-12]) {
+      inspect({...neutral,angleX,angleY,angleZ},{},[angleX,angleY,angleZ]);
+      // Opposite the ribbon the painted loop is 12 px wide at its bend.
+      const [x,y]=projected(loop,454,465), [u,v]=projected(loop,466,465);
+      widest=Math.max(widest,Math.hypot(u-x,v-y));
+    }
+  }
+  assert.ok(widest<18,'temple loop swelled to '+widest);
+  for (const name of ['Shake head','Look around']) {
+    const actor=new Animator(rig.armSets,()=>.5), physics=new Springs(rig.layers);
+    actor.play(name);
+    for (let ms=0;ms<=1250;ms+=20) {
+      const dt=ms ? .02 : 0;
+      const p=actor.frame(defaults,manual,null,dt);
+      const swing=physics.frame(p,actor.time,dt);
+      if (p.angleX<=-7) inspect(p,swing,[name,ms]);
+    }
+  }
+  rig.update(neutral,{});
+  console.log(count+' ribbon poses passed. Minimum visible width '+minimum+
+    ' px, widest temple loop stroke '+widest.toFixed(1)+' px.');
 }
 
 // Sample the visible paint between the ear and shoulder every ten rows.

@@ -233,9 +233,14 @@ function loopDrape(x,y,[yaw,pitch]) {
   if (yaw>0) return yaw*loop*(21+7*pitch);
   const lock = smooth(483,514,x)*(1-smooth(536,602,x))
     *smooth(255,395,y)*(1-smooth(463,568,y));
-  const start = 476-44*clamp((y-399)/82);
-  const narrow = smooth(start,start+50,x)*clamp((604-x)/87)*smooth(353,429,y)*(1-smooth(485,585,y));
-  return -25*yaw*loop + smooth(0,-1,yaw)*((32-14*smooth(0,1,pitch))*narrow+6*lock);
+  // Gather the inner lock first, then carry both edges of the loop
+  // together. Pulling on just the inside doubled the stroke at y=465
+  // and left too much hair opposite the exposed ribbon on a lift.
+  const start = 476-37*clamp((y-399)/82);
+  const across = mix(smooth(start,start+56,x),1,smooth(388,500,y));
+  const narrow = across*clamp((604-x)/105)*smooth(353,429,y)*(1-smooth(505,600,y));
+  const gather = 42+5*smooth(0,-20/12,pitch)-18*smooth(0,1,pitch);
+  return -4*yaw*loop + smooth(0,-1,yaw)*(gather*narrow+6*lock);
 }
 
 // The hanging strand passes behind the ear in ART-02, 07 and 09.
@@ -330,13 +335,17 @@ function bake(layer,pivot) {
       } else if (layer.longCurl) {
         dx = hangingCurl(layer,x,y,dx,axes)+loopDrape(x,y,axes);
       } else if (layer.name==='hair_ribbon' && axes[0]<0) {
-        // The ribbon turns edge-on behind the braid. Unfold the free
-        // end around the painted tip (1193,581) so it retains its width.
+        // Turn the long tail edge-on beside the plait. Project its
+        // width separately from the inward bend so the gold trim
+        // stays connected even when the short flap passes behind it.
+        // Release both around the painted tip at (1193,581).
         const [yaw,pitch] = axes;
-        const edge = .82*(x-1193)*(1-smooth(454,524,y));
-        const bend = (105+5*smooth(0,-20/12,pitch))*(1-smooth(449,581,y));
-        dx += yaw*smooth(266,405,y)*(edge+bend)*(1-.36*smooth(0,1,pitch));
-        dy -= .37*yaw*Math.min(1193-x,50)*smooth(456,540,y);
+        const dip = smooth(0,1,pitch);
+        const fold = 83+3*smooth(0,-20/12,pitch)-18*dip;
+        const edge = (.88-.15*dip)*(x-1193)*(1-smooth(456,568,y));
+        const bend = fold*(1-smooth(452,581,y));
+        dx += yaw*smooth(266,389,y)*(edge+bend);
+        dy -= .27*yaw*Math.min(1193-x,50)*smooth(448,540,y);
       }
       // The inner edge of the same short lock occurs on all five
       // crops. Gather it away from the wing without pulling its root.

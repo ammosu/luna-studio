@@ -223,7 +223,9 @@ At load time `js/split.js` transfers the strands behind the [temple loop](./_rev
 
 ### Rear hair during a turn
 
-With automatic motion and springs off, hold **Pitch** at 0° and [sweep Yaw left](./_review/drape-0904/sweep.webp). The ribbon folds behind the plait and its free tip emerges below the ear. The gold strand stays inside its centered outline. Compare [both turns](./_review/drape-0904/grid.webp) with the chin raised and lowered.
+With automatic motion and springs off, hold **Pitch** at 0° and [sweep Yaw left](./_review/ribbon-0929/ribbon.webp). The short flap slips behind the plait. The long ribbon should stay visible from the star to the gold trim while the outer gold strand stays inside its centered outline. Compare [both turns](./_review/ribbon-0929/turns.webp) with the chin raised and lowered. Restore springs and try [Look around and Shake head](./_review/ribbon-0929/play.webp).
+
+The [visibility table](./_review/ribbon-0929/visibility.csv) follows the long ribbon between the projected heights of (1150,375) and (1163,530). The rig test excludes the short flap, braid and accessory paint at an alpha threshold of 127. Each pose records the number of rows tested, rows with no visible ribbon, the smallest uninterrupted width across those rows and the distance between (454,465) and (466,465) on the [opposite curl](./_review/ribbon-0929/loop.webp). Widths are in source pixels. Moving samples use 20 ms steps and include yaw at or below −7°.
 
 In `js/head-grid.js`, the inner hair still moves against the turn. On a left turn, `rearDrape` keeps the outer strand at the width of the centered pitch pose and draws it slightly inward. Only the rightward keys spread it with `behindRibbon` and `braidSide`. The screen-left loop gathers above the shoulder and its rear strands carry the ART-11 patch. The lower curls resume their independent movement below the shoulders.
 
