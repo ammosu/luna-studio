@@ -3003,9 +3003,58 @@ checkRaisedTurns();
 
 // Sample the silhouette itself on a row 80 px below the flyaway.
 // A fixed canvas row would mistake translation for a change of width.
+function checkBowCrown(cap,alpha) {
+  const actor = new Animator(rig.armSets);
+  actor.play('Bow');
+  const pose = actor.frame(defaults,manual,null,.76);
+  rig.update(pose,{});
+  const [x,y] = projected(layers.hair_front_C,838,92);
+  // ART-13 deep, first visible hair every 40 px across the parting.
+  // Include the fine strand on the left and the plait on the right.
+  const profile = [-30,-71,-96,-122,-139,-146,-141,-148,-141,-126,-102,-67,-11];
+  const scale = 1.065;
+  const line = new Uint8Array(220);
+  let error = 0;
+  for (const [i,target] of profile.entries()) {
+    line.fill(0);
+    const column = x+(40*i-240)*scale;
+    cap.forEach((l,k)=>raster(l,column,y-190,1,line.length,(j,u)=>{
+      if (alpha[k][u+3]>127) line[j]=1;
+    }));
+    const edge = line.indexOf(1);
+    assert.ok(edge>=0,'missing Bow crown at '+column);
+    const dy = (edge-190)/scale;
+    near(dy,target,12);
+    error += Math.abs(dy-target);
+  }
+  assert.ok(error/profile.length<5,'Bow crown outline '+error/profile.length);
+
+  // The cap above the parting is attached to the skull. Measure in
+  // its frame so even an off-center turn must retain both arcs.
+  const marks = [[layers.hair_flyaway,678,44],[layers.hair_back_center,838,17],
+    [layers.hair_back_R,998,59],[layers.hair_braid,998,74]];
+  for (const angleX of [-12,0,12]) for (const bow of [.7,1.3,pose.bow]) {
+    let rest;
+    for (const angleZ of [0,-12,12]) {
+      rig.update({...pose,angleX,angleZ,bow},{});
+      const [cx,cy] = projected(layers.hair_front_C,838,92);
+      const a = angleZ*Math.PI/180, c = Math.cos(a), s = Math.sin(a);
+      const local = marks.flatMap(([layer,u,v])=>{
+        const [px,py] = projected(layer,u,v);
+        return [c*(px-cx)+s*(py-cy),c*(py-cy)-s*(px-cx)];
+      });
+      if (!angleZ) rest = local;
+      else local.forEach((v,i)=>near(v,rest[i],.1));
+      for (const l of cap) checkTriangles(l,'Bow crown',[angleX,angleZ,bow]);
+    }
+  }
+  console.log('Bow crown mean outline error '+(error/profile.length).toFixed(2)+' px across '+profile.length+' columns.');
+}
+
 function checkCrownSweep() {
   const cap = rig.layers.filter(l=>l.group==='hair' && !l.variant && l.y<110);
   const alpha = cap.map(l=>pixels(l));
+  checkBowCrown(cap,alpha);
   const line = new Uint8Array(700);
   let range=0, step=0, count=0;
   for (let angleX=-12;angleX<=12;angleX+=2) {

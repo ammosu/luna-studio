@@ -107,6 +107,12 @@ Above Greet’s 0.2 on the recorded `bow` channel, `torsoBend` in `js/params.js`
 
 The [Bow measurements](./_review/bow-1110/measurements.csv) sample the centered motion every 10 ms. Clearance is the projected height of the blue edge at (843,797) minus that of the chin at (839,642), positive when the stone clears the jaw. Ribbon scale is the smallest fraction of vertical length retained by 20 px strips at x=732, 843 and 950, starting every 10 px from y=880 through 990. Trim error counts samples of the posed upper sleeve before hair occlusion that differ from the upper drawing by more than 20 in any RGB channel. The sample covers source x=424–541 and y=1080–1151 with alpha at least 240.
 
+### Bow crown
+
+Compare [ART-13 and the two renders](./_review/bow-1202/crown.webp) at 0.76 s. Follow the loose strand on the left and the slope above the plait through [playback](./_review/bow-1202/play.webp). Repeat at both roll limits. The [turned holds](./_review/bow-1202/turns.webp) include body turn equal to yaw and body lean at half the roll angle.
+
+`bowCrown` in `js/rig.js` moves the upper hair layers together in head coordinates. The loose strand settles closer to the underlying hair. The adjustment fades out by source row 330. The [profile table](./_review/bow-1202/profile.csv) records the first two consecutive hair pixels in each sampled column, using red minus blue above 20 before WebP encoding. Coordinates are relative to the parting at (840,199) in ART-13 and (545,432) in the unscaled 1078 × 1400 render. Live offsets are divided by the 1.065 head scale and rounded to source pixels. The Node check samples texture alpha at 13 of the same columns.
+
 ### Bow eyelids
 
 Compare the [descent](./_review/bow-1131/fall.webp) and [return](./_review/bow-1131/rise.webp) with the [five full frames](./_review/bow-1131/strip.webp). The [slow replay](./_review/bow-1131/play.webp) follows the face through two short intervals, 0.15–0.41 s and 1.21–1.58 s. Each 10 ms step plays for 70 ms, with a pause between intervals. Watch the tips open together and the blue iris appear below the upper lash. Try [Wink and Sleepy](./_review/bow-1131/expressions.webp) to check each lid independently.

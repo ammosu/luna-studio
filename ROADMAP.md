@@ -28,6 +28,7 @@ Lead's reading of the current Bow (web/_snaps/motion_Bow_*.png): the upper body 
 - [x] Arm poses: wave (3 keyforms), chest, open.
 
 ## B. Rig and runtime (Codex / GPT-6.3 Astra)
+- [x] Bow crown. Iteration 4 (12:02 run) fitted the [upper outline](web/_review/bow-1202/crown.webp) to ART-13 in head coordinates. Mean error fell from 15.55 to 3.57 source px across [53 columns](web/_review/bow-1202/profile.csv). Check [rolled holds](web/_review/bow-1202/turns.webp) and [playback](web/_review/bow-1202/play.webp) in Chromium.
 - [x] Bow eyelids. Iteration 3 (11:31 run) kept both lash tips intact on [descent](web/_review/bow-1131/fall.webp) and [reopening](web/_review/bow-1131/rise.webp). Mean left/right difference in tip rise fell from 2.51 to 0.65 source px over 21 frames. The [deepest pose](web/_review/bow-1131/deep.webp) is unchanged.
 - [x] Bow shoulder and collar. Iteration 2 (11:10 run) restored the [left sleeve embroidery](web/_review/bow-1110/sleeve.webp) and changed the minimum gap above the blue stone from −16.9 to +6.5 source px. Compare the [five times](web/_review/bow-1110/strip.webp), [deepest pose](web/_review/bow-1110/deep.webp) and [close-up](web/_review/bow-1110/detail.webp).
 - [~] Bow playback in Chromium. The 11:31 stills confirm the chin clears the blue stone. At fit zoom check the contact with the gold rim during the hold. Watch the [upper crease](web/_review/bow-1131/play.webp) near 0.28 and 1.30 s, then repeat with [Sleepy and Wink](web/_review/bow-1131/expressions.webp). The new comparisons use offscreen ANGLE.

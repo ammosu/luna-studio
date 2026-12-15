@@ -12,6 +12,22 @@ const rad = Math.PI / 180;
 const sides = ['L', 'R'];
 const roundIrisPitch = .72; // Fraction of the downward pitch range.
 
+// ART-13 deep, relative to the parting at (840,199). The two arcs
+// are still about 70 px above the part at x +/-200. Carry the sides
+// up with the crest and ease the shape out before the temple.
+function bowCrown(x,y,flyaway) {
+  const dx = x-838, d = Math.abs(dx);
+  const side = smooth(36,205,d);
+  const crest = 39*(1-smooth(0,97,y));
+  // The fine strand crosses the left arc. Let it settle onto the
+  // underlying locks as the parting comes toward the viewer.
+  const strand = flyaway ? 24*smooth(22,130,-dx)*(1-smooth(55,175,y)) : 0;
+  const arc = side*(1-smooth(122,330,y));
+  // Keep the inner span at the head's approach scale. Only the
+  // silhouette over the temples flares out past that projection.
+  return [.04*dx*arc*smooth(175,230,d),strand-crest*(1-.62*side)-35*arc];
+}
+
 // Project the chest before applying lean. ART-01's lower lace point moves
 // about 80 px and the top crossing about 60 px, but the drawings also
 // move the waist. Ease the twist out above the skirt and keep the shoulder
@@ -607,12 +623,16 @@ export class Rig {
             const scale = 1+approach*(1-back);
             xx *= scale;
             yy *= scale;
-            // ART-13 shows 140 px above the parting and 162 from
-            // shut lashes to chin. Roll the crown into view and turn
-            // the lower face under it, across all registered crops.
-            yy += depth*(25*smooth(-62,-225,yy)*(1-smooth(485,585,y))
-              - 40*smooth(-590,-730,yy));
+            // ART-13 shows 162 px from shut lashes to chin.
+            yy += depth*25*smooth(-62,-225,yy)*(1-smooth(485,585,y));
             if (hair) {
+              // Project in the skull's frame so roll cannot stretch
+              // one half of the crown and compress the other.
+              if (y<330) {
+                const [u,v] = bowCrown(x,y,name==='hair_flyaway');
+                xx += depth*(c*u-s*v);
+                yy += depth*(s*u+c*v);
+              }
               // Long rear curls remain behind the shoulders. The free
               // front locks hang inside them, over the corset.
               if (l.back) yy -= 270*depth*smooth(530,1790,y);
