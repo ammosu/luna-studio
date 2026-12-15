@@ -33,9 +33,13 @@
   }
 
   window.snap = {
-    begin({group, name, value}) {
+    begin({group, name, value, zoom = 1}) {
       document.getElementById('reset').click();
       for (const button of document.querySelectorAll('[data-auto][aria-pressed=true]')) button.click();
+      // Exercise the studio's actual 25% steps, including the pan reset.
+      for (let i=0;i<Math.abs(zoom-1)*4;i++) {
+        document.getElementById(zoom>1 ? 'in' : 'out').click();
+      }
       // Seed springs at rest and rebase main.js's first performance.now() tick.
       step(0);
       if (group === 'param') slider(name, value);

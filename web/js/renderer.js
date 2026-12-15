@@ -389,15 +389,29 @@ function blendTarget(gl, width, height) {
 }
 
 const fit = .93;
+const figureFit = .925;
 
-// The cinematic camera's shot on top of the fitted view (see director.js).
-export function applyShot(x, y, scale, shot) {
+// The director's medium and close shots are calibrated to the original
+// portrait. Blend the framing in screen space so the head doesn't leave
+// the frame halfway through the longer push in from the shoes.
+export function applyShot(x, y, scale, shot, portraitY = y, portraitScale = scale) {
   if (!shot) return [x,y,scale];
+  if (shot.tight && portraitY !== y) {
+    const wide = scale*(1-shot.tight);
+    const tight = portraitScale*(shot.zoom-1+shot.tight);
+    const s = wide+tight;
+    const aim = shot.aim/shot.tight;
+    return [x+(shot.x-x)*aim*tight/s,
+      (wide*y+tight*(portraitY+(shot.y-portraitY)*aim))/s,s];
+  }
   return [x+(shot.x-x)*shot.aim, y+(shot.y-y)*shot.aim, scale*shot.zoom];
 }
 
 export function viewCenterY(rig, height, scale, zoom) {
   const middle = rig.canvas[1]/2;
+  // Leave the ground fixed in wide shots. Zoom out around the whole
+  // figure and zoom in from the crown.
+  if (rig.byName.legs) return middle/Math.max(1,zoom);
   if (zoom !== 1) return 430 + (middle-430)/zoom;
 
   // The two top vertices straddling the part follow the crown. The outer
@@ -413,6 +427,42 @@ export function viewCenterY(rig, height, scale, zoom) {
   const ramp = .01*span;
   const follow = rise < ramp ? rise*rise/(2*ramp) : rise-ramp/2;
   return middle - .6*follow;
+}
+
+export function stageView(rig,w,h,zoom,shot) {
+  const [cw,ch] = rig.canvas;
+  const full = !!rig.byName.legs;
+  const padding = full ? figureFit : fit;
+  // Reserve the whole Bounce arc (70 px per side) even in a tall phone
+  // viewport. Only wider gestures need the moving hand protection.
+  const reach = full ? 80 : 0;
+  let left = -reach, right = cw+reach;
+  if (zoom === 1) {
+    for (const sets of Object.values(rig.visibleArms)) {
+      let min = 0, max = cw;
+      for (const set of sets) {
+        const hand = set.layers[2], weight = hand.opacity[0];
+        // Fade the framing too, so a barely visible hand cannot snap the camera.
+        let lo = 0, hi = cw;
+        for (let i=0;i<hand.data.length;i+=4) {
+          lo = Math.min(lo,hand.data[i]);
+          hi = Math.max(hi,hand.data[i]);
+        }
+        min += weight*lo;
+        max += weight*(hi-cw);
+      }
+      left = Math.min(left,min);
+      right = Math.max(right,max);
+    }
+  }
+  const scale = padding * Math.min(w/(right-left),h/ch) * zoom;
+  const margin = w*padding/(2*scale);
+  const center = zoom===1 ? Math.max(right-margin, Math.min(cw/2, left+margin)) : cw/2;
+  const centerY = viewCenterY(rig,h,scale,zoom);
+  const portrait = rig.portrait[1];
+  const [x,y,s] = applyShot(center,centerY,scale,zoom===1 ? shot : null,
+    portrait/2,fit*Math.min(w/cw,h/portrait));
+  return {x,y,s,center,centerY,scale};
 }
 
 export class Renderer {
@@ -632,33 +682,8 @@ export class Renderer {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D,rig.byName.eye_white_L.texture);
     gl.activeTexture(gl.TEXTURE0);
-    const [cw,ch] = rig.canvas;
-    // Make room for an extended hand on portrait stages. Respect manual zoom.
-    let left = 0, right = cw;
-    if (this.zoom === 1) {
-      for (const sets of Object.values(rig.visibleArms)) {
-        let min = 0, max = cw;
-        for (const set of sets) {
-          const hand = set.layers[2], weight = hand.opacity[0];
-          // Fade the framing too, so a barely visible hand cannot snap the camera.
-          let lo = 0, hi = cw;
-          for (let i=0;i<hand.data.length;i+=4) {
-            lo = Math.min(lo,hand.data[i]);
-            hi = Math.max(hi,hand.data[i]);
-          }
-          min += weight*lo;
-          max += weight*(hi-cw);
-        }
-        left = Math.min(left,min);
-        right = Math.max(right,max);
-      }
-    }
-    const scale = fit * Math.min(w/(right-left),h/ch) * this.zoom;
-    const margin = w*fit/(2*scale);
-    const center = Math.max(right-margin, Math.min(cw/2, left+margin));
+    const {x,y,s,center,centerY,scale} = stageView(rig,w,h,this.zoom,this.shot);
     this.cssScale = scale/window.devicePixelRatio;
-    const centerY = viewCenterY(rig,h,scale,this.zoom);
-    const [x,y,s] = applyShot(center,centerY,scale,this.zoom === 1 ? this.shot : null);
     // The backdrop follows the camera at a fraction of its travel, for depth.
     gl.uniform4f(u.view,...backdropView(this.backdrop.kind,(x-center)*2*scale/w,(y-centerY)*2*scale/h,s/scale));
     gl.bindVertexArray(this.background.vao);

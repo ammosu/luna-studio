@@ -86,7 +86,7 @@ function sliders(base) {
   return () => select(current);
 }
 
-function viewport(renderer, animator) {
+function viewport(renderer, animator, director) {
   const canvas = renderer.canvas;
   function zoom(level) {
     renderer.zoom = clamp(level, .5, 4);
@@ -98,14 +98,23 @@ function viewport(renderer, animator) {
   }
   $('#out').onclick = () => zoom(renderer.zoom-.25);
   $('#in').onclick = () => zoom(renderer.zoom+.25);
-  $('#zoom').onclick = () => zoom(1);
+  function fit() {
+    zoom(1);
+    // A reset during a push-in should immediately show the shoes. A
+    // held expression has already had its turn in close-up.
+    director.reset(animator.expression);
+  }
+  $('#zoom').onclick = fit;
   canvas.onpointerdown = e => {
     if (renderer.zoom > 1) canvas.setPointerCapture(e.pointerId);
   };
   canvas.onpointermove = e => {
     if (canvas.hasPointerCapture(e.pointerId) && renderer.zoom > 1) {
       const [x,y] = renderer.pan;
-      renderer.pan = [clamp(x+e.movementX/renderer.cssScale,-832,832),clamp(y+e.movementY/renderer.cssScale,-1900,690)];
+      const [w,h] = renderer.rig.canvas;
+      const bottom = h - h/(2*renderer.zoom);
+      renderer.pan = [clamp(x+e.movementX/renderer.cssScale,-w/2,w/2),
+        clamp(y+e.movementY/renderer.cssScale,-bottom,690)];
       return;
     }
     const rect = canvas.getBoundingClientRect();
@@ -122,7 +131,7 @@ function viewport(renderer, animator) {
   }
   $('#expand').onclick = () => expand(!document.body.classList.contains('expanded'));
   document.addEventListener('keydown',e => { if (e.key === 'Escape') expand(false); });
-  return () => zoom(1);
+  return fit;
 }
 
 function clock(seconds) {
@@ -340,7 +349,7 @@ function media(canvas, audio) {
   };
 }
 
-export function studio(renderer, animator, springs, audio, timeline) {
+export function studio(renderer, animator, springs, audio, timeline, director) {
   const base = {...defaults};
   const animate = !matchMedia('(prefers-reduced-motion: reduce)').matches;
   const initial = { blink:animate, breath:animate, idle:animate, follow:false, cinema:animate };
@@ -350,7 +359,7 @@ export function studio(renderer, animator, springs, audio, timeline) {
     el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon));
   }
   const refresh = sliders(base);
-  const resetView = viewport(renderer, animator);
+  const resetView = viewport(renderer, animator, director);
   ui.camera = cameraControls();
   const syncAudio = media(renderer.canvas,audio);
   for (const button of document.querySelectorAll('[data-auto]')) {

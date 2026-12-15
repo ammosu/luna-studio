@@ -115,6 +115,12 @@ export function mesh(layer) {
     [463,483,505,528,552,576,600,622,648,670,688,710,730] : wisp && [688,710,730]);
   let heights = stations(divisions,layer.y,layer.h,longCurl ?
     [330,355,380,399,416,432,450,475,500,525,550,565,585,610,625,640,680,720,745] : wisp && [500,525,550,565]);
+  // End the stocking overlap exactly at the original cut. Below the
+  // ankle station the whole painted shoe, including its bow, is rigid.
+  if (layer.name==='legs') {
+    heights = stations(divisions,layer.y,layer.h,
+      [2496,2550,2610,2680,2750,2820,2900,2980,3060,3140,3220,3300,3380,3460,3520,3560]);
+  }
   // Sample the bend where the rear lock emerges from behind the ribbon.
   if (layer.name==='hair_back_R') {
     heights = stations(divisions,layer.y,layer.h,

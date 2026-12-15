@@ -9,7 +9,7 @@ From this folder, run `python -m http.server 8003` and open [localhost:8003](htt
 - In **Face & gaze / 臉部與視線**, drag **Face direction / 臉部朝向** to turn and tilt the head or **Gaze / 視線** to aim the eyes. Right and down are positive. The pads and sliders show the same manual values before animation. Double-click a pad to center both axes or a slider to reset just that value.
 - With a pad focused, use the arrow keys for one slider step, **Shift** plus an arrow for ten steps, or **Home** to center it. The manual controls lock during replay.
 - **Auto-blink**, **Breathing**, **Idle sway** and **Mouse follow** work independently. For a still reference, reset, switch off automatic motion and let the springs settle. Left and right refer to the screen.
-- Use **+** and **−** to zoom, drag when zoomed in, and click the percentage to fit the avatar again. The grid icon shows mesh edges and joints. Press **Esc** to exit the expanded view.
+- **100%** fits Luna from crown to shoes. Use **+** three times for a [closer view](./_review/figure-1443/detail.webp) at 175%. Drag upward to inspect her shoes. **−** zooms out to 50%. Click the percentage to restore the full figure, including during a cinematic close-up. The grid icon shows mesh edges and joints. Press **Esc** to exit the expanded view.
 - **Record WebM** captures the canvas, including any debug overlay. **Stop** downloads a WebM. The browser must support canvas capture and WebM recording.
 
 ## Camera face tracking
@@ -142,6 +142,14 @@ For [Nod](./_review/head-beats-2321/nod.webp) and [Shake head](./_review/head-be
 | Hair and cloth | `physics`, `wind`, `stiffness` | Strength 0 to 2, wind and stiffness 0 to 1 |
 
 The rig uses layered 2D deformation. Extreme combinations can reveal painted overlaps, especially around the sleeves and accessories.
+
+### Full figure
+
+Compare [neutral, both turns, Bounce and Bow](./_review/figure-1443/figure.webp). Sweep **Body lean** from −8° to +8° and watch the [stockings below the lace](./_review/figure-1443/join.webp). During [playback](./_review/figure-1443/play.webp) the knees follow the hips and the ankle ribbons and soles stay in place. Try the [desktop](./_review/figure-1443/desktop.webp) and [phone](./_review/figure-1443/phone.webp) views at 100%, then zoom out twice to compare [desktop](./_review/figure-1443/deskmin.webp) and [phone](./_review/figure-1443/phonemin.webp) at 50%.
+
+`Rig.portrait` keeps the original 1664 × 2496 manifest coordinates. The bottom of the appended `legs` crop extends `Rig.canvas` to 1664 × 4104. ART-14 sits above the rear hair and behind the original stockings and petticoat. The plain weave overlaps by 24 px. At load time `split.js` fades the bottom of the original stockings into the new paint below the garters. The floor shadow is omitted so the gap around the [shoes](./_review/figure-1443/shoes.webp) keys cleanly on [green](./_review/figure-1443/green.webp).
+
+The leg and skirt meshes share the waist pivot. Lift carries the overlap together and eases to zero at y=3560, above the ankle bows. The wide camera reserves 80 px on each side for Bounce and holds the floor steady. Wider hand poses can still adjust the framing. The director blends the wide and portrait views in screen space to keep the face visible during a push-in.
 
 ### Body turns
 
@@ -373,7 +381,9 @@ Run `node tests/rig.mjs` with Node 22.14 or newer for the dependency-free rig, P
 
 ## Visual QA
 
-From the project root, run `python tools/snap.py` with Pillow, Playwright and a local Chromium installation. The script starts a temporary localhost server and writes to `web/_snaps/`. For a smaller run, use `python tools/snap.py web/_snaps --only expr,param`. The available groups are `neutral`, `expr`, `motion` and `param`.
+From the project root, run `python tools/snap.py` with Pillow, Playwright and a local Chromium installation. The script starts a temporary localhost server and writes to `web/_snaps/`. For a smaller run, use `python tools/snap.py web/_snaps --only expr,param`. The available groups are `neutral`, `expr`, `motion`, `param` and `figure`.
+
+Use `--only figure` for `sheet_figure.png` at rest, ±15° body turn, Bounce at 440 ms and Bow at 760 ms. Four additional stage captures show fit and minimum zoom at 1440 × 900 and 390 × 844. Expression and head parameter comparisons use 175% zoom to preserve facial detail.
 
 The harness resets each pose, turns off automatic animation and advances the preview by at most 20 ms per step. The expression and head parameter sheets use a fixed face crop. Body and motion images keep room for extended hands. Each motion has a timestamped row in `sheet_motion.png`, a looping 10 fps GIF and the five original PNG sample times. Use the PNGs for fine color and edge checks since GIF palettes are limited.
 
@@ -387,8 +397,8 @@ The Node rig suite also checks the snapshot clock and tab handling. Run `python 
 
 **Cinematic · 運鏡** (on by default, off when the system asks for reduced motion) frames the stage like a camera operator. `js/director.js` picks a shot from what the avatar is doing and `Renderer.draw` applies it on top of the fitted view through `applyShot`:
 
-- A new expression pushes in to a face close-up (2.7×) for 3.2 s, then eases back out; choosing Normal ends it early. Surprised, Angry, Sparkle and Wink add a small kick. Happy talk gets a medium shot so the mouth and shoulders stay in view.
-- Head motions (Nod, Tilt head, Look around, Shake head) get a chest-up medium shot (1.5×). Arm and body motions (Wave, Greet, Welcome, Peace, Cheer, Idea, Bow, Bounce) stay wide so the hands never leave the frame, even if an expression changes at the same time.
+- A new expression pushes in to a face close-up (2.7× the original portrait scale) for 3.2 s, then eases back out. Choosing Normal ends it early. Surprised, Angry, Sparkle and Wink add a small kick. Happy talk gets a medium shot so the mouth and shoulders stay in view.
+- Head motions (Nod, Tilt head, Look around, Shake head) get a chest-up medium shot (1.5× the original portrait scale). Arm and body motions (Wave, Greet, Welcome, Peace, Cheer, Idea, Bow, Bounce) stay wide to include the hands and shoes, even if an expression changes at the same time.
 - After 1.2 s of microphone or audio-file speech the camera slowly moves to the medium shot; pauses shorter than 0.8 s do not reset it.
 - Framing follows the face loosely, pushes in quickly and pulls out slowly (critically damped springs), and adds a slight hand-held drift inside tighter shots.
 

@@ -30,8 +30,8 @@ async function start() {
   });
   const animator = new Animator(rig.armSets);
   const timeline = new Timeline(rig.armSets,springs);
-  const ui = studio(renderer,animator,springs,audio,timeline);
   const director = new Director();
+  const ui = studio(renderer,animator,springs,audio,timeline,director);
   let previous, lost = false;
   function frame(now) {
     if (lost) return;

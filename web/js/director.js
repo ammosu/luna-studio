@@ -32,14 +32,15 @@ function spring(state, target, omega, dt) {
 
 export class Director {
   constructor() { this.reset(); }
-  reset() {
+  reset(expression = 'Normal') {
     this.time = 0;
     this.zoom = { x: 1, v: 0 };
+    this.tight = { x: 0, v: 0 };
     this.aim = { x: 0, v: 0 };
     this.drop = { x: 0, v: 0 };
     this.fx = null;
     this.fy = null;
-    this.expression = 'Normal';
+    this.expression = expression;
     this.motion = null;
     this.closeUntil = -1;
     this.talking = 0;
@@ -72,6 +73,9 @@ export class Director {
     // Push in briskly, pull out slowly.
     const omega = goal.zoom >= this.zoom.x ? 4.2 : 2.4;
     spring(this.zoom, goal.zoom, omega, dt);
+    // Both tighter shots use the original portrait as their reference.
+    // Keep this blend independent of the expression kick and lens drift.
+    spring(this.tight, this.shot==='wide' ? 0 : 1, omega, dt);
     spring(this.aim, goal.aim, omega, dt);
     spring(this.drop, goal.drop, omega, dt);
     if (face) {
@@ -87,6 +91,7 @@ export class Director {
     const t = this.time;
     return {
       zoom: this.zoom.x * (1 + .012*amount*Math.sin(.53*t)),
+      tight: this.tight.x,
       aim: this.aim.x,
       x: this.fx + 7*amount*Math.sin(.37*t + 1.3),
       y: this.fy + this.drop.x + 5*amount*Math.sin(.29*t)

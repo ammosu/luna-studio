@@ -32,6 +32,9 @@ async function run() {
   stage.style.width = 960/devicePixelRatio+'px';
   stage.style.height = 1120/devicePixelRatio+'px';
   const renderer = new Renderer(stage,rig);
+  // Keep the measurement window on the original 2496 px portrait even
+  // when the wide camera includes ART-14.
+  renderer.shot = {tight:1,zoom:1,aim:0,x:832,y:1248};
   await renderer.load((n,total)=>{ status.textContent = `Loading ${n} / ${total}`; });
   const errors = [];
   function tile(label,angle,motion,ms=0) {

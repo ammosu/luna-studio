@@ -1,6 +1,6 @@
 ﻿"""Capture the local Luna preview with Playwright Chromium and Pillow.
 
-Usage: python tools/snap.py [OUT_DIR] [--only neutral,expr,motion,param]
+Usage: python tools/snap.py [OUT_DIR] [--only neutral,expr,motion,param,figure]
 """
 import argparse
 import base64
@@ -17,6 +17,14 @@ WEB = Path(__file__).resolve().parents[1] / "web"
 # Allow both extended hands in Welcome without triggering the renderer's
 # automatic pan/zoom. Crop quieter poses after rendering at the same scale.
 STAGE = (960, 1120)
+FACE_ZOOM = 1.75  # Restore the portrait sampling density after ART-14.
+FIGURE = [
+    ("Neutral", "neutral", "", None, 0),
+    ("Turn -15", "param", "bodyAngleX", -15, 900),
+    ("Turn +15", "param", "bodyAngleX", 15, 900),
+    ("Bounce  0.44s", "motions", "Bounce", None, 440),
+    ("Bow  0.76s", "motions", "Bow", None, 760),
+]
 STILLS = (250, 600, 1000, 1500, 2100)  # Preserve the loop's individual PNG names.
 FRAME_MS = 100
 PARAMS = [
@@ -91,17 +99,19 @@ def motion(out, label, capture):
                    duration=FRAME_MS, loop=0, optimize=False)
     # Keep the start and release dissolves in the strip, even for short gestures.
     indices = [round(1 + i * (release - 2) / 6) for i in range(7)] + [len(frames) - 1]
-    return [(f"{label}   {i * FRAME_MS / 1000:.2f}s", frames[i]) for i in indices]
+    # The new fit has more horizontal sky. Preserve the original PNGs and
+    # GIFs, but trim the sides of the sheet cells so gestures stay legible.
+    return [(f"{label}   {i * FRAME_MS / 1000:.2f}s", centered(frames[i], 270, 448)) for i in indices]
 
 
 def snapshot(page, out, only):
-    def begin(group, name="", value=None):
-        page.evaluate("args => snap.begin(args)", dict(group=group, name=name, value=value))
+    def begin(group, name="", value=None, zoom=1):
+        page.evaluate("args => snap.begin(args)", dict(group=group, name=name, value=value, zoom=zoom))
 
-    def capture(ms, *, portrait=False):
+    def capture(ms, *, portrait=False, size=STAGE):
         data = page.evaluate("ms => snap.frame(ms)", ms)
         with Image.open(io.BytesIO(base64.b64decode(data["png"]))) as png:
-            if png.size != STAGE:
+            if png.size != size:
                 raise RuntimeError(f"Unexpected stage size {png.size}")
             image = centered(png, 720, png.height) if portrait else png
             return image.convert("RGB"), data["playing"]
@@ -120,7 +130,7 @@ def snapshot(page, out, only):
     if "expr" in only:
         expressions = []
         for label in presets("expressions"):
-            begin("expressions", label)
+            begin("expressions", label, zoom=FACE_ZOOM)
             image, _ = capture(700, portrait=True)
             image.save(out / f"expr_{label.replace(' ', '_')}.png")
             expressions.append((label, face(image)))
@@ -132,22 +142,37 @@ def snapshot(page, out, only):
             begin("motions", label)
             strips.append(motion(out, label, capture))
             count += len(STILLS)
-        sheet(out / "sheet_motion.png", strips, 224)
+        sheet(out / "sheet_motion.png", strips, 200)
         print("saved", len(strips), "motion GIFs")
     if "param" in only:
         heads, body = [], []
         for key, value in PARAMS:
-            begin("param", key, value)
             is_head = key.startswith(("angle", "eye", "mouth"))
+            begin("param", key, value, zoom=FACE_ZOOM if is_head else 1)
             image, _ = capture(900, portrait=is_head)
             image.save(out / f"param_{key}_{value}.png")
             label = f"{key}  {value:+}"
             if is_head:
                 heads.append((label, face(image)))
             else:
-                body.append((label, image))
+                # At 35 degrees the fingertips reach x=123 and x=837.
+                body.append((label, centered(image, 768, image.height)))
             count += 1
         sheet(out / "sheet_param.png", [heads[:6], heads[6:], body], 270)
+    if "figure" in only:
+        row = []
+        for label, group, name, value, ms in FIGURE:
+            begin(group, name, value)
+            image, _ = capture(ms)
+            row.append((label, centered(image, 560, image.height)))
+        sheet(out / "sheet_figure.png", [row], 420)
+        for device, size in [("desktop", (1440, 900)), ("phone", (390, 844))]:
+            w, h = size
+            page.add_style_tag(content=f"#stage {{ width:{w}px; height:{h}px }}")
+            for view, zoom in [("fit", 1), ("min", .5)]:
+                begin("neutral", zoom=zoom)
+                capture(0, size=size)[0].save(out / f"stage_{device}_{view}.png")
+                count += 1
     print("saved", count, "shots to", out)
 
 
@@ -181,11 +206,11 @@ def run(url, out, only):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("out", type=Path, nargs="?", default=WEB / "_snaps")
-    parser.add_argument("--only", default="neutral,expr,motion,param")
+    parser.add_argument("--only", default="neutral,expr,motion,param,figure")
     args = parser.parse_args()
     only = set(args.only.split(","))
-    if not only <= {"neutral", "expr", "motion", "param"}:
-        parser.error("--only accepts neutral,expr,motion,param")
+    if not only <= {"neutral", "expr", "motion", "param", "figure"}:
+        parser.error("--only accepts neutral,expr,motion,param,figure")
     args.out.mkdir(parents=True, exist_ok=True)
     handler = functools.partial(Quiet, directory=str(WEB))
     with http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:

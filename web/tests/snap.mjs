@@ -26,10 +26,12 @@ const tabs = Object.entries(panels).map(([name, groups]) => ({
   }
 }));
 tabs[0].click();
-const reset = { click() { Object.assign(base, defaults); animator.reset(); } };
+let zoom;
+const reset = { click() { Object.assign(base, defaults); animator.reset(); zoom = 1; } };
+const buttons = {in:{click(){zoom+=.25;}},out:{click(){zoom-=.25;}}};
 const stage = { toDataURL: () => 'data:image/png;base64,frame' };
 const document = {
-  getElementById: id => ({ reset, stage })[id] ?? inputs[id],
+  getElementById: id => ({ reset, stage })[id] ?? buttons[id] ?? inputs[id],
   querySelectorAll: selector => ({
     '[role=tab]': tabs,
     '[data-auto][aria-pressed=true]': [],
@@ -52,7 +54,7 @@ function frame(now) {
 }
 window.requestAnimationFrame(frame);
 const {snap} = window;
-for (const [name, value] of [['bodyAngleX', -10], ['bodyAngleX', 10], ['armL', 35],
+for (const [name, value] of [['bodyAngleX', -15], ['bodyAngleX', 15], ['armL', 35],
   ['armR', 35], ['elbowR', 42], ['wind', 1], ['eyeBallX', -1]]) {
   snap.begin({group:'param', name, value});
   assert.equal(snap.frame(900).png, 'frame');
@@ -60,6 +62,10 @@ for (const [name, value] of [['bodyAngleX', -10], ['bodyAngleX', 10], ['armL', 3
   for (const key of Object.keys(defaults)) if (key !== name) assert.equal(pose[key], defaults[key]);
 }
 assert.equal(selected, 'Face & gaze');
+for (const level of [1.75,.5,1]) {
+  snap.begin({group:'neutral',zoom:level});
+  assert.equal(zoom,level);
+}
 assert.throws(() => snap.begin({group:'param', name:'absent', value:1}), /Slider not found/);
 snap.begin({group:'motions', name:'Bounce'});
 assert.equal(snap.frame(0).playing, true);

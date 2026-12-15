@@ -1,4 +1,7 @@
 """Browser-independent regressions for the snapshot outputs."""
+import base64
+import io
+import re
 import sys
 import unittest
 from contextlib import contextmanager
@@ -25,6 +28,37 @@ def output_dir():
 
 
 class SnapshotTests(unittest.TestCase):
+    def test_figure_sheet_and_stage_sizes(self):
+        class Preview:
+            size = snap.STAGE
+            poses = []
+
+            def evaluate(self, script, args):
+                if "begin" in script:
+                    self.pose = args
+                    return
+                self.poses.append((self.pose["name"], self.pose["value"], args, self.pose["zoom"]))
+                image = io.BytesIO()
+                Image.new("RGB", self.size).save(image, format="PNG")
+                return {"png": base64.b64encode(image.getvalue()), "playing": False}
+
+            def add_style_tag(self, content):
+                self.size = tuple(map(int, re.findall(r"(\d+)px", content)))
+
+        preview = Preview()
+        with output_dir() as out:
+            snap.snapshot(preview, out, {"figure"})
+            self.assertEqual(preview.poses[1:5], [
+                ("bodyAngleX", -15, 900, 1), ("bodyAngleX", 15, 900, 1),
+                ("Bounce", None, 440, 1), ("Bow", None, 760, 1)])
+            self.assertEqual([p[-1] for p in preview.poses[5:]], [1, .5, 1, .5])
+            with Image.open(out / "sheet_figure.png") as sheet:
+                self.assertEqual(sheet.size, (2112, 862))
+            for device, size in [("phone", (390, 844)), ("desktop", (1440, 900))]:
+                for view in ["fit", "min"]:
+                    with Image.open(out / f"stage_{device}_{view}.png") as frame:
+                        self.assertEqual(frame.size, size)
+
     def test_face_and_body_sheet(self):
         frame = Image.new("RGB", snap.STAGE)
         w, h = frame.size
@@ -49,6 +83,7 @@ class SnapshotTests(unittest.TestCase):
                     return Image.new("RGB", (24, 28), (elapsed // 20, 0, 0)), elapsed < duration
 
                 row = snap.motion(out, "Test turn", capture)
+                self.assertEqual(row[0][1].size, (270, 448))
                 self.assertEqual(len(row), 8)
                 self.assertEqual(row[0][0], "Test turn   0.10s")
                 for ms in snap.STILLS:

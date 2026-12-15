@@ -14,6 +14,10 @@ Artwork: ART-14 (see ART_REQUESTS.md) extends the canvas below y=2496 with thigh
 5. Show it: a full-body render at neutral, at body turn ±15, mid-Bounce and deepest Bow, plus the zoomed-out stage on desktop and phone sizes. Update the snapshots and tests that assume the old canvas height.
 6. Keep everything from earlier rounds. director.js may need a wide-shot framing tweak for the taller figure; keep its behaviour otherwise.
 
+- [x] 1–3 · ART-14 integrated in iteration 1 (14:43 run). The [stocking join](web/_review/figure-1443/join.webp) stays within 0.161 source px through lean and lift. Both shoes stayed fixed throughout [Bounce, Bow and lean](web/_review/figure-1443/play.webp).
+- [x] 4–6 · [Five full poses](web/_review/figure-1443/figure.webp), [desktop](web/_review/figure-1443/desktop.webp) and [phone](web/_review/figure-1443/phone.webp) now fit at 100%. Reset and the cinematic wide shot use the 1664 × 4104 bounds. Medium and close retain the original portrait framing. The backdrop is unchanged.
+- [~] Confirm the new `figure` snapshot group in Chromium. Check the ankle bows against the sky in the small phone layout, zoom into a shoe and reset during a close-up. The 14:43 comparisons use offscreen ANGLE.
+
 ## A. Artwork (human-side pipeline, Nano Banana 3 → parts → manifest)
 - [x] A1 Head angle grid. Iteration 2 (08:54 run) fitted all eight painted views from 2026-12-13 (`src/head_raw/hv_01..08.png`, about 20° yaw / 15° pitch) to a shared moving contour and reversed the left-facing `yawRDown` skin in memory. Maximum nose error was 0.62 source px and neck separation was 0.83 px. Recheck the [four-way blends](web/_review/head-0854/blends.png) and thin jaw edge on [downward diagonals](web/_review/head-0854/diagonals.png) in Chromium.
 - [x] A2 Body turn keyforms ±15°. Iteration 1 (21:02 run) registered both [ART-01](ART_REQUESTS.md#requests) paintings, pinned the skirt and waist and added opposite turns to Peace and Idea. Compare [matched angles](web/_review/torso-2102/matched.png) and [full turns](web/_review/torso-2102/turns.png). Check the underarm edge at full lift in Chromium.

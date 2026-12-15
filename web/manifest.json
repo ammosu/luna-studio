@@ -1437,6 +1437,17 @@
    "z": 1.5,
    "group": "hair",
    "variant": false
+  },
+  {
+   "name": "legs",
+   "file": "assets/legs.png",
+   "x": 544,
+   "y": 2472,
+   "w": 576,
+   "h": 1632,
+   "z": 2.5,
+   "group": "body",
+   "variant": false
   }
  ],
  "pivots": {

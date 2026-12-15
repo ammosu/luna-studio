@@ -202,4 +202,15 @@ export function separateParts(parts) {
   clearCollar(neck);
   if (torso) fitShoulders(torso,neck,armL_upper,armR_upper);
   freeHem(lower_body,skirt_front);
+  // Fade only the plain fabric below the garters. The ART-14 layer
+  // underneath is opaque here, except along the antialiased contour.
+  if (parts.legs) {
+    const base = lower_body, end = base.y+base.h;
+    for (let y=parts.legs.y+3;y<end;y++) {
+      const keep = 1-smooth(parts.legs.y+3,end-2,y);
+      for (let x=parts.legs.x;x<parts.legs.x+parts.legs.w;x++) {
+        base.pixels[index(base,x,y)+3] *= keep;
+      }
+    }
+  }
 }

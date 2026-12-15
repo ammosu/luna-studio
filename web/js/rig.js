@@ -368,9 +368,13 @@ function collarShadow(face) {
 
 export class Rig {
   constructor(manifest) {
-    this.canvas = manifest.canvas;
     const layers = manifest.layers.filter(l => l.headView == null).map(mesh);
     this.byName = Object.fromEntries(layers.filter(l => !l.pose).map(l => [l.name, l]));
+    // Keep the original coordinate system and portrait framing. ART-14
+    // adds space below the old canvas without rescaling any earlier crop.
+    const {legs} = this.byName;
+    this.portrait = manifest.canvas;
+    this.canvas = legs ? [manifest.canvas[0],Math.max(manifest.canvas[1],legs.y+legs.h)] : manifest.canvas;
     // The stud sits above the ring where the pendant spring starts.
     this.attachStud = attach(this.byName.face,this.byName.earring_R,1008,511);
     const {face,hair_acc} = this.byName;
@@ -545,10 +549,18 @@ export class Rig {
         dx += .022*inhale*spread*(x-wx) + front*fabric.x;
         y += front*fabric.y - inhale*(3.5*collar + 6.5*front);
       }
-      const weight = 1 - smooth(wy, 2500, y);
+      // The skirt and both stocking drawings share one hip transform.
+      // Carry a little lean past the knee, then plant the ankle bows and
+      // shoes. Lift stays rigid through the 24 px stocking overlap.
+      let weight = 1 - smooth(wy, 2500, y);
+      let lift = p.lift;
+      if (this.byName.legs && y>wy) {
+        weight = mix(weight,1-smooth(wy,3560,y),.28);
+        lift *= 1-smooth(this.portrait[1],3560,y);
+      }
       const c = Math.cos(lean*weight), s = Math.sin(lean*weight);
       const dy = y-wy;
-      return [wx + c*dx - s*dy, wy + s*dx + c*dy - p.lift];
+      return [wx + c*dx - s*dy, wy + s*dx + c*dy - lift];
     };
     const {neck,head,pivot} = neckChain(body,this.pivots.head_neck,lean,roll,fallback);
     const tuckX = -Math.sin(lean)*tuck, tuckY = Math.cos(lean)*tuck;

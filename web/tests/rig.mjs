@@ -13,7 +13,7 @@ import {
 } from '../js/patches.js';
 import { Rig } from '../js/rig.js';
 import { fitFace } from '../js/face-fit.js';
-import { Renderer, viewCenterY } from '../js/renderer.js';
+import { Renderer, stageView, viewCenterY } from '../js/renderer.js';
 import { Animator, motionNames, expressionNames } from '../js/motions.js';
 import { icon } from '../js/icons.js';
 import { defaults, paintedFaces, smooth, torsoBend, vowels } from '../js/params.js';
@@ -867,6 +867,25 @@ function checkTriangles(layer, name, frame) {
   }
 }
 
+// Both ankle ribbons and the entire shoe stay on the same screen pixels.
+// Include a stage narrow enough to trigger the extended-hand camera.
+const stages = [[1440,900],[390,844],[320,900]];
+const restingViews = stages.map(([w,h])=>stageView(rig,w,h,1,null));
+function checkFooting() {
+  const {data,rest} = layers.legs;
+  for (let i=0;i<data.length;i+=4) if (rest[i+1]>=3600) {
+    near(data[i],rest[i]);
+    near(data[i+1],rest[i+1]);
+  }
+  for (const [i,[w,h]] of stages.entries()) {
+    const view = stageView(rig,w,h,1,null);
+    const base = restingViews[i];
+    near(view.s,base.s);
+    near(view.x,base.x);
+    near(view.y,base.y);
+  }
+}
+
 // Exercise actual gaze, eyelid and physics meshes during two minutes of
 // idle playback. Use a repeatable sequence and sample the mesh at 10 Hz.
 function checkIdleRig() {
@@ -887,6 +906,7 @@ function checkIdleRig() {
     const offsets = springs.frame(p,actor.time,1/60);
     if (i%6) continue;
     rig.update(p,offsets);
+    checkFooting();
     for (const layer of rig.layers) {
       if (layer.opacity.some(Boolean)) checkTriangles(layer,'Idle',i);
     }
@@ -905,6 +925,7 @@ function checkMotion(name, animator, restingArms) {
   for (let frame = 0; frame < 190; frame++) {
     const p = animator.frame(defaults,manual,null,1/60);
     rig.update(p,springs.frame(p,animator.time,1/60));
+    if (name==='Bounce' || name==='Bow') checkFooting();
     if (name === 'Wave') {
       assert.ok(p.armR<=12 && p.elbowR<=20);
       if (restingArms && frame%10===0) checkArms();
@@ -1135,7 +1156,9 @@ checkSecondaryMotion();
 
 function checkHeadroom() {
   const hair = layers.hair_flyaway, rgba = pixels(hair);
-  const height = 1120, middle = rig.canvas[1]/2, scale = .93*height/rig.canvas[1];
+  // Retain the legacy framing checks for manifests without the extension.
+  const portrait = {canvas:rig.portrait,byName:{hair_back_center:layers.hair_back_center}};
+  const height = 1120, middle = portrait.canvas[1]/2, scale = .93*height/portrait.canvas[1];
   // Measure painted pixels on a different layer from the camera anchors.
   // Include negative source coordinates so clipped tips cannot pass.
   function topEdge() {
@@ -1150,13 +1173,18 @@ function checkHeadroom() {
     const actor = new Animator(rig.armSets);
     actor.play(name);
     springs.reset();
-    let previous = middle, minimum = Infinity, resting;
+    let previous = middle, minimum = Infinity, fullMinimum = Infinity, resting;
     for (let ms=0;ms<=Math.round(actor.duration*1000);ms+=10) {
       const dt = ms ? .01 : 0;
       const pose = actor.frame(defaults,manual,null,dt);
       rig.update(pose,springs.frame(pose,actor.time,dt));
-      const center = viewCenterY(rig,height,scale,1);
-      const gap = height/2 + (topEdge()-center)*scale;
+      const center = viewCenterY(portrait,height,scale,1);
+      const crown = topEdge();
+      const gap = height/2 + (crown-center)*scale;
+      const view = stageView(rig,960,height,1,null);
+      fullMinimum = Math.min(fullMinimum,height/2+(crown-view.y)*view.s);
+      assert.ok(fullMinimum>=20,name+' full crown at '+ms+' ms: '+fullMinimum);
+      assert.ok(height/2-(4084-view.y)*view.s>=40,'shoe clipped');
       if (!ms) {
         near(center,middle);
         resting = gap;
@@ -1170,16 +1198,17 @@ function checkHeadroom() {
       previous = center;
       if (ms===peak) {
         assert.ok(gap<resting-14,name+' lost its lift');
-        near(viewCenterY(rig,height*2,scale*2,1),center);
+        near(viewCenterY(portrait,height*2,scale*2,1),center);
         // A narrow stage has spare vertical space. Manual zoom keeps its face anchor.
-        near(viewCenterY(rig,height,scale*.8,1),middle);
+        near(viewCenterY(portrait,height,scale*.8,1),middle);
         for (const zoom of [.75,1.5,4]) {
-          near(viewCenterY(rig,height,scale*zoom,zoom),430+(middle-430)/zoom);
+          near(viewCenterY(portrait,height,scale*zoom,zoom),430+(middle-430)/zoom);
         }
       }
     }
     near(previous,middle);
-    console.log(name+' minimum painted headroom: '+minimum.toFixed(1)+' px at '+height+' px.');
+    console.log(name+' minimum headroom at '+height+' px: portrait '+minimum.toFixed(1)+
+      ', full figure '+fullMinimum.toFixed(1)+' px.');
   }
 }
 checkHeadroom();
@@ -1476,6 +1505,51 @@ function projected({rest:r,data:d,triangles:t},x,y) {
 }
 const projectedX = (layer,x,y) => projected(layer,x,y)[0];
 const projectedY = (layer,x,y) => projected(layer,x,y)[1];
+
+function checkLegs() {
+  const {legs,lower_body:base} = layers;
+  assert.deepEqual(manifest.canvas,[1664,2496]);
+  assert.deepEqual(rig.canvas,[1664,4104]);
+  const paint = pixels(legs);
+  const alpha = (x,y)=>paint[4*((y-legs.y)*legs.w+x-legs.x)+3];
+  for (const x of [740,925]) {
+    assert.equal(alpha(x,4082),255);
+    assert.equal(alpha(x,4095),0);
+  }
+  for (let y=2496;y<4104;y++) {
+    for (const x of [550,832,1115]) assert.equal(alpha(x,y),0,'matte at '+[x,y]);
+  }
+  for (const [w,h] of stages) for (const zoom of [.5,.75,1]) {
+    const view = stageView(rig,w,h,zoom,null);
+    near(view.x,832);
+    near(view.y,2052);
+    assert.ok(view.s*2052<=.47*h);
+    assert.ok(view.s*832<=.47*w);
+  }
+  let slip = 0;
+  for (const bodyAngleZ of [-8,-4,0,4,8]) for (const lift of [-22,0,79]) {
+    rig.update({...neutral,bodyAngleZ,lift},{});
+    checkTriangles(legs,'legs',[bodyAngleZ,lift]);
+    for (const x of [580,700,808,858,960,1080]) for (const y of [2473,2485,2495,2496]) {
+      const [a,b] = projected(base,x,y), [u,v] = projected(legs,x,y);
+      slip = Math.max(slip,Math.hypot(a-u,b-v));
+    }
+    for (const x of [720,945]) {
+      const [u,v] = projected(legs,x,2710);
+      if (bodyAngleZ) assert.ok((x-u)*Math.sign(bodyAngleZ)>6,'knee left behind');
+      if (!bodyAngleZ && lift) assert.ok((2710-v)/lift>.75 && (2710-v)/lift<1);
+    }
+    for (const [x,y] of [[644,3660],[1020,3660],[740,4082],[925,4082]]) {
+      const [u,v] = projected(legs,x,y);
+      near(x,u);
+      near(y,v);
+    }
+  }
+  assert.ok(slip<.3,'stocking slip '+slip);
+  console.log('Maximum ART-14 overlap drift '+slip.toFixed(3)+' px. Both shoes planted.');
+  rig.update(neutral,{});
+}
+checkLegs();
 
 function checkHeadBeats() {
   const actor = new Animator(rig.armSets);
@@ -2002,13 +2076,13 @@ function checkSplitParts() {
     for (const [key,value] of Object.entries({file,x,y,w,h})) assert.equal(layers[name][key],value);
   }
   const order = traceDraw(rig,neutral);
-  for (const [a,b] of [['lower_body','skirt_front'],['skirt_front','torso'],['face','choker'],
+  for (const [a,b] of [['hair_back_R','legs'],['legs','lower_body'],['lower_body','skirt_front'],['skirt_front','torso'],['face','choker'],
     ['choker','hair_braid'],['hair_ribbon','hair_braid'],['hair_braid','hair_crescent'],
     ['hair_braid','earring_R'],['earring_R','hair_front_C']]) {
     assert.ok(order.includes(layers[a]) && order.indexOf(layers[a])<order.indexOf(layers[b]),a+' behind '+b);
   }
   const parts = {};
-  for (const key of ['hair_acc','neck','hair_ribbon','lower_body','skirt_front','hair_back_L','hair_back_R',
+  for (const key of ['hair_acc','neck','hair_ribbon','lower_body','legs','skirt_front','hair_back_L','hair_back_R',
       'hair_back_center','hair_back_inset','hair_side_L','hair_side_R','hair_front_L','hair_front_R','hair_flyaway',
       'face','hair_braid','braid_inset','earring_R']) {
     parts[key] = {...layers[key],pixels:pixels(layers[key])};
@@ -2069,9 +2143,24 @@ function checkSplitParts() {
   for (let y=1610;y<2065;y++) for (let x=210;x<1450;x++) {
     assert.equal(legs.pixels[at(legs,x,y)+3],0,'static skirt');
   }
-  for (let y=2246;y<2496;y++) for (const x of [636,832,960]) {
+  for (let y=2246;y<=2475;y++) for (const x of [636,832,960]) {
     const i = at(legs,x,y);
     assert.deepEqual(legs.pixels.subarray(i,i+210),stockings.subarray(i,i+210));
+  }
+  // Under the unchanged lace, fade from the old stockings into the
+  // new opaque weave without ever exposing the background.
+  for (let x=590;x<=1074;x++) {
+    if (x>804 && x<862) continue;
+    let prev = 255;
+    for (let y=2475;y<2496;y++) {
+      const i = at(legs,x,y);
+      const a = legs.pixels[i+3];
+      assert.ok(a<=prev && prev-a<22,'abrupt join at '+[x,y]);
+      assert.equal(parts.legs.pixels[at(parts.legs,x,y)+3],255,'stocking hole');
+      assert.deepEqual(legs.pixels.subarray(i,i+3),stockings.subarray(i,i+3));
+      prev = a;
+    }
+    assert.equal(prev,0);
   }
   // Rasterize the two meshes separately. Check coverage over the whole
   // lace/garter join, including the narrow rear panel between the legs.

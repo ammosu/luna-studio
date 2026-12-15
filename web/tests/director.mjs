@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { Director, shots, closeHold } from '../js/director.js';
-import { applyShot } from '../js/renderer.js';
+import { applyShot, stageView } from '../js/renderer.js';
+import { backdropView } from '../js/backdrop.js';
 
 const face = [832, 700];
 const run = (d, seconds, on, state, dt = 1/60) => {
@@ -80,4 +81,32 @@ const idle = { expression:'Normal', motion:null, talking:false };
 assert.deepEqual(applyShot(10, 20, 2, null), [10, 20, 2]);
 assert.deepEqual(applyShot(10, 20, 2, { x:110, y:220, aim:1, zoom:2 }), [110, 220, 4]);
 assert.deepEqual(applyShot(10, 20, 2, { x:110, y:220, aim:.5, zoom:1 }), [60, 120, 2]);
+
+// ART-14 widens the establishing shot. The settled medium and close
+// compositions still match the old portrait at each aspect ratio.
+const model = {canvas:[1664,4104],portrait:[1664,2496],byName:{legs:{}},visibleArms:{}};
+for (const [w,h] of [[1440,900],[390,844],[320,900]]) {
+  const portrait = .93*Math.min(w/1664,h/2496);
+  const wide = stageView(model,w,h,1,null);
+  for (const expression of ['Smile','Happy talk']) {
+    const director = new Director(), state = {...idle,expression};
+    let shot, view;
+    for (let i=0;i<180;i++) {
+      shot = director.frame(1/60,true,state,[840,482]);
+      view = stageView(model,w,h,1,shot);
+      const {x,y,s,center,centerY,scale} = view;
+      const eye = .5+(431-y)*s/h;
+      assert.ok(eye>.1 && eye<.6,'lost face during push-in');
+      for (const kind of ['sky','picture','green']) {
+        const [u,v,k,l] = backdropView(kind,(x-center)*2*scale/w,(y-centerY)*2*scale/h,s/scale);
+        assert.ok((1-Math.abs(u))*k>=.99999 && (1-Math.abs(v))*l>=.99999);
+      }
+    }
+    const [x,y,s] = applyShot(832,1248,portrait,shot);
+    assert.ok(Math.abs(view.x-x)<.1 && Math.abs(view.y-y)<.1 && Math.abs(view.s-s)<.001);
+    assert.deepEqual(stageView(model,w,h,.5,shot),stageView(model,w,h,.5,null));
+    director.reset(expression);
+    assert.deepEqual(stageView(model,w,h,1,director.frame(1/60,true,state,face)),wide);
+  }
+}
 console.log('director ok');
