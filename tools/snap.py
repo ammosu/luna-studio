@@ -173,6 +173,46 @@ def snapshot(page, out, only):
                 begin("neutral", zoom=zoom)
                 capture(0, size=size)[0].save(out / f"stage_{device}_{view}.png")
                 count += 1
+        # Exercise real pointer capture, with the controls at phone width.
+        # The earlier stage captures only resize the backing canvas.
+        phone = (390, 844)
+        page.set_viewport_size(dict(width=phone[0], height=phone[1]))
+
+        def click(selector, times=1):
+            page.evaluate("""([selector, n]) => {
+                const button = document.querySelector(selector);
+                while (n--) button.click();
+            }""", [selector, times])
+
+        row = []
+
+        def shot(label, ms=0):
+            row.append((label, capture(ms, size=phone)[0]))
+
+        begin("neutral", zoom=1.75)
+        click("#expand")
+        shot("175%")
+        page.mouse.move(195, 716)
+        page.mouse.down()
+        page.mouse.move(195, 146, steps=8)
+        page.mouse.up()
+        shot("Drag up")
+        click("#in")
+        shot("200%")
+        click("#in", 8)
+        shot("400%")
+        click("#out", 9)
+        shot("Back to 175%")
+        click("#zoom")
+        shot("Fit")
+        click("#expand")
+        begin("expressions", "Smile")
+        click('[data-auto="cinema"]')
+        click("#expand")
+        shot("Smile close-up", 1600)
+        click("#zoom")
+        shot("Reset view")
+        sheet(out / "sheet_zoom.png", [row], 210)
     print("saved", count, "shots to", out)
 
 

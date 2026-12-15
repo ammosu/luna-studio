@@ -4,6 +4,7 @@ import io
 import re
 import sys
 import unittest
+from unittest.mock import Mock, call
 from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
@@ -32,10 +33,23 @@ class SnapshotTests(unittest.TestCase):
         class Preview:
             size = snap.STAGE
             poses = []
+            mouse = Mock()
+            clicks = []
+
+            def set_viewport_size(self, size):
+                self.viewport = size
 
             def evaluate(self, script, args):
                 if "begin" in script:
                     self.pose = args
+                    return
+                if "button.click" in script:
+                    selector, count = args
+                    self.clicks.append((selector, count))
+                    if selector == "#zoom":
+                        self.pose["zoom"] = 1
+                    if selector in ("#in", "#out"):
+                        self.pose["zoom"] += count * (.25 if selector == "#in" else -.25)
                     return
                 self.poses.append((self.pose["name"], self.pose["value"], args, self.pose["zoom"]))
                 image = io.BytesIO()
@@ -51,7 +65,15 @@ class SnapshotTests(unittest.TestCase):
             self.assertEqual(preview.poses[1:5], [
                 ("bodyAngleX", -15, 900, 1), ("bodyAngleX", 15, 900, 1),
                 ("Bounce", None, 440, 1), ("Bow", None, 760, 1)])
-            self.assertEqual([p[-1] for p in preview.poses[5:]], [1, .5, 1, .5])
+            self.assertEqual([p[-1] for p in preview.poses[5:9]], [1, .5, 1, .5])
+            self.assertEqual(preview.viewport, dict(width=390, height=844))
+            self.assertEqual(preview.mouse.mock_calls, [
+                call.move(195, 716), call.down(), call.move(195, 146, steps=8), call.up()])
+            self.assertEqual([p[-1] for p in preview.poses[9:]], [1.75, 1.75, 2, 4, 1.75, 1, 1, 1])
+            self.assertIn(('[data-auto="cinema"]', 1), preview.clicks)
+            self.assertEqual(preview.poses[-2:], [("Smile", None, 1600, 1), ("Smile", None, 0, 1)])
+            with Image.open(out / "sheet_zoom.png") as sheet:
+                self.assertEqual(sheet.size, (1701, 476))
             with Image.open(out / "sheet_figure.png") as sheet:
                 self.assertEqual(sheet.size, (2112, 862))
             for device, size in [("phone", (390, 844)), ("desktop", (1440, 900))]:

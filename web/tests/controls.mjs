@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import { connectPad, portraitPoses, zh } from '../js/controls.js';
 import { controls, panels } from '../js/params.js';
 import { expressionNames, motionNames } from '../js/motions.js';
-import { Renderer } from '../js/renderer.js';
+import { Renderer, stageView } from '../js/renderer.js';
+import { Director } from '../js/director.js';
+import { viewport } from '../js/ui.js';
 
 for (const name of [...expressionNames,...motionNames,'Face direction','Gaze',...Object.keys(panels),
   ...Object.values(panels).flatMap(groups => Object.keys(groups)),...controls.map(field => field[1])]) {
@@ -61,6 +63,105 @@ for (const prefix of ['angle','eyeBall']) {
   button.disabled = true;
   button.onpointerdown(pointer(10,20));
   assert.deepEqual(values(),[limit,0]);
+}
+
+// Drive the studio buttons and pointer handlers, including fractional CSS
+// coordinates and a touch pointer that reports no movementX or movementY.
+function checkViewport(width,height,dpr) {
+  const rig = {canvas:[1664,4104],portrait:[1664,2496],visibleArms:{},
+    byName:{legs:{x:544,w:576}}};
+  const left = 27, top = 113;
+  const canvas = {
+    clientHeight:height, classList:{toggle(){}},
+    getBoundingClientRect:()=>({left,top,width,height}),
+    setPointerCapture(id) { this.captured = id; }
+  };
+  const bar = {left:left+width-(width<600 ? 126 : 136),top:top+height-50};
+  const buttons = {'#in':{},'#out':{},'#zoom':{},'#expand':{},'.zoom':{getBoundingClientRect:()=>bar}};
+  const renderer = {canvas,rig,zoom:1,pan:[0,0]};
+  const animator = {expression:'Normal'}, director = new Director();
+  globalThis.document = {querySelector:k=>buttons[k],addEventListener(){}};
+  viewport(renderer,animator,director);
+  function draw() {
+    const shot = director.frame(1/60,true,animator,[840,482]);
+    const view = stageView(rig,width*dpr,height*dpr,renderer.zoom,shot);
+    renderer.cssScale = view.s/dpr;
+    return y => height/2+(y-view.y+renderer.pan[1])*renderer.cssScale;
+  }
+  function press(id,n=1) {
+    while (n--) buttons['#'+id].onclick();
+    return draw();
+  }
+  const near = (a,b) => assert.ok(Math.abs(a-b)<1e-6,a+' vs '+b);
+  const pointer = (x,y,pointerId=3) => ({button:0,pointerId,clientX:left+x,clientY:top+y});
+  const fit = draw();
+  const crown = fit(0), floor = fit(4104);
+  near(press('in',3)(0),crown);
+  const dy = -.73*renderer.cssScale*4104/renderer.zoom;
+  canvas.onpointerdown(pointer(160,height*.85));
+  assert.equal(canvas.captured,3);
+  canvas.onpointermove(pointer(10,10,7));
+  assert.deepEqual(renderer.pan,[0,0]);
+  canvas.onpointermove(pointer(160,height*.85+dy));
+  canvas.onlostpointercapture(pointer(160,0));
+  const start = draw()(4084);
+  canvas.onpointermove(pointer(0,0));
+  near(draw()(4084),start);
+  near(start, crown+4084*renderer.cssScale+dy);
+  function checkShoes(project) {
+    assert.ok(project(3600)>0 && project(4084)<height,'ankle or toe cropped');
+    const right = left+width/2+(1120-832)*renderer.cssScale;
+    if (right>bar.left) assert.ok(top+project(4084)<bar.top,'shoe under zoom controls');
+  }
+  for (let i=0;i<9;i++) checkShoes(press('in'));
+  assert.equal(buttons['#in'].disabled,true);
+  near(press('out',9)(4084),start);
+  near(press('zoom')(4104),floor);
+  assert.deepEqual(renderer.pan,[0,0]);
+
+  // A drag can stop as soon as the last sole pixel appears. At 125%
+  // the crown may still fit on the tall phone. Keep the foot in view.
+  for (let steps=1;steps<12;steps++) {
+    const sole = press('in',steps)(4084);
+    canvas.onpointerdown(pointer(160,height-1));
+    const end = pointer(160,height-1+(height-sole));
+    canvas.onpointermove(end);
+    canvas.onpointerup(end);
+    near(draw()(4084),height);
+    for (let j=steps;j<12;j++) checkShoes(press('in'));
+    press('zoom');
+  }
+
+  // Drag the waist to the middle. Neither end is visible at this zoom.
+  press('in',8);
+  const scale = renderer.cssScale;
+  canvas.onpointerdown(pointer(80,100));
+  canvas.onpointermove(pointer(80+42*scale,100+(4104/6-1500)*scale));
+  canvas.onpointercancel(pointer(80,100));
+  near(press('in')(1500),height/2);
+  near(renderer.pan[0],42);
+  press('zoom');
+  animator.expression = 'Smile';
+  for (let i=0;i<120;i++) draw();
+  assert.ok(draw()(4084)>height,'expected cinematic close-up');
+  near(press('zoom')(4104),floor);
+  animator.expression = 'Wink';
+  for (let i=0;i<120;i++) draw();
+  assert.ok(draw()(4084)>height,'new expression should push in again');
+  press('in');
+  near(press('out')(4104),floor);
+  assert.equal(buttons['#zoom'].textContent,'100%');
+  near(press('in',3)(0),crown);
+  press('zoom');
+  assert.equal(director.shot,'wide');
+}
+try {
+  checkViewport(1440,900,1);
+  checkViewport(390,844,3);
+  checkViewport(390,523,2);
+  checkViewport(320,900,2);
+} finally {
+  delete globalThis.document;
 }
 
 // Trace the actual rig and renderer against an in-memory WebGL target.

@@ -1,9 +1,10 @@
-import { clamp, panels, vowels, defaults } from './params.js';
+import { clamp, mix, smooth, panels, vowels, defaults } from './params.js';
 import { motionNames, expressionNames } from './motions.js';
 import { icon } from './icons.js';
 import { download, record } from './record.js';
 import { connectPad, label, portraitPoses, zh } from './controls.js';
 import { Camera } from './camera.js';
+import { stageView } from './renderer.js';
 
 const $ = selector => document.querySelector(selector);
 const pressed = (el, state) => el.setAttribute('aria-pressed', String(state));
@@ -86,11 +87,51 @@ function sliders(base) {
   return () => select(current);
 }
 
-function viewport(renderer, animator, director) {
+export function viewport(renderer, animator, director) {
   const canvas = renderer.canvas;
+  const [w,h] = renderer.rig.canvas;
+  const {legs} = renderer.rig.byName;
+  const limitY = y => clamp(y,h/(2*renderer.zoom)-h,690);
+  let drag = null, focus = null;
+  function dragFocus(y,scale) {
+    const center = h/(2*renderer.zoom)-y;
+    const span = canvas.clientHeight/scale;
+    // The 20 transparent rows below the sole can occupy nearly 2% of the
+    // stage at 400%. When both ends fit, an upward pan favors the shoes.
+    const feetInView = y < 0 && h-center <= .52*span;
+    const edge = feetInView || center >= h/2 ? h : 0;
+    // Move the pivot from the inspected area to the approaching edge.
+    const pivot = mix(edge,center,smooth(.52,.65,Math.abs(center-edge)/span));
+    return {y:pivot, offset:(pivot+y)*renderer.zoom, zoom:renderer.zoom, feetInView};
+  }
+  function focusedPan() {
+    // viewCenterY holds the crown fixed. Preserve zoom * (sourceY + panY)
+    // from the drag, so a round trip restores the exact chosen framing.
+    const x = renderer.pan[0];
+    let y = focus.offset/renderer.zoom-focus.y;
+    if (focus.feetInView && renderer.zoom > focus.zoom) {
+      // The lower-right toolbar is outside the recorded canvas. Leave
+      // room for it when the shoe crop reaches its screen columns.
+      const stage = canvas.getBoundingClientRect();
+      const tools = $('.zoom').getBoundingClientRect();
+      const view = stageView(renderer.rig,stage.width,stage.height,renderer.zoom);
+      const right = stage.left+stage.width/2+(legs.x+legs.w-view.x+x)*view.s;
+      if (right > tools.left) {
+        const floor = tools.top-stage.top-stage.height/2;
+        y = Math.min(y,view.y+floor/view.s-h);
+      }
+    }
+    return [x,limitY(y)];
+  }
   function zoom(level) {
     renderer.zoom = clamp(level, .5, 4);
-    if (renderer.zoom <= 1) renderer.pan = [0,0];
+    if (renderer.zoom <= 1) {
+      drag = null;
+      focus = null;
+      renderer.pan = [0,0];
+      // Stepping back to fit should dismiss a held close-up just like Reset view.
+      if (renderer.zoom === 1) director.reset(animator.expression);
+    } else if (focus) renderer.pan = focusedPan();
     $('#zoom').textContent = Math.round(renderer.zoom*100) + '%';
     $('#out').disabled = renderer.zoom <= .5;
     $('#in').disabled = renderer.zoom >= 4;
@@ -98,23 +139,26 @@ function viewport(renderer, animator, director) {
   }
   $('#out').onclick = () => zoom(renderer.zoom-.25);
   $('#in').onclick = () => zoom(renderer.zoom+.25);
-  function fit() {
-    zoom(1);
-    // A reset during a push-in should immediately show the shoes. A
-    // held expression has already had its turn in close-up.
-    director.reset(animator.expression);
-  }
+  const fit = () => zoom(1);
   $('#zoom').onclick = fit;
   canvas.onpointerdown = e => {
-    if (renderer.zoom > 1) canvas.setPointerCapture(e.pointerId);
+    if (renderer.zoom <= 1 || drag || e.button !== 0) return;
+    canvas.setPointerCapture(e.pointerId);
+    drag = e;
+  };
+  canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = e => {
+    if (drag?.pointerId === e.pointerId) drag = null;
   };
   canvas.onpointermove = e => {
-    if (canvas.hasPointerCapture(e.pointerId) && renderer.zoom > 1) {
+    if (drag) {
+      if (e.pointerId !== drag.pointerId) return;
       const [x,y] = renderer.pan;
-      const [w,h] = renderer.rig.canvas;
-      const bottom = h - h/(2*renderer.zoom);
-      renderer.pan = [clamp(x+e.movementX/renderer.cssScale,-w/2,w/2),
-        clamp(y+e.movementY/renderer.cssScale,-bottom,690)];
+      const scale = renderer.cssScale;
+      // Client coordinates and cssScale use the same units on touch and high-DPI screens.
+      const nextY = limitY(y+(e.clientY-drag.clientY)/scale);
+      renderer.pan = [clamp(x+(e.clientX-drag.clientX)/scale,-w/2,w/2),nextY];
+      drag = e;
+      if (legs && nextY !== y) focus = dragFocus(nextY,scale);
       return;
     }
     const rect = canvas.getBoundingClientRect();
