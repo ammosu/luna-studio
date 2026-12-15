@@ -281,6 +281,18 @@ function jawProbe(face,dx) {
   };
 }
 
+// Measure the lower cheek on each side of the moving chin, including
+// roll and asymmetric yaw. The collar receives the shadow in stage space.
+function collarShadow(face) {
+  const chin = anchor(face,839,642), left = anchor(face,759,602), right = anchor(face,919,602);
+  if (!chin || !left || !right) return;
+  return () => {
+    const x = 839+chin(0), y = 642+chin(1);
+    const slope = (u,mark) => (602+mark(1)-y)/(u+mark(0)-x);
+    return [x,y,slope(759,left),slope(919,right)];
+  };
+}
+
 export class Rig {
   constructor(manifest) {
     this.canvas = manifest.canvas;
@@ -290,6 +302,7 @@ export class Rig {
     this.attachStud = attach(this.byName.face,this.byName.earring_R,1008,511);
     const {face,hair_acc} = this.byName;
     this.jawProbes = [-1,1].map(side=>[10,34,58,82].map(d=>jawProbe(face,side*d)));
+    this.collarShadow = collarShadow(face);
     this.jawScale = [[1,1,1,1],[1,1,1,1]];
     if (face.file==='assets/face.png' && hair_acc?.file==='assets/hair_acc.png') {
       this.leftLobe = anchor(face,670,511);
@@ -420,17 +433,29 @@ export class Rig {
     this.jawShadow = [18*fallback[0]-32*Math.sin(roll), 7*fallback[1]];
     const fitted = views.some(l=>l.profile);
     const lean = rad*p.bodyAngleZ, turn = clamp(p.bodyAngleX/torsoTurn.limit,-1,1);
-    const {depth,approach,drop} = torsoBend(p);
+    const {depth,approach,drop,tuck,jawCut,stretch} = torsoBend(p);
+    this.jawCut = jawCut;
     const body = (x, y, kind) => {
       let dx = torsoX(x-wx,y,turn,kind);
-      if (depth) dx *= 1+.045*depth*(1-smooth(800,1448,y));
-      y += drop(y,x-wx,wy);
+      if (depth) {
+        // Roll the outer shoulders inward around the nearer collar.
+        // Maintain the waist width and the shoulder attachment points.
+        const shoulder = smooth(125,310,Math.abs(x-wx))*smooth(705,830,y)*(1-smooth(950,1190,y));
+        dx *= 1+depth*(.055-.11*shoulder)*(1-smooth(900,1448,y));
+      }
+      if (depth && kind==='bow') {
+        // The brooch sits on top of the ruffles. Tip it as one piece,
+        // then ease the free tails back to the cloth.
+        const gem = drop(835,0,wy) - mix(stretch,.17,depth)*(y-835);
+        y += mix(gem,drop(y,x-wx,wy),smooth(40,146,Math.abs(y-835)));
+      } else y += drop(y,x-wx,wy);
       const weight = 1 - smooth(wy, 2500, y);
       const c = Math.cos(lean*weight), s = Math.sin(lean*weight);
       const dy = y-wy;
       return [wx + c*dx - s*dy, wy + s*dx + c*dy - p.lift];
     };
     const {neck,head,pivot} = neckChain(body,this.pivots.head_neck,lean,roll,fallback);
+    const tuckX = -Math.sin(lean)*tuck, tuckY = Math.cos(lean)*tuck;
     this.debugPoints = [body(wx,wy), pivot];
     this.visibleArms = { L: [], R: [] };
     for (const side of sides) {
@@ -500,6 +525,12 @@ export class Rig {
             const eye = eyes[+(x>=836 && name!=='eyeL_wink')];
             if (l.shut) y += shutLash(x,eye,name);
             else [x,y] = eyePoint(l,x,y,eye);
+            // ART-13: outer corner to lash center grows from about
+            // 7 to 14 px in the dip. Keep smiling lids and winks free.
+            if (depth && l.lash) {
+              const corner = smooth(10,56,eye.index ? x-940 : 730-x);
+              y -= 9*depth*corner*(1-eye.curl)*(1-smooth(.06,.32,eye.open));
+            }
             // Bend the registered wing, never the pupil or inner seam.
             // Both drawings use the same curve through the swap.
             if (l.lash && eye.flick) y += eye.flick*smooth(30,66,eye.index ? x-940 : 730-x);
@@ -547,6 +578,20 @@ export class Rig {
             const scale = 1+approach*(1-back);
             xx *= scale;
             yy *= scale;
+            // ART-13 shows 140 px above the parting and 162 from
+            // shut lashes to chin. Roll the crown into view and turn
+            // the lower face under it, across all registered crops.
+            yy += depth*(25*smooth(-62,-225,yy)*(1-smooth(485,585,y))
+              - 40*smooth(-590,-730,yy));
+            if (hair) {
+              // Long rear curls remain behind the shoulders. The free
+              // front locks hang inside them, over the corset.
+              if (l.back) yy -= 270*depth*smooth(530,1790,y);
+              const plait = name==='hair_braid' || name==='hair_acc';
+              if (plait || l.longCurl) {
+                xx += (plait ? -1 : 1)*depth*55*smooth(568,1240,y);
+              }
+            }
           }
           if (attached) {
             // All overlapping crops release the jaw into the same neck.
@@ -560,6 +605,10 @@ export class Rig {
             }
           } else {
             [x,y] = head(xx,yy);
+          }
+          if (tuck && name!=='neck' && name!=='choker') {
+            x += tuckX;
+            y += tuckY;
           }
         }
         data[i] = x;
@@ -584,6 +633,7 @@ export class Rig {
       }
     }
     // Read the completed face once for all the fitted skins.
+    this.bowShadow = jawCut && this.collarShadow?.();
     for (let i=0;i<2;i++) for (let j=0;j<4;j++) {
       this.jawScale[i][j] = fallback[1]>0 ? this.jawProbes[i][j]() : 1;
     }

@@ -938,6 +938,19 @@ function checkSecondaryMotion() {
     return [x/n,y/n];
   }
   let drift = 0, tieGap = 0;
+  // Bow's inward swing follows the velocity of the forward lean.
+  // Compare both links at the same times, including the release.
+  const bow = sample('Bow',120,4);
+  for (const fps of [30,60]) {
+    sample('Bow',fps,fps/30).forEach((frame,i)=>{
+      for (const name of ['hair_side_L','hair_braid']) for (const key of ['x','y','bendX','bendY']) {
+        near(frame[name][key],bow[i][name][key],.6);
+      }
+    });
+  }
+  assert.ok(bow[14].hair_braid.x>8 && bow[14].hair_side_L.x< -5);
+  assert.ok(bow[51].hair_braid.x< -10 && bow[51].hair_side_L.x>5);
+  assert.ok(bow[57].hair_braid.x>1 && bow[57].hair_side_L.x< -1);
   for (const name of ['Bounce','Shake head','Look around','Nod']) {
     const frames = sample(name,120);
     for (const m of frames) {
@@ -1473,7 +1486,7 @@ function checkBow() {
   const actor = new Animator(rig.armSets);
   const sim = new Springs(rig.layers);
   actor.play('Bow');
-  let peak = 0, lag = 0, bend = 0, tip = 0, gap = 0;
+  let peak = 0, lag = 0, bend = 0, tip = 0, gap = 0, lastNose = 509;
   const frames = [];
   for (let i=0;i<=288;i++) {
     const dt = i ? 1/120 : 0;
@@ -1488,33 +1501,64 @@ function checkBow() {
     if (i%4) continue;
     rig.update(p,swing);
     const dip = projectedY(gem,843,835)-835;
+    const nose = projectedY(layers.face,837,509);
+    assert.ok(Math.abs(nose-lastNose)<38,'Bow rushes through the fold at '+i/120);
+    lastNose = nose;
     peak = Math.max(peak,dip);
+    if (rig.jawCut) {
+      const [x,y,left,right] = rig.bowShadow;
+      near(x,projectedX(layers.face,839,642),.01);
+      near(y,projectedY(layers.face,839,642),.01);
+      assert.ok(left>0 && right<0);
+      if (rig.jawCut<1) assert.ok(y<projectedY(layers.choker,842,690)-20);
+    } else assert.ok(!rig.bowShadow);
     if (i===12) assert.ok(p.eyeBallY>.75 && p.angleY<.1 && dip<0);
     if (i===48) assert.ok(p.angleY>7 && dip<70);
-    if (i>=52 && i<=128) {
+    if (i>=52 && i<=144) {
       assert.deepEqual(layers.eyes_closed.opacity,[1,1]);
       assert.equal(layers.iris_R.opacity[0],0);
     }
     if (i===120) {
-      // The collar and jewel retain their height as the lower corset
-      // foreshortens. Both sleeves move in, but the hips stay planted.
-      assert.ok(dip>72 && dip<83);
-      assert.ok(projectedY(gem,843,880)-projectedY(gem,843,792)>84);
+      // The nearer upper bands shorten more than the waist. The jewel
+      // has its own tilt, less steep than the ruffles directly under it.
+      assert.ok(dip>160 && dip<185);
+      const jewel = projectedY(gem,843,880)-projectedY(gem,843,792);
+      assert.ok(jewel>70 && jewel<78);
+      const bands = [900,1050,1200,1350,1500].map(y=>projectedY(torso,832,y));
+      const heights = bands.slice(1).map((v,j)=>v-bands[j]);
+      assert.ok(heights[0]<110 && heights[3]>125 && heights.every((v,j)=>!j || v>heights[j-1]));
+      near(bands[4],1500,1);
       const neckDrop = rig.debugPoints[1][1]-700;
-      assert.ok(neckDrop>80 && neckDrop<96);
+      assert.ok(neckDrop>190 && neckDrop<215);
       const noseDrop = projectedY(layers.face,840,500)-500;
-      assert.ok(noseDrop>125 && noseDrop<155);
+      near(noseDrop-neckDrop,183,6);
       assert.equal(p.angleY,12);
+      const chin = projectedY(layers.face,839,642);
+      const lace = projectedY(layers.choker,842,690);
+      assert.ok(chin>lace+40 && chin<835+dip,'chin must cover the lace and clear the gem center');
+      const draws = traceDraw(rig,p);
+      assert.equal(rig.jawCut,1);
+      assert.equal(draws.filter(l=>l===layers.choker).length,1);
+      assert.ok(draws.indexOf(layers.choker)<draws.indexOf(rig.visibleHead[0]));
+      // ART-13 deep: center to chin 162 px, outer corners 14 px higher.
+      for (const [x,y,u,v] of [[730,446,680,442],[940,445,990,440]]) {
+        const lid = projectedY(layers.eyes_closed,x,y);
+        near(chin-lid,162,6);
+        near(lid-projectedY(layers.eyes_closed,u,v),14,3);
+      }
       const cap = layers.hair_back_center;
       const crown = projectedY(cap,838,92)-projectedY(cap,838,17);
-      // The 75 px strip above the part gains about 30 px as the
-      // painted pitch and the forward lean combine.
-      assert.ok(crown>100 && crown<110,'crown exposure '+crown);
+      // ART-13 exposes about 140 px of crown before perspective scale.
+      near(crown,140*1.065,6);
       near(projectedY(layers.hair_front_C,838,92),projectedY(cap,838,92),1);
       const span = projectedX(cap,1000,110)-projectedX(cap,664,110);
       assert.ok(span>336*1.05 && span<336*1.08,'head approach '+span);
       assert.ok(swing.hair_braid.x < -30 && swing.hair_side_L.x > 25);
       assert.ok(swing.hair_ribbon.x < -9);
+      assert.ok(projectedX(braid,1100,1340)<1040);
+      assert.ok(projectedX(layers.hair_side_L,587,1310)>645);
+      assert.ok(projectedY(braid,1100,1340)-1340>300);
+      assert.ok(projectedY(layers.hair_back_R,1520,1650)-1650<100);
       checkArms(smooth(.2,1.96,p.bow));
       assert.ok(projectedY(torso,832,1190)-1190<dip*.56);
       for (const side of ['L','R']) {
@@ -1525,14 +1569,17 @@ function checkBow() {
         const [root,joint] = set.joints;
         const reach = (elbow[1]-shoulder[1])/(joint[1]-root[1]);
         assert.ok(reach>.93 && reach<.97);
-        assert.ok((shoulder[0]-root[0])*(side==='L'?-1:1)>8);
-        assert.ok(shoulder[1]-root[1]>60 && shoulder[1]-root[1]<80);
+        const gather = (shoulder[0]-root[0])*(side==='L'?1:-1);
+        assert.ok(gather>12 && gather<20);
+        assert.ok(shoulder[1]-root[1]>125 && shoulder[1]-root[1]<145);
         const palmDrop = set.center[1]-set.palm[1];
-        assert.ok(palmDrop>35 && palmDrop<60);
+        assert.ok(palmDrop>100 && palmDrop<130);
       }
     }
-    if (i===168) assert.ok(p.eyeOpenL>.98 && p.eyeBallY<0 && p.angleY>6);
-    if (i===204) assert.ok(dip< -6 && p.angleY<0);
+    if (i===72) assert.ok(p.angleY===12 && dip<160);
+    if (i===136) assert.ok(p.angleY===12 && dip<peak-4);
+    if (i===196) assert.ok(p.eyeOpenL>.98 && p.eyeBallY<0 && p.angleY>2);
+    if (i===224) assert.ok(dip< -6 && p.angleY<0);
     // The overlap above y=1500 belongs to the bending waist.
     for (const l of [layers.skirt_front,layers.lower_body]) {
       const first = l.rest.findIndex((v,j)=>j%4===1 && v>=1500)-1;
@@ -1595,6 +1642,15 @@ function checkBow() {
   rig.update(neutral,{});
 }
 checkBow();
+
+// The clipped copy of the neck on the face advances with the chin.
+// Undo just that translation to measure mesh registration in the neck
+// plane. A wrong lean axis or a different turn must still fail.
+function neckSeam(p,x,y) {
+  const [fx,fy] = projected(layers.face,x,y), [nx,ny] = projected(layers.neck,x,y);
+  const tuck = torsoBend(p).tuck, lean = p.bodyAngleZ*Math.PI/180;
+  return Math.hypot(fx-nx+tuck*Math.sin(lean),fy-ny-tuck*Math.cos(lean));
+}
 
 function checkTorsoTurns() {
   const {torso,neck,choker,chest_bow:bow,skirt_front:skirt,lower_body:legs} = layers;
@@ -1660,12 +1716,12 @@ function checkTorsoTurns() {
       assert.ok(Math.abs(swing.chest_bow.x)>0 || a===-15);
     }
     for (const sign of [-1,1]) {
-      rig.update({...p,bodyAngleZ:8*sign,angleZ:-12*sign,angleX:a*.8,
-        angleY:12*sign,bow:sign>0?1:0,eyeOpenL:0,mouthOpen:1,breath:1}, {});
+      const pose = {...p,bodyAngleZ:8*sign,angleZ:-12*sign,angleX:a*.8,
+        angleY:12*sign,bow:sign>0?1:0,eyeOpenL:0,mouthOpen:1,breath:1};
+      rig.update(pose,{});
       for (const l of [torso,bow,neck,choker,layers.face]) checkTriangles(l,'body turn',a);
       for (const x of [766,916]) {
-        const [fx,fy] = projected(layers.face,x,630), [nx,ny] = projected(neck,x,630);
-        seam = Math.max(seam,Math.hypot(fx-nx,fy-ny));
+        seam = Math.max(seam,neckSeam(pose,x,630));
         collar = Math.max(collar,Math.abs(projectedX(neck,x,682)-projectedX(choker,x,682)));
       }
       samples++;
@@ -2238,7 +2294,8 @@ function checkPaintedViews() {
   let worst=0, collar=0, seam=0, clearance=Infinity;
   for (let angleX=-12;angleX<=12;angleX+=3) for (let angleY=-12;angleY<=12;angleY+=3) {
     for (const angleZ of [-12,0,12]) {
-      rig.update({...neutral,angleX,angleY,angleZ,bow:angleZ ? .8 : 0,mouthOpen:1},{});
+      const pose = {...neutral,angleX,angleY,angleZ,bow:angleZ ? .8 : 0,mouthOpen:1};
+      rig.update(pose,{});
       const [nx,ny] = projected(face,...marks.get(face));
       for (const view of rig.visibleHead) {
         assert.deepEqual(view.data,face.data,view.name+' jaw seam');
@@ -2248,8 +2305,7 @@ function checkPaintedViews() {
       if (Math.abs(angleX)===6 && Math.abs(angleY)===6) assert.equal(rig.visibleHead.length,4);
       for (const layer of [face,neck,acc,lash,layers.mouth_A]) checkTriangles(layer,'painted turn',angleX);
       for (const x of [766,916]) for (let y=605;y<=685;y+=10) {
-        const [fx,fy] = projected(face,x,y), [bx,by] = projected(neck,x,y);
-        seam = Math.max(seam,Math.hypot(fx-bx,fy-by));
+        seam = Math.max(seam,neckSeam(pose,x,y));
       }
       for (const x of [766,916]) for (const y of [665,679,693]) {
         collar = Math.max(collar,Math.abs(projectedX(face,x,y)-projectedX(layers.choker,x,y)));
@@ -3520,13 +3576,11 @@ function checkNeckChain() {
         }
       }
       for (const x of [766,916]) for (let y=605;y<=705;y+=5) {
-        const [u,v] = projected(neck,x,y);
-        const gap = l => {
-          const [a,b] = projected(l,x,y);
-          return Math.hypot(u-a,v-b);
-        };
-        seam = Math.max(seam,gap(face));
-        if (y>=665 && y<=695) lace = Math.max(lace,gap(choker));
+        seam = Math.max(seam,neckSeam(body,x,y));
+        if (y>=665 && y<=695) {
+          const [u,v] = projected(neck,x,y), [a,b] = projected(choker,x,y);
+          lace = Math.max(lace,Math.hypot(u-a,v-b));
+        }
       }
       count++;
     }

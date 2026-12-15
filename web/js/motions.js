@@ -91,11 +91,10 @@ const tracks = {
   Bow: {
     // Find the floor before tipping the chin. On the way up the chest
     // starts first, then the gaze comes back before the chin levels.
-    eyeBallY: [[0,0],[.12,.92],[.32,.7],[1.08,.7],[1.41,-.14],[1.78,0]],
-    closeEyes: [[0,0],[.14,0],[bowShut,1],[1.09,1],[1.41,0]],
-    angleY: [[0,0],[.09,0],[.61,12],[1.16,12],[1.81,-1.6],[2.08,0]],
-    bow: [[0,0],[.15,-.09],[.76,1.96],[1.06,1.9],[1.7,-.12],[2.02,0]],
-    bodyAngleX: [[0,0],[.12,0],[.78,2],[1.12,1.8],[1.83,0]]
+    eyeBallY: [[0,0],[.11,.92],[.32,.7],[1.22,.7],[1.62,-.14],[1.95,0]],
+    closeEyes: [[0,0],[.12,0],[bowShut,1],[1.22,1],[1.62,0]],
+    angleY: [[0,0],[.08,0],[.57,12],[1.15,12],[1.95,-1.4],[2.24,0]],
+    bow: [[0,0],[.12,-.065],[.76,1.96],[1.01,1.96],[1.83,-.095],[2.12,0]]
   },
   'Look around': {
     // Acquire each target 80 ms before the head starts. Ease the gaze
@@ -267,7 +266,7 @@ export class Animator {
     this.prevMotion = this.offset;
     // A full bow needs more time to straighten than an ordinary nod.
     // Keep the usual hand and expression fades when a gesture takes over.
-    this.recovery = .2 + .26*smooth(.6,1.9,this.prevMotion.bow ?? 0);
+    this.recovery = .2 + .30*smooth(.4,1.9,this.prevMotion.bow ?? 0);
     this.prevPoses = this.poses;
     const keys = Array.isArray(pose) ? pose : [[0,pose]];
     const first = keys[0]?.[1];

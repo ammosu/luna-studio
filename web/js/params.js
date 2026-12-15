@@ -13,22 +13,38 @@ export const torsoTurn = { limit:15, neck:26, bow:48 };
 // ART-08 raises the nose 77 px, almost twice ART-03 at -10 degrees.
 export const pitchMin = -20;
 
-// The motion track describes effort, not a vertical scale. Preserve the
-// shallow nods through Greet's .2, then ease into a shorter projected
-// distance from the waist to the shoulders (about 11% at full depth).
+// Preserve the shallow gestures through Greet's .2. Above that, bend
+// around the waist. The extra shortening grows with height squared so
+// each successive band of the corset turns farther away from vertical.
 export function torsoBend(p) {
   const extra = Math.max(0,p.bow-.2);
   const stretch = .115*p.bow - .07*extra*extra/(extra+.16) - .01*p.breath;
-  const depth = smooth(.2,1.96,p.bow);
+  const drape = clamp(extra/1.76);
+  const depth = smooth(0,1,drape);
+  // Ease into the fold once. A second full ease on the motion curve
+  // stalls the head at either end and rushes through the middle.
+  const bend = drape*drape*1.12/(drape+.12);
   function drop(y,dx=0,waist=1500) {
-    const dip = Math.max(0,waist-y)*stretch;
-    if (!depth || y>=1448) return dip;
-    // Keep the lace band and gem tall. The shoulders recede on either
-    // side of the jewel and the fold runs out above the skirt.
-    const front = 1-.85*smooth(95,290,Math.abs(dx))*smooth(720,875,y);
-    return dip + depth*.10*clamp(y-790,0,110)*front*(1-smooth(990,1448,y));
+    const height = Math.max(0,waist-y);
+    const dip = height*stretch;
+    if (!depth || !height) return dip;
+    // Stop bending at the base of the neck. Carry the central ruffles
+    // a little lower than the shoulder seams as they come forward.
+    const h = Math.min(height/755,1);
+    const bib = (1-smooth(65,290,Math.abs(dx)))*smooth(745,920,y)*(1-smooth(880,1210,y));
+    // The sleeve cap is rigid above its joint at y=900. Match that
+    // shallower slope at the outer ends of the collarbones.
+    const cap = smooth(160,280,Math.abs(dx))*clamp((900-y)/130);
+    // Finish rolling the seam up only below the jaw-to-neck blend.
+    const rise = 32 + 13*clamp((y-718)/52);
+    return dip + bend*(110*h*h + 21*bib - rise*cap);
   }
-  return {depth,approach:.065*depth,drop};
+  // Release the duplicate neck on the face texture before the chin
+  // starts to cross the lace. The hanging hair follows the same pivot.
+  const jawCut = smooth(0,.09,drape);
+  const travel = Math.max(0,drape-.09);
+  const tuck = 143*travel*travel/(travel+.08);
+  return {depth,approach:.065*depth,drop,tuck,jawCut,drape,stretch};
 }
 
 // Key, display name, min, max, neutral, step, unit

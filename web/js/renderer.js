@@ -43,6 +43,8 @@ uniform sampler2D eyeWhite;
 uniform sampler2D bangs;
 uniform vec4 fringe;
 uniform vec2 jawShadow;
+uniform float jawCut;
+uniform vec4 bowShadow;
 uniform vec4 jawLeft;
 uniform vec4 jawRight;
 uniform float noseOffset;
@@ -271,7 +273,22 @@ void main(){
     pixel.rgb = mix(pixel.rgb,vec3(1.,.26,.42)*pixel.a,
                     .48*blush*(1.-smoothstep(.06,1.,length(dp))));
   }
+  if (bowShadow.y > 0.) {
+    vec2 p = stage-bowShadow.xy;
+    float edge = p.x*(p.x<0. ? bowShadow.z : bowShadow.w);
+    float shade = (1.-smoothstep(0.,44.,p.y-edge))*(1.-smoothstep(70.,155.,abs(p.x)));
+    pixel.rgb *= 1.-vec3(.16,.24,.19)*shade*jawCut;
+  }
   if (mode == ${skinPass}) {
+    // The face painting extends down to the collarbones. As the chin
+    // passes in front of the collar, leave that skin on the neck layer.
+    // Follow the same jaw curve as the line-weight probes above.
+    if (jawCut > 0.) {
+      float d = abs(skin.x-839.);
+      float under = skin.y+.414*d+.0014*d*d-644.;
+      under += 2.4*smoothstep(60.,76.,d);
+      pixel *= 1.-jawCut*smoothstep(1.,4.,under)*(1.-smoothstep(79.,94.,d));
+    }
     // Multiply the premultiplied skin itself. The jaw alpha clips the
     // shadow before any head keyforms are added together.
     float shade = shadow(hairUV-fringe.zw/512.)*(1.-smoothstep(454.,540.,skin.y));
@@ -378,7 +395,7 @@ export class Renderer {
     const prog = program(gl);
     this.u = {};
     for (const key of ['view','mode','opacity','handoff','maskRect','maskWeight','mouthPatch','faceCut',
-      'starCenters','starSweep','pointSize','blush','eyeWhite','bangs','fringe','jawShadow','noseOffset',
+      'starCenters','starSweep','pointSize','blush','eyeWhite','bangs','fringe','jawShadow','jawCut','bowShadow','noseOffset',
         'earSlide','farLobe','ringCut','jawLeft','jawRight','irisFrame','irisFit','irisWidthMix']) {
       this.u[key] = gl.getUniformLocation(prog,key);
     }
@@ -669,6 +686,7 @@ export class Renderer {
     this.fringeMask(p,viewport);
     gl.uniform4f(u.jawLeft,...rig.jawScale[0]);
     gl.uniform4f(u.jawRight,...rig.jawScale[1]);
+    gl.uniform1f(u.jawCut,rig.jawCut);
     gl.uniform1f(u.noseOffset,rig.noseOffset);
     if (rig.stars) gl.uniform4f(u.starCenters,...rig.stars.centers);
     else gl.uniform4f(u.starSweep,0,0,0,0);
@@ -706,7 +724,10 @@ export class Renderer {
         else gl.uniform2f(u.jawShadow,0,0);
       }
       if (l===rig.byName.hair_acc) gl.uniform1f(u.farLobe,rig.farLobe);
+      const shaded = rig.bowShadow && l.group==='body';
+      if (shaded) gl.uniform4f(u.bowShadow,...rig.bowShadow);
       this.drawMesh(l);
+      if (shaded) gl.uniform4f(u.bowShadow,0,0,0,0);
       if (l.group==='head' || l===rig.byName.hair_acc) gl.uniform1f(u.farLobe,0);
       if (l.group==='head') gl.uniform1i(u.mode,0);
       if (l.cut) gl.uniform4f(u.faceCut,0,0,0,0);
@@ -720,7 +741,12 @@ export class Renderer {
     // The ring rolls behind the painted lobe. The swinging star passes
     // in front of the braid. Separate them at the thin chain link.
     const stud = rig.byName.earring_R;
+    const collar = rig.jawCut===1 && rig.byName.choker;
     for (const l of rig.layers) {
+      // Change order while the lace is clear of the chin. Draw once,
+      // underneath the entire head blend, including a four-way turn.
+      if (collar && l===rig.visibleHead[0]) drawLayer(collar);
+      if (l===collar) continue;
       // Every fitted skin uses the same ear pixels and posed triangles.
       // Reuse one uploaded mesh after the broad curl and before the two
       // isolated cheek wisps. The earring still has its own swing.
