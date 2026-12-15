@@ -1782,6 +1782,12 @@ function checkTorsoTurns() {
   }
   const actor = new Animator(rig.armSets);
   const sim = new Springs(rig.layers);
+  // Left edge of each six-pixel silver stroke in the neutral drawing.
+  // Follow the curves inward. A fixed x would sample plain satin below
+  // the first crossing and miss the most compressed part of the trim.
+  const piping = [[1220,669,994],[1240,674,990],[1260,679,986],
+    [1280,682,982],[1300,686,979],[1320,689,976]];
+  let lastWidths;
   let last, seam=0, collar=0, samples=0;
   for (let a=-15;a<=15;a+=.5) {
     const p = actor.frame({...defaults,bodyAngleX:a},manual,null,1/60);
@@ -1805,9 +1811,29 @@ function checkTorsoTurns() {
     near(travel(835,1175)-edges(585,1079,1175),62*turn,3);
     near(point-841-edges(599,1065,1210),65.5*turn,2);
     near(travel(838,1274)-edges(623,1042,1274),45*turn,3);
+    const panelLead = (travel(715,1274)+travel(955,1274))/2-edges(623,1042,1274);
+    near(panelLead,35*turn,1.5);
     // Across the turn the folds narrow more than the outer silhouette.
     near(travel(715,1085)-travel(955,1085),12*turn*turn,2);
     near(travel(554,1085)-travel(1110,1085),3.5*turn*turn,1);
+    const widths = [];
+    for (const [y,left,right] of piping) {
+      for (const x of [left,right]) {
+        const width = 6+travel(x+6,y)-travel(x,y);
+        const side = x===left ? 1 : -1;
+        if (lastWidths) {
+          const step = side*(width-lastWidths[widths.length]);
+          assert.ok(step>0 && step<.15,'uneven piping turn '+[a,x,y,step]);
+        }
+        widths.push(width);
+        if (Math.abs(a)===15) {
+          const far = side*turn<0;
+          assert.ok(far ? width>3.6 && width<4.9 : width>6.6 && width<8.1,
+            'piping outside ART-01 range '+[a,x,y,width]);
+        }
+      }
+    }
+    lastWidths = widths;
     for (const view of rig.torsoViews) {
       near(view.opacity[0],smooth(0,1,a*view.torsoView/15));
       assert.deepEqual(view.data,torso.data);

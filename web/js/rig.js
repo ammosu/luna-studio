@@ -59,7 +59,19 @@ function torsoX(dx,y,turn,kind) {
   const squeeze = mix(.05,mix(.006,.04,corset),smooth(130,275,d));
   const scale = mix(.034*smooth(720,920,y),squeeze,chest);
   const height = 1-smooth(1185,1430,y);
-  return dx+turn*height*(depth-turn*dx*scale);
+  // ART-01 retains ~73% of the silver piping's width on the far side
+  // and ~124% on the near side. Let the satin take more of the turn
+  // on either side of the strip, which curves from d=165 to d=140.
+  let trim = 0;
+  if (y>1170 && y<1340 && d>72 && d<222) {
+    // End the correction earlier as the outline narrows at the first X.
+    const outside = smooth(176,mix(222,206,smooth(1230,1275,y)),d);
+    const panelWeight = smooth(72,136,d)-outside;
+    const far = smooth(-1,1,turn*Math.sign(dx));
+    const relief = 6.5*(smooth(134,178,d)-outside) + mix(2,-3.75,far)*panelWeight;
+    trim = relief*smooth(1170,1230,y)*(1-smooth(1280,1340,y));
+  }
+  return dx+turn*(height*(depth-turn*dx*scale)+trim);
 }
 
 // Keep the ring or clasp fixed, then rotate the whole drop about it.
