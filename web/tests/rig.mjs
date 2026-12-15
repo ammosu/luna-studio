@@ -1836,12 +1836,37 @@ function checkRearSilhouette(parts) {
 // The tail can sit inside the rear silhouette and still disappear behind
 // the braid. Follow the long panel from under the star to the gold seam
 // in its rolled frame. The short flap beside it must not count as a bridge.
-function checkRibbonTurn({hair_ribbon:ribbon,hair_braid:braid,hair_acc:acc,hair_front_L:loop}) {
-  let count=0, minimum=Infinity, widest=0;
+function checkRibbonTurn({hair_ribbon:ribbon,hair_braid:braid,hair_acc:acc,hair_front_L:loop,hair_back_R:rear}) {
+  let count=0, minimum=Infinity, widest=0, clearance=Infinity;
   let reversal=-Infinity, trim=Infinity, tilt=0;
+  // The little point above the seam can poke out between the ten-row
+  // hair samples. Measure both painted edges on the same screen rows
+  // after roll and spring motion, excluding the free tail below it.
+  function pointGap() {
+    const top=Math.round(projectedY(ribbon,1201,478))-16;
+    const width=300, edge=new Int16Array(32).fill(-1);
+    let gap=Infinity;
+    for (const layer of [rear,ribbon]) raster(layer,970,top,width,edge.length,(i,j)=>{
+      if (layer.pixels[j+3]<=127) return;
+      const row=Math.floor(i/width), col=i%width;
+      if (layer===rear) edge[row]=Math.max(edge[row],col);
+      else {
+        const x=layer.x+j/4%layer.w, y=layer.y+Math.floor(j/4/layer.w);
+        if (x>=1186 && y>=458 && y<=481) gap=Math.min(gap,edge[row]-col);
+      }
+    });
+    assert.ok(Number.isFinite(gap),'ribbon point outside scan');
+    return gap;
+  }
   function inspect(p,swing,label) {
     rig.update(p,swing);
     checkTriangles(ribbon,'ribbon',label);
+    if (p.angleX===-12 || label[0]==='Look around' && label[1]===480 ||
+        label[0]==='Shake head' && label[1]===200) {
+      const gap=pointGap();
+      assert.ok(gap>=3,'ribbon point crossed rear edge at '+[label,gap]);
+      clearance=Math.min(clearance,gap);
+    }
     // The panel can stay visible while the gold diagonal folds back
     // on itself. Compare the notch, lower corner and tip in head space.
     const [a,b]=projected(ribbon,1186,470), [x,y]=projected(ribbon,1148,540);
@@ -1849,6 +1874,12 @@ function checkRibbonTurn({hair_ribbon:ribbon,hair_braid:braid,hair_acc:acc,hair_
     const roll=p.angleZ*Math.PI/180;
     const drift=(x-a)*Math.cos(roll)+(y-b)*Math.sin(roll);
     const angle=Math.atan2(u-x,v-y)*180/Math.PI+p.angleZ;
+    // Keep the panel above the notch wider than the projecting point.
+    const [px,py]=projected(ribbon,1201,478);
+    const [sx,sy]=projected(ribbon,1136,425), [tx,ty]=projected(ribbon,1185,425);
+    const point=(px-a)*Math.cos(roll)+(py-b)*Math.sin(roll);
+    const panel=(tx-sx)*Math.cos(roll)+(ty-sy)*Math.sin(roll);
+    assert.ok(point>6 && panel>point+2,'pinched ribbon at '+[label,panel,point]);
     // Project the eight painted gold pixels on row 485 perpendicular
     // to the seam. Measuring along the row would count shear as width.
     const [i,j]=projected(ribbon,1175,485), [k,l]=projected(ribbon,1183,485);
@@ -1908,6 +1939,7 @@ function checkRibbonTurn({hair_ribbon:ribbon,hair_braid:braid,hair_acc:acc,hair_
     ' px, widest temple loop stroke '+widest.toFixed(1)+' px.');
   console.log('Gold seam minimum width '+trim.toFixed(2)+' px, maximum reversal '+
     reversal.toFixed(2)+' px, tip angle '+tilt.toFixed(2)+' degrees.');
+  console.log('Minimum rear hair beyond the ribbon point at the left stops '+clearance+' px.');
 }
 
 // Sample the visible paint between the ear and shoulder every ten rows.

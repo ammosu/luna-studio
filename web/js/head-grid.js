@@ -337,19 +337,21 @@ function bake(layer,pivot) {
       } else if (layer.longCurl) {
         dx = hangingCurl(layer,x,y,dx,axes)+loopDrape(x,y,axes);
       } else if (layer.name==='hair_ribbon' && axes[0]<0) {
-        // Start unwinding above the gold notch (1186,470). Waiting
-        // until the notch pulled it past the lower corner (1148,540)
-        // and made the pointed end stick out sideways. Open just the
-        // outer edge here so the short flap still slips under the braid.
+        // Fold about the inner edge beside the braid (x=1140). Keep
+        // the panel open under the star, then tuck the notch early
+        // enough to clear the rear strand during the spring's swing.
         const [yaw,pitch] = axes;
         const dip = smooth(0,1,pitch);
-        const fold = 83+3*smooth(0,-20/12,pitch)-18*dip;
-        const edge = (.88-.15*dip)*(x-1193)*(1-smooth(450,552,y));
-        const bend = fold*(1-smooth(410,581,y));
-        const trim = .16*Math.max(0,x-1170)*smooth(425,470,y)*(1-smooth(470,520,y));
-        // Preserve the registered tip at (1193,581) before spring motion.
-        dx += yaw*smooth(266,389,y)*(edge+bend-trim);
-        dy -= .19*yaw*Math.min(1193-x,50)*smooth(448,540,y);
+        const lift = smooth(0,-20/12,pitch);
+        const squeeze = (.81+.04*lift-.16*dip)*(1-smooth(440,568,y));
+        const fold = 33+lift-8*dip+44*(1+yaw)*smooth(340,460,y);
+        // Release most of the bend below the seam. Keep the tip at
+        // (1193,581) registered without shearing the painted diagonal.
+        const bend = fold*(1-.25*smooth(400,550,y)-.75*smooth(518,581,y));
+        // Open the gold trim but turn its short outer point back in.
+        const trim = .15*clamp(x-1170,0,18)-.18*Math.max(0,x-1189);
+        const hem = trim*smooth(440,475,y)*(1-smooth(483,520,y));
+        dx += yaw*smooth(266,389,y)*(squeeze*(x-1140)+bend-hem);
       }
       // The inner edge of the same short lock occurs on all five
       // crops. Gather it away from the wing without pulling its root.
