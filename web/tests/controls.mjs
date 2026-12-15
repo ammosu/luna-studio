@@ -244,7 +244,7 @@ export function checkPortraits(rig) {
       assert.ok(Math.abs((x-cx)*sx)<1 && Math.abs((y-cy)*sy)<1,'eyes and lips must fit');
     }
     const expected = {
-      Normal:[], Smile:['eyes_smile','mouth_smile'], Wink:['eyeL_wink','mouth_smile'],
+      Normal:[], Smile:['eyes_smile','mouth_smile'], Grin:['eyes_smile','mouth_grin'], Wink:['eyeL_wink','mouth_smile'],
       Surprised:['mouth_O'], Sleepy:['eyes_half'], 'Happy talk':['eyes_smile','mouth_A'],
       Angry:['expr_angry'], Shy:['expr_shy'], Sad:['expr_sad'], Troubled:['expr_troubled'],
       Smug:['expr_smug'], Sparkle:['expr_sparkle']
@@ -267,5 +267,5 @@ export function checkPortraits(rig) {
     for (const l of rig.layers) delete l.vao;
     delete globalThis.document;
   }
-  console.log('Passed bilingual label, face and gaze pad, and twelve expression portrait checks.');
+  console.log('Passed bilingual label, face and gaze pad, and thirteen expression portrait checks.');
 }

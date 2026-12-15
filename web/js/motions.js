@@ -4,6 +4,7 @@ import { IdleMotion } from './idle.js';
 const expressions = {
   Normal: {},
   Smile: { eyeSmile: 1, smile: 1, cheek: .8 },
+  Grin: { eyeSmile: 1, grin: 1, cheek: .8 },
   Wink: { wink: 1, smile: 1 },
   Surprised: { eyeOpenL: 1.2, eyeOpenR: 1.2 },
   Sleepy: { eyeOpenL: .5, eyeOpenR: .5, sleepy: 1 },
@@ -231,8 +232,10 @@ function trackFace(p,face,normal) {
   const free = normal*w;
   if (!free) return;
   p.cheek = mix(p.cheek,.65*face.smile,free);
-  p.smile += free*face.smile*(.25+.75*face.jaw);
+  p.smile += free*face.smile*(.25+.75*face.jaw)*(1-(face.grin ?? 0));
   p.mouthOpen = mix(p.mouthOpen,face.mouthOpen,free);
+  // Bared teeth with a nearly closed jaw use the grin drawing.
+  p.grin = mix(p.grin,face.grin ?? 0,free);
   // vowelWeights cuts a hole through painted lips, even during silence.
   if (!p.faceWeights) {
     p.vowelWeights = face.vowelWeights.map((v,i) =>
@@ -327,7 +330,7 @@ export class Animator {
   }
   frame(base, auto, audio, dt, face = null) {
     this.time += dt;
-    const p = { ...base, smile: 0, wink: 0, sleepy: 0, bow: 0, lift: 0, wristL: 0, wristR: 0 };
+    const p = { ...base, smile: 0, grin: 0, wink: 0, sleepy: 0, bow: 0, lift: 0, wristL: 0, wristR: 0 };
     this.fade = Math.min(1, this.fade + dt * 4);
     // Sum target differences from the same manual pose so even interrupted fades are continuous.
     for (const [name, target] of Object.entries(expressions)) {
@@ -408,6 +411,7 @@ export class Animator {
             p[channel] = mix(p[channel],target,weight);
           }
           p.wink *= 1-weight;
+          p.grin *= 1-weight;
           if (p.faceWeights) p.faceWeights = p.faceWeights.map(w => w*(1-weight));
         } else p[key] += value;
       }
@@ -428,6 +432,7 @@ export class Animator {
       p.mouthForm = audio.form;
       p.vowelWeights = audio.weights;
       p.smile = 0;
+      p.grin = 0;
     }
     p.poses = this.poses;
     if (this.upperArc && p.poses.armR_chest && raisedWeight(p.poses)) p.upperArc = true;

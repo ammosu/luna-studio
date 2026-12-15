@@ -24,7 +24,9 @@ export function readFace(result) {
     gazeY: pair('eyeLookDown')-pair('eyeLookUp'),
     brow: s('browInnerUp')-pair('browDown'),
     jaw: s('jawOpen'), funnel: s('mouthFunnel'), pucker: s('mouthPucker'),
-    smile: pair('mouthSmile')
+    smile: pair('mouthSmile'),
+    // Lips drawn back off the teeth.
+    upper: pair('mouthUpperUp'), lower: pair('mouthLowerDown'), stretch: pair('mouthStretch')
   };
 }
 
@@ -63,6 +65,8 @@ function rest(face) {
   return {...face,
     jaw:Math.min(.05,face.jaw), smile:Math.min(.15,face.smile),
     pucker:Math.min(.2,face.pucker), funnel:Math.min(.05,face.funnel),
+    upper:Math.min(.15,face.upper ?? 0), lower:Math.min(.05,face.lower ?? 0),
+    stretch:Math.min(.05,face.stretch ?? 0),
     brow:clamp(face.brow,-.25,.3)};
 }
 // Eye-look blendshapes also follow the head: looking at the camera with
@@ -82,14 +86,30 @@ function targets(face, zero) {
   };
   // A blink during calibration mustn't prevent subsequent full closures.
   // Many full blinks score only .5-.7, so close the lid fully by .5.
-  const lid = key => 1-smooth(.08,.5,face[key]-Math.min(.18,zero[key]));
+  // A deliberate wink scores lower than a blink, about .47 on the closed
+  // eye against .15 on the open one, while natural blinks stay within .17
+  // of each other. A clear difference closes one eye and keeps the other open.
+  const lean = face.blinkL-face.blinkR;
+  const wink = smooth(.18,.28,Math.abs(lean))*smooth(.3,.42,Math.max(face.blinkL,face.blinkR));
+  const score = {
+    blinkL:face.blinkL+(lean>0 ? .4 : -.5*face.blinkL)*wink,
+    blinkR:face.blinkR+(lean<0 ? .4 : -.5*face.blinkR)*wink
+  };
+  const lid = key => 1-smooth(.08,.5,score[key]-Math.min(.18,zero[key]));
+  const value = key => face[key] ?? 0, base = key => zero[key] ?? 0;
+  // Speech parts the lips more than it drops the jaw: count the lower lip.
+  const open = value('jaw')-base('jaw')+.6*(value('lower')-base('lower'));
+  // Lips drawn back off closed teeth: a grin, not an open laugh.
+  const grin = smooth(.45,.7,value('upper'))*smooth(.35,.6,value('smile'))*(1-smooth(.15,.35,value('jaw')));
+  // Spread lips read as I or E while talking.
+  const wide = smooth(.08,.4,2*(value('stretch')-base('stretch'))+.6*delta('smile'));
   return {
     angleX:turn('yaw',.65), angleY:turn('pitch',.8), angleZ:turn('roll',.8),
     eyeOpenL:lid('blinkL'), eyeOpenR:lid('blinkR'),
     eyeBallX:clamp(gaze(delta('gazeX')+headGaze*wrap('yaw'))*gazeGain.x,-1,1),
     eyeBallY:clamp(gaze(delta('gazeY')+headGaze*wrap('pitch'))*gazeGain.y,-1,1),
     browY:clamp(delta('brow')*1.8,-1,1),
-    jaw:smooth(.02,.4,delta('jaw')), smile:smooth(.05,.75,delta('smile')),
+    jaw:smooth(.02,.32,open), smile:smooth(.05,.75,delta('smile')), grin, wide,
     pucker:smooth(.06,.62,delta('pucker')), funnel:smooth(.04,.55,delta('funnel'))
   };
 }
@@ -147,10 +167,13 @@ export class FaceFilter {
     // Blend directly to U or O without visiting unrelated vowel drawings.
     const round = Math.max(p.pucker,p.funnel);
     const u = round*p.pucker/(p.pucker+p.funnel || 1);
+    // Spread lips take I when nearly closed and E as the jaw drops; the
+    // rest of the unrounded share is A.
+    const spread = p.wide*(1-round), e = spread*smooth(.15,.45,p.jaw);
     return {
       ...p, weight:this.weight,
-      mouthOpen:Math.max(p.jaw,.28*round),
-      vowelWeights:[1-round,0,u,0,round-u]
+      mouthOpen:Math.max(p.jaw,.28*round,.22*spread),
+      vowelWeights:[1-round-spread,spread-e,u,e,round-u]
     };
   }
 }

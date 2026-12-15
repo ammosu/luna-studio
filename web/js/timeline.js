@@ -4,7 +4,7 @@ const format = 'luna-motion';
 const maxFrames = 18000;
 const maxMs = 600000;
 const channels = controls.map(([key,,min,max]) => [key,min,max]).concat([
-  ['smile',0,1], ['wink',0,1], ['sleepy',0,1],
+  ['smile',0,1], ['grin',0,1], ['wink',0,1], ['sleepy',0,1],
   // Interrupted gestures can briefly add two motion tracks together.
   ['bow',-1,2], ['lift',-100,160], ['wristL',-36,36], ['wristR',-36,36]
 ]);

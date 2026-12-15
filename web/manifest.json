@@ -532,6 +532,21 @@
    ]
   },
   {
+   "name": "mouth_grin",
+   "file": "assets/mouth_grin.png",
+   "x": 744,
+   "y": 503,
+   "w": 190,
+   "h": 145,
+   "z": 34,
+   "group": "mouth",
+   "variant": true,
+   "anchor_top_center": [
+    839,
+    503
+   ]
+  },
+  {
    "name": "hair_side_L",
    "file": "assets/hair_side_L.png",
    "x": 447,

@@ -2,7 +2,7 @@ import { Animator, expressionNames } from './motions.js';
 import { clamp, defaults } from './params.js';
 
 export const zh = {
-  Normal:'自然', Smile:'微笑', Wink:'眨單眼', Surprised:'驚訝', Sleepy:'想睡', 'Happy talk':'開心說話',
+  Normal:'自然', Smile:'微笑', Grin:'露齒笑', Wink:'眨單眼', Surprised:'驚訝', Sleepy:'想睡', 'Happy talk':'開心說話',
   Angry:'生氣', Shy:'害羞', Sad:'難過', Troubled:'困擾', Smug:'得意', Sparkle:'閃亮',
   Wave:'揮手', Greet:'問候', Welcome:'歡迎', Peace:'比 YA', Cheer:'加油', Idea:'靈光一閃', Nod:'點頭', 'Tilt head':'歪頭', Bow:'鞠躬',
   'Look around':'環顧', Bounce:'跳躍', 'Shake head':'搖頭',

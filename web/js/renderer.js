@@ -3,6 +3,7 @@ import { clamp, mix, smooth } from './params.js';
 import { shots } from './director.js';
 import { fitFace } from './face-fit.js';
 import { separateParts } from './split.js';
+import { Effects } from './effects.js';
 import {
   clearDuplicateBow, isFacePatch, maskFacePatch, matchLashTip, openHalfLids, separateCatchlight,
   skinCoordinates
@@ -522,6 +523,7 @@ export class Renderer {
     gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
     this.background = geometry(gl,new Float32Array([-1,1,0,0, -1,-1,0,1, 1,1,1,0, 1,-1,1,1]));
     this.markers = geometry(gl,new Float32Array(4*(2+3*rig.armSets.length)));
+    this.effects = new Effects(gl);
     this.resetCamera();
   }
   resetCamera() {
@@ -729,6 +731,7 @@ export class Renderer {
     gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
     gl.uniform4f(u.view,x-this.pan[0],y-this.pan[1],2*s/w,-2*s/h);
     this.drawLayers(p,debug);
+    this.effects?.draw([x-this.pan[0],y-this.pan[1],2*s/w,-2*s/h],this.faceCenter(),p.angleZ);
   }
   drawMesh(l,ear=false) {
     const {gl} = this;

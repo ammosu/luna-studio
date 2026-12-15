@@ -47,6 +47,7 @@ async function start() {
       swing = springs.frame(pose,animator.time,dt);
       if (timeline.mode === 'record') timeline.capture(now,pose,swing);
     }
+    renderer.effects.update(dt,ui.auto.effects && timeline.mode !== 'replay',animator.weights,face);
     rig.update(pose,swing);
     renderer.shot = director.frame(dt,ui.auto.cinema && timeline.mode !== 'replay',
       { expression:animator.expression, motion:animator.motion, talking:!!voice && voice.open > .05 },

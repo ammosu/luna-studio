@@ -113,6 +113,27 @@ const settled = late.sample(50,1);
 near(settled.eyeBallY,0,.01);
 assert.ok(settled.eyeOpenL>.99);
 
+// A wink scores lower than a blink: .47 on the closed eye still shuts it,
+// and the open eye stays open.
+const winking = new FaceFilter();
+winking.accept(readFace(result()),0);
+winking.accept(readFace(result(0,0,0,{eyeBlinkLeft:.47,eyeBlinkRight:.15})),10);
+const winked = winking.sample(20,1);
+assert.ok(winked.eyeOpenL<.05 && winked.eyeOpenR>.95, JSON.stringify(winked));
+// Lips drawn back off closed teeth choose the grin drawing.
+const grinning = new FaceFilter();
+grinning.accept(readFace(result()),0);
+grinning.accept(readFace(result(0,0,0,{mouthUpperUpLeft:.8,mouthUpperUpRight:.8,mouthSmileLeft:.85,mouthSmileRight:.85,jawOpen:.04})),10);
+assert.ok(grinning.sample(20,1).grin>.95);
+// Spread, parted lips read as I; a lower jaw turns them into E.
+const speaking = new FaceFilter();
+speaking.accept(readFace(result()),0);
+speaking.accept(readFace(result(0,0,0,{mouthStretchLeft:.2,mouthStretchRight:.2,mouthLowerDownLeft:.1,mouthLowerDownRight:.1})),10);
+const ii = speaking.sample(20,1);
+assert.ok(ii.vowelWeights[1]>.6 && ii.mouthOpen>.15, JSON.stringify(ii.vowelWeights));
+speaking.accept(readFace(result(0,0,0,{mouthStretchLeft:.2,mouthStretchRight:.2,jawOpen:.35})),30);
+assert.ok(speaking.sample(40,1).vowelWeights[3]>.6);
+
 // Camera inputs are resolved before the existing motion, speech and replay paths.
 const auto = Object.freeze({idle:true,blink:true,follow:true,breath:true});
 const animator = new Animator([{side:'R',pose:'armR_chest'}],()=>.5);

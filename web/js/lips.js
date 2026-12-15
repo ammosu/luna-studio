@@ -30,6 +30,10 @@ const shapes = {
   mouth_smile: profile(793,883,
     [548,545,544,542,542,541,540,540,540,540,540,541,541,542,543,544,547],
     [552,567,574,580,584,587,589,590,591,590,590,588,585,581,575,567,553]),
+  // A closed-jaw grin: both rows of teeth between the lip lines.
+  mouth_grin: profile(794,882,
+    [548,550,551,552,553,553,554,554,554,554,554,553,553,552,550,549,548],
+    [556,563,568,572,574,576,576,577,577,577,576,575,574,571,568,562,553]),
   expr_angry: profile(810,866,[566,564,562,561,560,560,560,560,560,560,560,560,560,561,562,564,566]),
   expr_shy: profile(798,879,[566,563,562,564,564,563,564,565,563,564,564,563,564,563,562,563,566]),
   expr_sad: profile(803,874,[564,562,560,560,560,561,561,561,561,561,561,561,560,560,560,562,564]),
@@ -113,8 +117,9 @@ export function poseLips(layers,faces,p) {
     if (w>0) sources.push({layer,w,shape:layer.lips.shape});
   }
   const smile = p.smile ?? 0;
-  const vowel = Math.min(1-smile,p.mouthOpen);
-  const remaining = 1-smile-vowel;
+  const grin = Math.min(1-smile,p.grin ?? 0);
+  const vowel = Math.min(1-smile-grin,p.mouthOpen);
+  const remaining = 1-smile-grin-vowel;
   const paint = faces.reduce((sum,l) => sum+l.opacity[0],0);
   // Speech owns the lips even during rests. Manual control and gesture
   // smiles otherwise leave the unused share to the held expression.
@@ -129,6 +134,7 @@ export function poseLips(layers,faces,p) {
     add(layers['mouth_'+v],vowel*(forms?.[i] ?? Math.max(0,1-Math.abs(i-p.mouthForm))));
   }
   add(layers.mouth_smile,smile);
+  if (layers.mouth_grin) add(layers.mouth_grin,grin);
   // At rest and on held expressions keep the exact source mesh. No
   // contour allocations or per-vertex interpolation on idle frames.
   if (sources.length===1) {
