@@ -978,18 +978,26 @@ function checkHandFraming() {
     }
   }
   assert.ok(minimum>5,'Wave fingertip clearance '+minimum);
-  // Interrupt Greet before the chest pose has settled. The real palm
-  // travels outside the resting shot on its way to Wave.
+  // Interrupt just before the painted Greet hand takes over. Measure
+  // the actual hand silhouette through the former 140 ms pullback.
   const actor = new Animator(rig.armSets);
   actor.play('Greet');
   for (let i=0;i<9;i++) actor.frame(defaults,manual,null,.02);
   actor.play('Wave');
+  let previous, travel = 0;
   for (let ms=0;ms<=240;ms+=10) {
     rig.update(actor.frame(defaults,manual,null,ms ? .01 : 0),{});
+    checkFooting();
     assert.ok(clearance()>4,'Greet to Wave cropped at '+ms);
-    if (ms===140) assert.ok(stageView(rig,w,h,1).s<fit.s,'missed extended palm');
+    const palm = rig.visibleArms.R.reduce(([x,y],set)=>{
+      const [u,v] = handCenter(set.layers[2]);
+      return [x+set.weight*u,y+set.weight*v];
+    },[0,0]);
+    assert.ok(palm[1]<1100,'hand dropped below chest at '+ms);
+    if (previous) travel += Math.hypot(palm[0]-previous[0],palm[1]-previous[1]);
+    previous = palm;
   }
-  checkFooting();
+  assert.ok(travel>450 && travel<700,'unexpected palm travel '+travel);
   // Manual reach still pulls back far enough for the full side margin.
   for (const arms of [{armL:35},{armR:35},{armL:35,armR:35,elbowL:42,elbowR:42}]) {
     rig.update({...neutral,...arms},{});
@@ -1004,6 +1012,50 @@ function checkHandFraming() {
   console.log('Fixed preset framing, Wave fingertip clearance '+minimum.toFixed(2)+' px at '+w+' px.');
 }
 checkHandFraming();
+
+// A crossing from the chest has to choose a side of the elbow once.
+// Include early reversals, moving Wave keyforms and a third interruption.
+function checkGestureSwitches() {
+  const center = () => rig.visibleArms.R.reduce(([x,y],s)=>
+    [x+s.weight*s.center[0],y+s.weight*s.center[1]],[0,0]);
+  function check(sequence, to) {
+    const actor = new Animator(rig.armSets);
+    for (const [name,ms] of sequence) {
+      actor.play(name);
+      rig.update(actor.frame(defaults,manual,null,ms/1000),{});
+    }
+    let previous = center();
+    actor.play(to);
+    for (let ms=0;ms<=240;ms+=5) {
+      const pose = actor.frame(defaults,manual,null,ms ? .005 : 0);
+      rig.update(pose,{});
+      checkFooting();
+      const [x,y] = center();
+      const delta = Math.hypot(x-previous[0],y-previous[1]);
+      assert.ok(delta<(ms ? 185 : .001),sequence+' to '+to+' jump at '+ms+' ms');
+      const [[from,start]] = sequence;
+      if (sequence.length===1 && ms===120 && start>=120 &&
+          [from,to].includes('Greet') && ![from,to].includes('Welcome')) {
+        assert.ok(pose.upperArc,sequence+' to '+to+' lost the raised path');
+        assert.ok(y<1100,sequence+' to '+to+' went under the elbow');
+      }
+      for (const set of rig.visibleArms.R) {
+        for (const layer of set.layers) checkTriangles(layer,to,ms);
+      }
+      previous = [x,y];
+    }
+  }
+  for (const from of gestures) for (const to of gestures) {
+    if (from===to) continue;
+    for (const ms of [100,120,180,640]) check([[from,ms]],to);
+  }
+  check([['Greet',180],['Wave',110]],'Bow');
+  check([['Greet',180],['Wave',130]],'Welcome');
+  check([['Welcome',180],['Greet',120]],'Wave');
+  check([['Greet',180],['Wave',110],['Nod',180]],'Peace');
+  rig.update(neutral,{});
+}
+checkGestureSwitches();
 
 function near(actual, expected, tolerance = 1e-6) {
   assert.ok(Math.abs(actual-expected)<tolerance, actual+' expected '+expected);

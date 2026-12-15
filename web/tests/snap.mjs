@@ -35,7 +35,7 @@ const document = {
   querySelectorAll: selector => ({
     '[role=tab]': tabs,
     '[data-auto][aria-pressed=true]': [],
-    '#motions button': [{ textContent:'Bounce', click:() => animator.play('Bounce') }]
+    '#motions button': ['Bounce','Wave','Greet'].map(name=>({textContent:name, click:()=>animator.play(name)}))
   })[selector],
   querySelector(selector) {
     assert.equal(selector, '#motions button[aria-pressed=true]');
@@ -74,6 +74,15 @@ snap.frame(190);
 assert.ok(Math.abs(pose.lift - 79) < 1e-6);
 assert.equal(snap.frame(560).playing, false);
 assert.equal(pose.lift, 0);
+snap.begin({group:'motions', name:'Greet'});
+snap.frame(180);
+const lift = pose.lift;
+snap.interrupt('Wave');
+snap.frame(0);
+assert.equal(pose.lift,lift);
+assert.equal(animator.motion,'Wave');
+snap.frame(100);
+assert.ok(pose.lift<0 && pose.lift>lift,'interruption should retain the outgoing lift');
 console.log('Passed snapshot tab discovery, isolated slider poses and motion clock checks.');
 
 // The browser comparison must replay exactly the same samples when

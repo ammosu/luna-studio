@@ -151,7 +151,7 @@ Compare [neutral, both turns, Bounce and Bow](./_review/figure-1443/figure.webp)
 
 The leg and skirt meshes share the waist pivot. Lift carries the overlap together and eases to zero at y=3560, above the ankle bows. The director blends the wide and portrait views in screen space to keep the face visible during a push-in.
 
-At 100%, watch the [shoes during Wave and Welcome](./_review/figure-1529/shoes.webp) on a tall phone. The camera stays fixed through each preset played from rest. At load time the rig keeps the corners of hand mesh cells containing paint with alpha at least 8 out of 255. The camera follows those vertices, ignoring empty corners that swing past the fingertips. The wide shot reserves 80 source pixels on either side and lets the fingertips travel another 48 into the padding. [Longer reaches](./_review/figure-1529/arms.webp) progressively restore the full side margin. [Interrupting Greet](./_review/figure-1529/switch.webp) at 180 ms with Wave still needs a brief pullback on narrow screens.
+At 100%, watch the [shoes during Wave and Welcome](./_review/figure-1529/shoes.webp) on a tall phone. The camera stays fixed through each preset played from rest. At load time the rig keeps the corners of hand mesh cells containing paint with alpha at least 8 out of 255. The camera follows those vertices, ignoring empty corners that swing past the fingertips. The wide shot reserves 80 source pixels on either side and lets the fingertips travel another 48 into the padding. [Longer reaches](./_review/figure-1529/arms.webp) progressively restore the full side margin. [Interrupt Greet with Wave](./_review/figure-1551/switch.webp) at 180 ms. The hand should pass behind the braid while both shoes stay planted.
 
 The [framing comparison](./_review/figure-1529/coverage.csv) samples each motion every 5 ms with automatic motion off. Peak displacement tracks the point between the soles at (832,4084) relative to rest, in stage pixels. The [detailed samples](./_review/figure-1529/sample.csv) give the reach from center in source pixels for the whole hand mesh and for cells containing paint. The margin measures the space from those cells to the closest side of the stage.
 
@@ -364,6 +364,14 @@ For Luna's Wave, Greet, Welcome, Peace, Idea and Cheer transitions, `js/handoff.
 
 Peace, Idea and both Cheer hands have a separate wrist pivot because their painted overlap includes lace. The elbow lifts under the shoulder ruffle as the hand turns. The compositor angles the cut outward to switch the bow with the hand while keeping the shoulder in the sleeve blend. To check the turn, compare 183 and 184 ms from the start, then the same times before the end. Watch both fists and the fabric below the screen-right ribbon as the wrist bends.
 
+### Switching gestures
+
+When switching between Greet and Wave, Peace, Idea or Cheer, the screen-right hand crosses above the elbow once the departing hand has reached 48% pose weight. [Switch earlier](./_review/figure-1551/pairs.webp) and the hand can still swing below the elbow. The animator records the chosen path in the existing `upperArc` flag. If a third motion lowers the arm mid-crossing, the hand settles toward the nearer side over the first 80 ms of the 240 ms release.
+
+`js/arms.js` interpolates the angles of the moving palms about the elbow. It shortens the projected forearm as those angles diverge, keeping the width of the cuff. The [coverage table](./_review/figure-1551/coverage.csv) samples each ordered pair every 5 ms for 240 ms with automatic motion off. Switch times run from 0 to 240 ms in 10 ms steps, then 360, 640, 800, 1220, 1650, 2080, 2200, 2250, 2300 and 2650 ms while the first motion is still playing.
+
+In the [Greet to Wave samples](./_review/figure-1551/switch.csv), palm and elbow positions are weighted by the visible arm layers. The right edge includes all hand mesh cells containing paint. These coordinates and palm steps use source pixels. Camera displacement measures the point between the soles at (832,4084) relative to rest in a 320 × 900 stage. A frame counts as moved above 0.001 stage pixels.
+
 ### Adding keyforms
 
 Wave uses `raisedWave.pose` in `js/motions.js`. The manifest includes both of the following sets. When adding a keyform, append a complete set of three layers, using the exact `pose` string on all three. Keep the shoulder and elbow aligned with the starting pose.
@@ -395,7 +403,7 @@ Use `--only figure` for `sheet_figure.png` at rest, ±15° body turn, Bounce at 
 
 `sheet_zoom.png` uses the expanded stage in a 390 × 844 browser viewport. It drags upward 570 CSS pixels at 175%, steps through 200% and 400%, then returns to 175% and resets. The last pair shows **Smile** after 1.6 seconds of cinematic framing and immediately after clicking the percentage. The screenshots show the canvas alone.
 
-`sheet_footing.png` in the same group uses a 320 × 900 canvas. Compare the ankle ribbons and soles in the fixed crops under the six poses. The [Wave comparison](./_review/figure-1529/wave.webp) shows the brief movement that can fall between frames of the 10 fps motion strip.
+`sheet_footing.png` in the same group uses a 320 × 900 canvas. Compare the ankle ribbons and soles in the fixed crops under all ten poses. The first six check Wave and Welcome. The last four show Greet at 180 ms and the next 100, 140 and 180 ms after switching to Wave without resetting. Compare the [slow replay](./_review/figure-1551/play.webp) for movement that can fall between frames of the 10 fps motion strip.
 
 The harness resets each pose, turns off automatic animation and advances the preview by at most 20 ms per step. The expression and head parameter sheets use a fixed face crop. Body and motion images keep room for extended hands. Each motion has a timestamped row in `sheet_motion.png`, a looping 10 fps GIF and the five original PNG sample times. Use the PNGs for fine color and edge checks since GIF palettes are limited.
 

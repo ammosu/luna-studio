@@ -1,4 +1,4 @@
-import { clamp, controls, mix, paintedFaces, smooth, vowels } from './params.js';
+import { clamp, controls, mix, paintedFaces, reachLock, smooth, vowels } from './params.js';
 import { IdleMotion } from './idle.js';
 
 const expressions = {
@@ -148,7 +148,8 @@ function fitTurn(base,delta,[negative,positive]) {
   return delta*room/(room+used*Math.abs(delta));
 }
 
-const waveWeight = poses => (poses.armR_wave || 0) + (poses.armR_wave_in || 0) + (poses.armR_wave_out || 0);
+const raisedHands = ['armR_wave','armR_wave_in','armR_wave_out','armR_peace','armR_point','armsCheer'];
+const raisedWeight = poses => raisedHands.reduce((sum,key)=>sum+(poses[key] || 0),0);
 export const expressionNames = Object.keys(expressions);
 export const motionNames = Object.keys(tracks);
 
@@ -270,17 +271,31 @@ export class Animator {
     this.prevPoses = this.poses;
     const keys = Array.isArray(pose) ? pose : [[0,pose]];
     const first = keys[0]?.[1];
-    // Choose the arc once, even if another motion interrupts mid-transfer.
-    // A hand still rising from rest mustn't switch sides of the elbow.
-    const wave = waveWeight(this.prevPoses), chest = this.prevPoses.armR_chest || 0;
-    if (!(wave && chest)) {
-      this.upperArc = (wave > .99 && first==='armR_chest') ||
-        (chest > .99 && first===this.wavePose);
+    // At half travel the palm has cleared the elbow. Cross above it
+    // when changing sides, even before the painted hand has faded in.
+    // Keep the same route if interrupted again partway across.
+    const raised = raisedWeight(this.prevPoses), chest = this.prevPoses.armR_chest || 0;
+    const toChest = first==='armR_chest', toRaised = raisedHands.includes(first);
+    // Once a hand owns the whole reach, residual fades from an older
+    // motion no longer determine which side the next swing starts on.
+    if ((raised>=reachLock && toChest) || (chest>=reachLock && toRaised)) {
+      this.upperArc = true;
+    } else if (!(raised && chest)) {
+      this.upperArc = (raised>=.48 && toChest) ||
+        (chest>=.48 && !this.prevPoses.armsOpen && toRaised);
     }
     // An incomplete sequence holds its starting pose for the whole motion.
     this.poseKeys = keys;
     if (!first || !this.available.has(first)) this.poseKeys = [];
     else if (keys.some(([,key]) => !this.available.has(key))) this.poseKeys = keys.slice(0,1);
+    // If a third motion drops the arm mid-crossing, finish on the
+    // nearer side before lowering it. Otherwise even a tiny remnant
+    // of Greet can send the hand around the elbow again near rest.
+    this.lowering = null;
+    if (!this.poseKeys.length && this.upperArc && chest && raised) {
+      const other = raised + (this.prevPoses.armsOpen || 0);
+      this.lowering = {inward:chest>=other, chest, other};
+    }
     let motion = tracks[name];
     if (name === 'Wave' && first && first === this.wavePose) {
       motion = this.poseKeys.length > 1 ? raisedWave : singleWave;
@@ -321,7 +336,16 @@ export class Animator {
       const fade = smooth(0,poseFade,elapsed);
       this.poses = {};
       if (fade < 1) {
-        for (const [pose, weight] of Object.entries(this.prevPoses)) this.poses[pose] = weight*(1-fade);
+        for (const [pose, weight] of Object.entries(this.prevPoses)) {
+          let share = weight;
+          if (this.lowering) {
+            const {inward,chest,other} = this.lowering;
+            const keep = (pose==='armR_chest')===inward;
+            const end = keep ? weight*(chest+other)/(inward ? chest : other) : 0;
+            share = mix(weight,end,smooth(0,.08,elapsed));
+          }
+          if (share) this.poses[pose] = share*(1-fade);
+        }
       }
       samplePoses(this.poseKeys, elapsed, fade*smooth(0,poseFade,this.duration-elapsed), this.poses);
       this.offset = {};
@@ -387,7 +411,7 @@ export class Animator {
       p.smile = 0;
     }
     p.poses = this.poses;
-    if (this.upperArc && waveWeight(p.poses) && p.poses.armR_chest) p.upperArc = true;
+    if (this.upperArc && p.poses.armR_chest && raisedWeight(p.poses)) p.upperArc = true;
     for (const [key,, min, max] of controls) p[key] = clamp(p[key], min, max);
     this.idle.blink(p,auto.blink,dt);
     for (const side of ['L','R']) {

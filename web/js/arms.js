@@ -1,4 +1,4 @@
-import { clamp, mix, smooth, armLimits } from './params.js';
+import { clamp, mix, smooth, armLimits, reachLock } from './params.js';
 import { alignWaveHands, fitWaveHand, waveTurn } from './wave.js';
 import { fitTurnHand, turnHand, wristTurn } from './handoff.js';
 import { paintedVertices } from './mesh.js';
@@ -350,19 +350,29 @@ function reach(set, groups, t, upperArc) {
   const length = Math.hypot(dx,dy);
   if (!length) return;
   const ux = dx/length, uy = dy/length;
-  let angle = Math.atan2(dy,dx), scale = 0;
+  let rotation = 0, scale = 0, meanSquare = 0;
   // The segment from Welcome to Greet passes through the elbow. Interpolate
   // bearings to avoid a flip, taking the upper arc between two raised poses.
   for (const [key,group] of groups) {
     const tx = group.x/group.weight-x, ty = group.y/group.weight-y;
     let turn = Math.atan2(ux*ty-uy*tx, ux*tx+uy*ty);
     if (key==='armR_chest' && turn < 0) turn += 2*Math.PI;
-    if (upperArc && key==='armR_chest') turn -= 2*Math.PI;
     const bend = Math.sin(Math.PI*t)*Math.sin(turn/2)**2;
-    angle += turn*t*group.influence;
+    // Unwrap after applying travel so switching arcs doesn't move the
+    // departing hand when Greet is only partially raised.
+    const bearing = turn*t - (upperArc && key==='armR_chest' ? 2*Math.PI : 0);
+    rotation += bearing*group.influence;
+    meanSquare += bearing*bearing*group.influence;
     scale += group.influence*mix(1,Math.hypot(tx,ty)/length,t)*(1-.51*bend);
   }
+  // The forearm also points forward between two opposing gestures,
+  // even when the combined weight never falls below full extension.
+  // Angular variance peaks halfway across. Avoid compressing an
+  // already foreshortened hand twice as it rises from rest.
+  const spread = meanSquare-rotation*rotation;
+  scale -= Math.max(0,scale-.5)*spread/(.6+spread);
   scale = clamp(scale,.38,2);
+  const angle = Math.atan2(dy,dx)+rotation;
   const c = Math.cos(angle), s = Math.sin(angle);
   function swing(data, i) {
     const a = data[i]-x, b = data[i+1]-y;
@@ -413,10 +423,19 @@ export function moveArms(sets, p, body, lean, debug, depth = 0) {
     // Linear travel with a quadratic slowdown at the handoff.
     const slow = .6, end = .85;
     const t = total < slow ? 2*total/(slow+end) : 1-Math.max(0,end-total)**2/(end*end-slow*slow);
-    const lock = smooth(.5,.8,dominant?.weight || 0);
+    // Smooth the transfer between painted poses without accelerating
+    // again where the dominant hand changes. Normalize across all
+    // remaining gestures, including a second interruption.
+    const lock = smooth(.3,.8,total);
+    let sum = 0;
+    for (const group of groups.values()) {
+      const share = group.weight/total;
+      group.influence = mix(share,smooth(1-reachLock,reachLock,share),lock);
+      sum += group.influence;
+    }
     let chest = 0, wave = 0, lift = 0;
     for (const [key,group] of groups) {
-      const influence = mix(group.weight/total,Number(group===dominant),lock);
+      const influence = sum ? group.influence/sum : group.weight/total;
       group.influence = influence;
       if (key==='armR_chest') chest = influence*t;
       if (key==='armR_wave') wave = influence*t;

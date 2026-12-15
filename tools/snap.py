@@ -236,6 +236,14 @@ def snapshot(page, out, only):
             previous = ms
         begin("motions", "Welcome")
         frames.append(("Welcome  580 ms", capture(580, size=tall)[0]))
+        # Preserve the moving elbow and wrist when the second motion starts.
+        begin("motions", "Greet")
+        frames.append(("Greet  180 ms", capture(180, size=tall)[0]))
+        page.evaluate("name => snap.interrupt(name)", "Wave")
+        previous = 0
+        for ms in (100, 140, 180):
+            frames.append((f"Then Wave  +{ms} ms", capture(ms - previous, size=tall)[0]))
+            previous = ms
         footing(out, frames)
     print("saved", count, "shots to", out)
 

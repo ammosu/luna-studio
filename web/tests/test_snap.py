@@ -53,6 +53,9 @@ class SnapshotTests(unittest.TestCase):
                 if "begin" in script:
                     self.pose = args
                     return
+                if "snap.interrupt" in script:
+                    self.pose["name"] = args
+                    return
                 if "button.click" in script:
                     selector, count = args
                     self.clicks.append((selector, count))
@@ -84,9 +87,10 @@ class SnapshotTests(unittest.TestCase):
             self.assertEqual(preview.poses[15:17], [("Smile", None, 1600, 1), ("Smile", None, 0, 1)])
             self.assertEqual(preview.poses[17:],
                              [("Wave", None, dt, 1) for dt in (0, 120, 15, 15, 2495)] +
-                             [("Welcome", None, 580, 1)])
+                             [("Welcome", None, 580, 1), ("Greet", None, 180, 1)] +
+                             [("Wave", None, dt, 1) for dt in (100, 40, 40)])
             with Image.open(out / "sheet_footing.png") as sheet:
-                self.assertEqual(sheet.size, (1167, 762))
+                self.assertEqual(sheet.size, (1947, 762))
             with Image.open(out / "sheet_zoom.png") as sheet:
                 self.assertEqual(sheet.size, (1701, 476))
             with Image.open(out / "sheet_figure.png") as sheet:

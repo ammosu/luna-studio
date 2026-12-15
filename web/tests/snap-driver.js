@@ -32,6 +32,13 @@
     if (input.valueAsNumber !== value) throw new Error('Slider clamped: ' + key);
   }
 
+  function preset(group, name) {
+    const buttons = document.querySelectorAll('#' + group + ' button');
+    const button = [...buttons].find(b => b.textContent.trim() === name);
+    if (!button) throw new Error('Preset not found: ' + name);
+    button.click();
+  }
+
   window.snap = {
     begin({group, name, value, zoom = 1}) {
       document.getElementById('reset').click();
@@ -43,13 +50,9 @@
       // Seed springs at rest and rebase main.js's first performance.now() tick.
       step(0);
       if (group === 'param') slider(name, value);
-      if (group === 'expressions' || group === 'motions') {
-        const buttons = document.querySelectorAll('#' + group + ' button');
-        const button = [...buttons].find(b => b.textContent.trim() === name);
-        if (!button) throw new Error('Preset not found: ' + name);
-        button.click();
-      }
+      if (group === 'expressions' || group === 'motions') preset(group,name);
     },
+    interrupt(name) { preset('motions',name); },
     frame(ms) {
       // Stay under main.js's 50 ms dt cap even for widely spaced stills.
       while (ms > 20) {

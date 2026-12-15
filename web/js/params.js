@@ -8,6 +8,8 @@ export const vowels = ['A', 'I', 'U', 'E', 'O'];
 // The order is also used by optional faceWeights in motion files.
 export const paintedFaces = ['Angry','Shy','Sad','Troubled','Smug','Sparkle'];
 export const armLimits = { arm: 35, elbow: 42, wrist: 18 };
+// At this share, one gesture fully controls the forearm trajectory.
+export const reachLock = .92;
 // Body turn limit in degrees and travel of the spring roots in px.
 export const torsoTurn = { limit:15, neck:26, bow:48, front:72 };
 // ART-08 raises the nose 77 px, almost twice ART-03 at -10 degrees.
