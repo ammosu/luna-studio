@@ -3,20 +3,21 @@
 Goal: a web Live2D-style avatar from one illustration that feels as alive and polished as a hand-rigged Live2D model, comparable to the NoLang "Nemu Studio" demo.
 Status marks: `[ ]` todo, `[~]` in progress or partial, `[x]` done, `[art]` blocked on new artwork (made by the human-side pipeline with Nano Banana 3; do not fake it).
 
-## Current priorities (set by the project lead 2026-12-15 10:45, user feedback)
-The left-turn back-hair bulge round (09:04 to 10:35, ea27b0e..2b61321) is done and confirmed in Chromium; keep it.
-User: "the bow looks a bit unnatural." This round is the Bow motion only. (Next round, not now: "when she moves, it looks like she has no chest", i.e. torso volume. Do not start it here.)
-Lead's reading of the current Bow (web/_snaps/motion_Bow_*.png): the upper body is squashed downward, so she seems to shrink and sink rather than fold forward. What a front-view bow shows, and how 2D puppet rigs usually do it (Live2D: whole body in a warp deformer driven by a body-Y/forward-lean parameter, head and arms nested under it, with time offsets):
-- the pivot is the waist; hips, skirt and legs stay put;
-- the chest tilts toward the camera: choker-to-waist distance shortens (foreshortening), the collar ruffles and chest bow are seen more from above, shoulders come forward and slightly inward;
-- the head lowers more than the chest and comes slightly toward the camera (a few percent larger), so more of the crown and parting shows; eyes close; neck is hidden by the chin;
-- loose front hair and the braid hang forward under gravity, away from the body, and swing back late on the way up;
-- timing: ease in, short hold, slower return than descent, a slight overshoot settle; head leads slightly on the way down and returns last.
-1. Rebuild the bow pose with that geometry: a waist-pivot forward lean for the torso (vertical foreshortening growing toward the shoulders, not a uniform squash), head lowering plus a small scale-up, shoulders forward. No visible shrinking of the whole figure.
-2. Use ART-13 (see ART_REQUESTS.md): `bow_hands_front.png` and `bow_deep_attempt.png` show closed eyes, a lowered head and both hands clasped in front of the skirt. Nano Banana 3 would not draw the torso folding, so the torso foreshortening is yours to do procedurally; take the head/eyes and the hand clasp from the paintings if they help. The clasped hands are optional: do it if the arm rig can reach it cleanly, otherwise keep arms hanging and slightly forward.
-3. Hair and braid drape forward during the bow and settle after.
-4. Show it: frame strips of Bow at the same times as the snap (0.25, 0.60, 1.00, 1.50, 2.10 s) before and after, plus a side-by-side at the deepest frame.
-5. Keep all earlier work (down-right eyes, left-turn hair, ART-11, ear reveal, motion timings of other motions). Leave director.js and backdrop.js alone.
+## Current priorities (set by the project lead 2026-12-15 12:40, user feedback)
+The Bow round (10:42 to 12:12, d7a5460..ba81b53) is done, checked in Chromium and pushed; keep it.
+User: "when she moves, it looks like she has no chest." This round is torso volume only.
+Lead's reading: the bodice behaves like one flat sheet. On body turns (bodyAngleX, Peace, Idea, Look around), breathing, Bounce, Cheer and the Bow, the bust moves exactly with the torso outline, so nothing reads as a rounded form in front of the ribcage. How 2D puppet rigs usually give a chest volume (ideas only, no code from any other project):
+- turn parallax: in the body-turn warp, the bust centre moves farther than the torso outline and the side seams (it sits in front of the turning axis); the near side of the bust widens a little and the far side compresses and its outer contour tucks behind the far arm/side seam; the chest bow, lace and corset lacing follow the bust surface, not the flat plane;
+- breathing: the bust region rises and swells slightly on the inhale, more than the waist, with the shoulders lifting a little;
+- secondary motion: a small, damped, slightly delayed offset of the bust region driven by body motion (Bounce, Cheer, Wave, Bow, quick turns), a few source pixels at most, settling within about half a second; never jelly-like;
+- shading: the bodice highlight and the shadow under the bust shift a little toward the turn so the form reads as curved (a soft multiplicative/overlay gradient on the torso is enough).
+Tasks:
+1. Measure first: track a few bodice landmarks (bust apex area left/right, chest bow centre, corset centre lacing at mid-height, both side seams at bust height and at the waist) through body turn ±15, breathing and the Bounce/Cheer/Bow motions. Report how far the bust centre moves relative to the side seams now (expected: about the same, i.e. flat).
+2. Add a depth profile to the torso mesh so the bust area moves ahead of the torso plane on turns (parallax), consistent with the ART-01 turn paintings, which show the true amount. Keep the waist pinned, skirt unchanged, and arms/sleeves attached.
+3. Breathing lifts and slightly expands the bust region; add a small damped secondary offset of the bust region on body motion.
+4. Optional, only if it reads well at normal zoom: a soft shading shift on the bodice with the turn.
+5. Show it: before/after strips for body turn -15/0/+15, a breathing cycle (inhale vs exhale overlay or diff), and Bounce and Cheer at their peak frames; plus an animated comparison.
+6. Keep everything from earlier rounds (Bow, left-turn hair, down-right eyes, ART-11, ear reveal, other motion timings). Keep it tasteful and subtle. Leave director.js and backdrop.js alone.
 
 ## A. Artwork (human-side pipeline, Nano Banana 3 → parts → manifest)
 - [x] A1 Head angle grid. Iteration 2 (08:54 run) fitted all eight painted views from 2026-12-13 (`src/head_raw/hv_01..08.png`, about 20° yaw / 15° pitch) to a shared moving contour and reversed the left-facing `yawRDown` skin in memory. Maximum nose error was 0.62 source px and neck separation was 0.83 px. Recheck the [four-way blends](web/_review/head-0854/blends.png) and thin jaw edge on [downward diagonals](web/_review/head-0854/diagonals.png) in Chromium.
