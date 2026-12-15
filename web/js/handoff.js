@@ -1,4 +1,4 @@
-import { mix, smooth } from './params.js';
+import { clamp, mix, smooth } from './params.js';
 
 const rad = Math.PI/180;
 // Full-canvas cuff jewels and hand profiles for the original crops.
@@ -66,17 +66,46 @@ function tuckElbow(set,ux,uy,distance,align) {
   set.points[1][1] -= uy*distance*align;
 }
 
+// Distances run from the jewel toward the fingers in source pixels.
+// Each row gives resting and raised distance from the jewel,
+// lateral offset and width scale. The rolled lace turns back inside
+// the bow. The puff below it widens again over the bent elbow.
+const waveSections = [
+  [-260,-339,-166,1.44], [-210,-222,-139,1.48], [-165,-117,-102,1.18],
+  [-105, -76,-109, .90], [ -63, -49, -76, .85], [ -26, -24, -32, .85],
+  [ -11, -10,  -9, .85], [   0,   0,   3, .85], [  11,  10,   6, .85],
+  [  50,  46, -26, .87], [ 100,  92, -49, .94], [ 175, 158, -69, .88],
+  [ 220, 184, -78, .85], [ 270, 216, -80, .62], [ 315, 242, -79, .65],
+  [ 370, 266, -70, .93], [ 410, 289, -70,1.00]
+];
+const wavePalm = waveSections[waveSections.length-1][0];
+
+function waveCuff(d,side) {
+  let i = 1;
+  while (waveSections[i][0]<d) i++;
+  const a = waveSections[i-1], b = waveSections[i];
+  const t = (d-a[0])/(b[0]-a[0]);
+  // Turn the outer pleats under. Beyond the painted width, carry
+  // the last displacement into the padding so corners can't invert.
+  const roll = smooth(-90,-24,d)*(1-smooth(20,108,d));
+  const edge = clamp(side,-110,165);
+  const across = edge - .54*roll*Math.max(0,edge-24);
+  const width = mix(a[3],b[3],Math.max(0,t));
+  return [mix(a[1],b[1],t),mix(a[2],b[2],t)+across*width+side-edge];
+}
+
+// Return the fraction of the resting puff to bind to Wave's sleeve.
 export function turnHand(rest,group) {
-  if (group.weight<=.6) return;
+  if (group.weight<=.6) return 0;
   const base = rest.layers[2], left = rest.side==='L', sign = left ? -1 : 1;
   if (base.file!=='assets/arm'+rest.side+'_hand.png' ||
-      base.w!==(left ? 203 : 195) || base.h!==(left ? 516 : 497)) return;
+      base.w!==(left ? 203 : 195) || base.h!==(left ? 516 : 497)) return 0;
 
   // Follow both jewels if a Wave keyform blend was interrupted.
   let x = 0, y = 0, profile;
   for (const pose of group.sets) {
     const art = pose.waveHand || pose.turnHand;
-    if (!art) return;
+    if (!art) return 0;
     const [jx,jy] = art.cuff;
     profile = pose.waveHand ? wave : art.profile;
     const [ex,ey] = pose.joints[1], [px,py] = pose.points[1];
@@ -91,7 +120,8 @@ export function turnHand(rest,group) {
 
   // Bring the curled hand into the same edge-on profile as the painted
   // palm. Behind the jewel, keep the sleeve attached to the moving elbow.
-  const align = smooth(.6,profile.fold ? .765 : .845,group.weight);
+  const fit = profile===wave && group.sets.every(s=>s.sleeve?.approach);
+  const align = smooth(.6,profile.fold ? .765 : fit ? .795 : .845,group.weight);
   const rx = left ? 254 : 1410, ry = left && profile===open ? 1681 : 1673;
   const ca = Math.cos(75*rad), sa = Math.sin(75*rad);
   const along = (u,v) => ca*sign*(u-rx)+sa*(v-ry);
@@ -99,11 +129,16 @@ export function turnHand(rest,group) {
   const hinge = along(...rest.joints[1]), lateral = across(...rest.joints[1]);
   const [bx,by] = rest.points[1];
   const tuck = Math.max(0,105-ux*(x-bx)-uy*(y-by));
-  tuckElbow(rest,ux,uy,tuck,align);
-  deform(rest,(data,i,u,v) => {
+  if (!fit) tuckElbow(rest,ux,uy,tuck,align);
+  function turn(data,i,u,v) {
     const d = along(u,v);
     let tx, ty, side = across(u,v);
-    if (d<0) {
+    if (fit && d<=wavePalm) {
+      let h;
+      [h,side] = waveCuff(d,side);
+      tx = x+ux*h;
+      ty = y+uy*h;
+    } else if (d<0) {
       const t = d/hinge;
       tx = mix(x,bx-ux*tuck,t);
       ty = mix(y,by-uy*tuck,t);
@@ -119,7 +154,9 @@ export function turnHand(rest,group) {
     }
     data[i] = mix(data[i],tx+vx*side,align);
     data[i+1] = mix(data[i+1],ty+vy*side,align);
-  });
+  }
+  deform(rest,turn);
+  if (fit) turn(rest.points[1],0,...rest.joints[1]);
 
   // Open the palm only after it turns toward the viewer. A restarted
   // Wave may have two registered keyforms in the same moving group.
@@ -140,9 +177,12 @@ export function turnHand(rest,group) {
   const palm = Number(group.weight>=.86);
   // In these upright poses the shoulder is level with the fingers.
   // Aim the cut outwards to include the bow and fade the shoulder.
+  // Wave's matched lace can blend through the wrist. Finish the
+  // dissolve before the thumb separates from the palm.
   const cut = profile.fold ? a-sign*(angle+15)*rad : a;
   const nx = Math.cos(cut), ny = Math.sin(cut);
-  const plane = [nx,ny,(profile.fold ? 215 : 0)-(nx*x+ny*y)];
+  const plane = [nx,ny,(profile.fold ? 215 : fit ? -109 : 0)-(nx*x+ny*y)];
   rest.handoff = [...plane,1-palm];
   for (const set of group.sets) set.handoff = [...plane,palm*set.weight/group.weight];
+  return fit ? align : 0;
 }

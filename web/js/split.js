@@ -213,7 +213,7 @@ function fitSleeve(set,base) {
   const open = key==='armR_open' || key==='armL_open';
   if (upper!==base && !edge && !open) return;
   const offset = Math.max(0,upper.y-base.y);
-  bindSleeve(set,offset,!!edge);
+  bindSleeve(set,offset,!!edge,base);
   if (upper===base) return;
   // Joint detection and edge transfers must run on the original drawings.
   // Reuse the clean skin, both embroidered tiers and enough translucent

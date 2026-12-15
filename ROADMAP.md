@@ -9,6 +9,7 @@ Two items this round, in this order.
 
 ### 1. Shoulder seam on raised arms (user: "when the hand moves, the upper arm and the shoulder come apart")
 - [x] Iteration 1 (16:37 snapshots) attached the clean shoulder and both lace tiers to the arm, lifted the collarbone and kept the folded cuff in front. The [shoulder bands](web/_review/shoulder-1637/coverage.csv) had zero holes across 2,616 samples. Compare [both sides](web/_review/shoulder-1637/compare.webp) and [slow playback](web/_review/shoulder-1637/play.webp). The existing sleeves supplied all the paint.
+- [x] Iteration 3 (17:36 snapshots) matched the resting sleeve to Wave through [entry](web/_review/cuff-1736/entry.webp) and [release](web/_review/cuff-1736/release.webp). Mean [silhouette overlap](web/_review/cuff-1736/overlap.csv) rose from 78.9% to 97.9% around the cuff and from 83.2% to 95.5% around the puff over 78 frames. Check the compressed lace below the knot at 165 ms in [slow playback](web/_review/cuff-1736/play.webp).
 
 Evidence: `web/_review/lead/shoulder-gap-1640.jpg` (screen-right shoulder, crops of the motion snapshots at Wave 0.25/0.60, Peace 1.00, Idea 1.00, Cheer 0.60). When the arm lifts, the off-shoulder lace ruffle stays on the torso while the sheer puff sleeve hangs below it and the forearm rises out of the cuff; hair and background show between ruffle and puff, so the arm reads as detached from the shoulder. The dress is off-shoulder, so nothing hides the joint.
 How puppet rigs usually solve this (ideas only): glue the upper-arm mesh edge to the shoulder/torso mesh so both deform together at the joint; paint generous hidden overlap (skin and fabric) under the joint so rotation reveals paint, not a gap; make the joint end round with the pivot at its centre; let the shoulder/clavicle and the ruffle lift and rotate partly with the arm.
@@ -18,14 +19,14 @@ How puppet rigs usually solve this (ideas only): glue the upper-arm mesh edge to
 - Show before/after crops at the same poses as the evidence, both arms, plus slow playback.
 
 ### 2. Default framing closer (user: "the camera can be closer by default; users can adjust it themselves")
-- [x] Iteration 2 (17:06 snapshots) restored the [100% portrait and 50% full figure](web/_review/portrait-1706/reset.webp) with buttons, wheel and pinch. Kept the lead's shot choices. [Wave on a 390 × 844 stage](web/_review/portrait-1706/narrow.webp) went from 105.6 px beyond the edge to at least 4.57 px inside it with Cinematic on. Confirm the new `sheet_cinema.png` in Chromium.
+- [x] Iteration 2 (17:06 snapshots) restored the [100% portrait and 50% full figure](web/_review/portrait-1706/reset.webp) with buttons, wheel and pinch. Kept the lead's shot choices. [Wave on a 390 × 844 stage](web/_review/portrait-1706/narrow.webp) went from 105.6 px beyond the edge to at least 4.57 px inside it with Cinematic on. The supplied 17:36 Chromium cinema sheet confirms the hands fit on both stages when starting from rest.
 - 100% zoom (the reset view) should frame like the original portrait: head to about mid-thigh, as before ART-14. Zooming out below 100% must still reach the whole figure down to the shoes with a small margin (the full figure must be reachable with the zoom buttons/wheel/pinch on desktop and phone). The backdrop must cover the stage at every zoom.
 - director.js: its `wide` shot is the reset framing, so it follows automatically; keep `upper`/`medium`/`close` relative to the portrait as now. Bounce may crop the feet at 100%; that is fine.
 - Update tests and snapshots that assume a full-figure reset view; keep a full-figure snapshot at the minimum zoom.
 
 Keep everything from earlier rounds. Leave backdrop.js alone unless coverage needs it (say so).
 
-Follow-up from the 17:06 run. Watch the [Smile to Wave release](web/_review/portrait-1706/release.webp) at normal speed, then inspect the two cuff outlines around 180 ms. Check the expanded phone at 50% and 100% with touch before changing the narrow-stage margins.
+- [~] Smile to Wave. The [compact](web/_review/cuff-1736/compact.webp) and [expanded](web/_review/cuff-1736/tall.webp) phone renders still crop the entering fingers at 180 ms after a close-up. Check the [pullback at speed](web/_review/cuff-1736/speed.webp) in Chromium and try touch zoom at 50% and 100% before changing narrow-stage margins.
 
 ## A. Artwork (human-side pipeline, Nano Banana 3 → parts → manifest)
 - [x] A1 Head angle grid. Iteration 2 (08:54 run) fitted all eight painted views from 2026-12-13 (`src/head_raw/hv_01..08.png`, about 20° yaw / 15° pitch) to a shared moving contour and reversed the left-facing `yawRDown` skin in memory. Maximum nose error was 0.62 source px and neck separation was 0.83 px. Recheck the [four-way blends](web/_review/head-0854/blends.png) and thin jaw edge on [downward diagonals](web/_review/head-0854/diagonals.png) in Chromium.

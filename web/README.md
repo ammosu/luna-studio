@@ -377,6 +377,14 @@ The [coverage table](./_review/shoulder-1637/coverage.csv) summarizes the [20 ms
 
 The count includes source pixels where combined coverage falls below half before hair or backdrop. It uses the maximum sampled alpha within each arm drawing, the visible pose weights including the hand switch, and the greater of neck and torso alpha underneath. This conservative test can flag narrow edges hidden by the braid. It excludes open air beyond the sleeve.
 
+### Wave cuff and elbow
+
+Compare [raising](./_review/cuff-1736/entry.webp) and [lowering](./_review/cuff-1736/release.webp) the arm. In [slow playback](./_review/cuff-1736/play.webp), follow the outer edge of the white lace and the bottom of the puff as the palm opens. The [arm and elbow limits](./_review/cuff-1736/controls.webp) show the same transition at 180 ms.
+
+Each Wave drawing supplies a second set of sleeve pins for the resting mesh. The upper lace follows the same shoulder and elbow rotations on both drawings. The lower fabric shortens into the folded outline. In `js/handoff.js`, `waveSections` fits the resting forearm and wrist across the cuff, using the bow jewel as the origin. Negative distances run toward the elbow. The finger switch fades in from 149 to 264 source pixels toward the palm so the lace can blend through the turn. The three raised drawings still use their own fingertip registration.
+
+The [overlap table](./_review/cuff-1736/overlap.csv) samples every millisecond from 160 to 220 ms and from 2560 to 2620 ms. The knot and pleat columns measure the distance between the two projected jewels and between the two copies of (1250,998). For each drawing, a pixel counts as covered if any arm layer reaches half opacity before blending. The cuff region runs from 360 pixels left of the raised jewel to 200 right, and from 180 above to 90 below. The puff uses the next 270 rows. Overlap is the intersection divided by the union. The mixed columns count pixels covered by only one drawing where both weights exceed 10% after the finger mask. The summary uses the 78 samples where both sleeve weights also exceed 10%.
+
 ### Switching gestures
 
 When switching between Greet and Wave, Peace, Idea or Cheer, the screen-right hand crosses above the elbow once the departing hand has reached 48% pose weight. [Switch earlier](./_review/figure-1551/pairs.webp) and the hand can still swing below the elbow. The animator records the chosen path in the existing `upperArc` flag. If a third motion lowers the arm mid-crossing, the hand settles toward the nearer side over the first 80 ms of the 240 ms release.

@@ -894,6 +894,59 @@ function checkShoulders() {
       bodyAngleZ:-8,bodyAngleX:15,poses:{[set.pose]:1}},{});
     for (const l of set.layers) checkTriangles(l,'shoulder limits',arm);
   }
+
+  // A registered jewel can still hide a second cuff or a translucent
+  // elbow. Compare the painted silhouettes before the compositor blends
+  // them, on both sides of the finger switch and in both directions.
+  const wave = new Animator(model.armSets);
+  wave.play('Wave');
+  const times = [170,180,183,184,190,200];
+  const end = Math.round(1000*wave.duration);
+  for (const ms of [...times,...times.map(t=>end-t).reverse()]) {
+    model.update(wave.frame(defaults,manual,null,ms/1000-wave.time),{});
+    const sets = model.visibleArms.R;
+    assert.equal(sets.length,2);
+    const [base,raised] = sets;
+    const [x,y] = projected(raised.layers[1],1405,1156);
+    const [u,v] = projected(base.layers[1],1410,1673);
+    assert.ok(Math.hypot(x-u,y-v)<1,'Wave knot split at '+ms);
+    const [nx,ny,c,palm] = raised.handoff;
+    assert.equal(palm,Number(Math.min(ms,end-ms)>=184));
+    assert.ok(nx*x+ny*y+c+145<=40,'finger switch cuts through the lace');
+    const w=560, h=540;
+    const masks = sets.map(set=>{
+      const mask = new Uint8Array(w*h);
+      for (const l of set.layers) {
+        checkTriangles(l,'Wave dissolve',ms);
+        raster(l,Math.round(x)-360,Math.round(y)-180,w,h,(j,i)=>{
+          if (l.pixels[i+3]>=128) mask[j]=1;
+        });
+      }
+      return mask;
+    });
+    for (const [top,bottom,min] of [[0,270,.96],[270,h,.94]]) {
+      let shared=0, union=0;
+      for (let j=w*top;j<w*bottom;j++) {
+        shared += masks[0][j] & masks[1][j];
+        union += masks[0][j] | masks[1][j];
+      }
+      assert.ok(union>40000 && shared/union>min,'Wave '+(top?'puff':'cuff')+' overlap at '+ms+': '+shared/union);
+    }
+  }
+  // A restarted Wave may carry two raised keyforms and the original
+  // sleeve. All three share the pleat even at the manual bend limits.
+  for (const armR of [0,35]) for (const elbowR of [0,42]) {
+    for (const weight of [.68,.75,.80,.86,.95]) {
+      model.update({...neutral,armR,elbowR,wristR:-18,bodyAngleZ:8,
+        poses:{armR_wave_in:weight/3,armR_wave_out:weight*2/3}},{});
+      const sets = model.visibleArms.R;
+      for (const set of sets) for (const l of set.layers) checkTriangles(l,'Wave restart',weight);
+      if (weight<.80) continue;
+      assert.equal(sets.length,3);
+      const [base,a,b] = sets.map(s=>projected(s.layers[0],1250,998));
+      for (const k of [0,1]) assert.ok(Math.abs(base[k]-(a[k]+2*b[k])/3)<1,'Wave pleat drift');
+    }
+  }
   console.log('Both shoulder joins and raised cuff coverage passed across '+seen.size+' arm sets.');
 }
 checkShoulders();

@@ -300,8 +300,13 @@ function sleeveTurn(x,y) {
 
 // Bind after separating the ruffle from the cuff. In the folded drawings
 // the nominal elbow pivot sits inside the lace, not at the hanging puff.
-export function bindSleeve(set,offset,folded) {
-  const {rest} = set.layers[0];
+export function bindSleeve(set,offset,folded,base) {
+  set.sleeve = sleevePins(set,set.layers[0],offset,folded);
+  if (set.waveHand && folded && base) set.sleeve.approach = sleevePins(set,base,0,true);
+}
+
+function sleevePins(set,layer,offset,folded) {
+  const {rest} = layer;
   const [[sx,sy],[ex,ey]] = set.joints;
   const pins = new Float32Array(rest.length);
   let end = 0;
@@ -321,6 +326,16 @@ export function bindSleeve(set,offset,folded) {
       const flare = smooth(1140,1290,x)*smooth(785,965,y)*(1-smooth(1040,1180,y));
       x += 65*flare;
       y -= 12*flare;
+      if (layer!==set.layers[0]) {
+        // Match the lower puff of the resting sleeve to the folded
+        // outline. Keep both rows of shared embroidery on the same pins.
+        const outer = smooth(1130,1290,x);
+        const gather = smooth(1080,1190,y)*(1-smooth(1200,1390,y));
+        const hem = smooth(1410,1545,y);
+        x += outer*(91*gather-25*smooth(1320,1430,y)-35*hem);
+        x += 31*hem*(1-outer);
+        y -= 97*smooth(1170,1550,y);
+      }
     }
     pins[i] = x;
     pins[i+1] = y;
@@ -328,15 +343,15 @@ export function bindSleeve(set,offset,folded) {
     pins[i+3] = folded ? 1 : 1-smooth(165,304,Math.hypot(x-sx,y-sy));
     end = i+4;
   }
-  set.sleeve = {pins,end,folded};
+  return {pins,end,folded};
 }
 
-function moveSleeve(set,lean,angles) {
-  const {data} = set.layers[0];
-  const {pins,end,folded} = set.sleeve;
+function moveSleeve(set,lean,angles,layer=set.layers[0],binding=set.sleeve,amount=1) {
+  const {data} = layer;
+  const {pins,end,folded} = binding;
   const [[sx,sy],[ex,ey]] = set.joints, [[px,py]] = set.points;
   for (let i=0;i<end;i+=4) {
-    const w = pins[i+3];
+    const w = pins[i+3]*amount;
     if (!w) continue;
     let x = pins[i], y = pins[i+1];
     if (folded && angles[1]) {
@@ -350,8 +365,8 @@ function moveSleeve(set,lean,angles) {
     const a = lean+angles[0]*sleeveTurn(u,v);
     const c = Math.cos(a), s = Math.sin(a);
     const tx = px+c*u-s*v, ty = py+s*u+c*v;
-    data[i] = folded ? tx : mix(data[i],tx,w);
-    data[i+1] = folded ? ty : mix(data[i+1],ty,w);
+    data[i] = w===1 ? tx : mix(data[i],tx,w);
+    data[i+1] = w===1 ? ty : mix(data[i+1],ty,w);
   }
 }
 
@@ -419,6 +434,7 @@ function moveArm(set, p, body, lean, depth, fold = 0, chest = 0, lift = 0) {
     py += s*dx + c*dy;
   }
   set.center = [px,py];
+  if (set.sleeve?.approach) set.sleeve.angles = angles;
   if (set.sleeve) moveSleeve(set,lean,angles);
 }
 
@@ -523,7 +539,18 @@ export function moveArms(sets, p, body, lean, debug, depth = 0) {
     }
     moveArm(rest,p,body,lean,depth*(1-t),wave+chest,chest,lift);
     if (total) reach(rest,groups,t,p.upperArc);
-    if (dominant) turnHand(rest,dominant);
+    const fold = dominant && turnHand(rest,dominant);
+    if (fold) {
+      // Carry the resting puff along with the rolling Wave cuff.
+      // A restart can catch two keyforms mid-blend. Average their
+      // projections with the remaining straight sleeve in place.
+      let accumulated = 1-fold;
+      for (const set of dominant.sets) {
+        const share = fold*set.weight/dominant.weight;
+        accumulated += share;
+        moveSleeve(set,lean,set.sleeve.angles,rest.layers[0],set.sleeve.approach,share/accumulated);
+      }
+    }
   }
   for (const group of groups.values()) {
     for (const set of group.sets) set.weight *= group.paint/group.weight;
