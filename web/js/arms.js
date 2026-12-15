@@ -1,6 +1,7 @@
 import { clamp, mix, smooth, armLimits } from './params.js';
 import { alignWaveHands, fitWaveHand, waveTurn } from './wave.js';
 import { fitTurnHand, turnHand, wristTurn } from './handoff.js';
+import { paintedVertices } from './mesh.js';
 
 const parts = ['upper', 'fore', 'hand'];
 const rad = Math.PI / 180;
@@ -251,6 +252,9 @@ export function fitArm(set, torso, hint) {
       overlapCheerCuff(fore,hand);
     }
   }
+  // Cache after the cuff split and edge repairs, before texture upload
+  // releases the pixels. Transparent corners can swing past the fingers.
+  set.handVertices = paintedVertices(hand);
   set.layers.forEach((l, bone) => {
     const [x,y] = set.joints[bone];
     l.weights = new Float32Array(l.rest.length/4);

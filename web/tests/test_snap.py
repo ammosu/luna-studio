@@ -4,7 +4,7 @@ import io
 import re
 import sys
 import unittest
-from unittest.mock import Mock, call
+from unittest.mock import Mock, call, patch
 from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
@@ -29,6 +29,16 @@ def output_dir():
 
 
 class SnapshotTests(unittest.TestCase):
+    def test_footing_compares_only_the_fixed_shoe_region(self):
+        rest = Image.new("RGB", (320, 900))
+        gesture = rest.copy()
+        gesture.putpixel((308, 400), (255, 255, 255))
+        slip = gesture.copy()
+        slip.putpixel((144, 778), (255, 255, 255))
+        with output_dir() as out, patch("builtins.print") as report:
+            snap.footing(out, [("Rest", rest), ("Wave", gesture), ("Slip", slip)])
+            report.assert_called_once_with("shoe crops differing from rest:", ["Slip"])
+
     def test_figure_sheet_and_stage_sizes(self):
         class Preview:
             size = snap.STAGE
@@ -69,9 +79,14 @@ class SnapshotTests(unittest.TestCase):
             self.assertEqual(preview.viewport, dict(width=390, height=844))
             self.assertEqual(preview.mouse.mock_calls, [
                 call.move(195, 716), call.down(), call.move(195, 146, steps=8), call.up()])
-            self.assertEqual([p[-1] for p in preview.poses[9:]], [1.75, 1.75, 2, 4, 1.75, 1, 1, 1])
+            self.assertEqual([p[-1] for p in preview.poses[9:17]], [1.75, 1.75, 2, 4, 1.75, 1, 1, 1])
             self.assertIn(('[data-auto="cinema"]', 1), preview.clicks)
-            self.assertEqual(preview.poses[-2:], [("Smile", None, 1600, 1), ("Smile", None, 0, 1)])
+            self.assertEqual(preview.poses[15:17], [("Smile", None, 1600, 1), ("Smile", None, 0, 1)])
+            self.assertEqual(preview.poses[17:],
+                             [("Wave", None, dt, 1) for dt in (0, 120, 15, 15, 2495)] +
+                             [("Welcome", None, 580, 1)])
+            with Image.open(out / "sheet_footing.png") as sheet:
+                self.assertEqual(sheet.size, (1167, 762))
             with Image.open(out / "sheet_zoom.png") as sheet:
                 self.assertEqual(sheet.size, (1701, 476))
             with Image.open(out / "sheet_figure.png") as sheet:

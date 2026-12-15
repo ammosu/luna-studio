@@ -149,7 +149,11 @@ Compare [neutral, both turns, Bounce and Bow](./_review/figure-1443/figure.webp)
 
 `Rig.portrait` keeps the original 1664 × 2496 manifest coordinates. The bottom of the appended `legs` crop extends `Rig.canvas` to 1664 × 4104. ART-14 sits above the rear hair and behind the original stockings and petticoat. The plain weave overlaps by 24 px. At load time `split.js` fades the bottom of the original stockings into the new paint below the garters. The floor shadow is omitted so the gap around the [shoes](./_review/figure-1443/shoes.webp) keys cleanly on [green](./_review/figure-1443/green.webp).
 
-The leg and skirt meshes share the waist pivot. Lift carries the overlap together and eases to zero at y=3560, above the ankle bows. The wide camera reserves 80 px on each side for Bounce and holds the floor steady. Wider hand poses can still adjust the framing. The director blends the wide and portrait views in screen space to keep the face visible during a push-in.
+The leg and skirt meshes share the waist pivot. Lift carries the overlap together and eases to zero at y=3560, above the ankle bows. The director blends the wide and portrait views in screen space to keep the face visible during a push-in.
+
+At 100%, watch the [shoes during Wave and Welcome](./_review/figure-1529/shoes.webp) on a tall phone. The camera stays fixed through each preset played from rest. At load time the rig keeps the corners of hand mesh cells containing paint with alpha at least 8 out of 255. The camera follows those vertices, ignoring empty corners that swing past the fingertips. The wide shot reserves 80 source pixels on either side and lets the fingertips travel another 48 into the padding. [Longer reaches](./_review/figure-1529/arms.webp) progressively restore the full side margin. [Interrupting Greet](./_review/figure-1529/switch.webp) at 180 ms with Wave still needs a brief pullback on narrow screens.
+
+The [framing comparison](./_review/figure-1529/coverage.csv) samples each motion every 5 ms with automatic motion off. Peak displacement tracks the point between the soles at (832,4084) relative to rest, in stage pixels. The [detailed samples](./_review/figure-1529/sample.csv) give the reach from center in source pixels for the whole hand mesh and for cells containing paint. The margin measures the space from those cells to the closest side of the stage.
 
 Manual zoom starts at the crown. After a vertical drag, the zoom buttons keep the middle of the inspected area steady, shifting focus toward the crown or feet as either comes into view. When the shoe crop reaches the zoom controls, the view leaves space above them. In the [phone sequence](./_review/figure-1507/sequence.webp), compare the two 175% views after the drag and after zooming back out. [Reset view](./_review/figure-1507/reset.webp) keeps the current expression.
 
@@ -390,6 +394,8 @@ From the project root, run `python tools/snap.py` with Pillow, Playwright and a 
 Use `--only figure` for `sheet_figure.png` at rest, ±15° body turn, Bounce at 440 ms and Bow at 760 ms. Four additional stage captures show fit and minimum zoom at 1440 × 900 and 390 × 844. Expression and head parameter comparisons use 175% zoom to preserve facial detail.
 
 `sheet_zoom.png` uses the expanded stage in a 390 × 844 browser viewport. It drags upward 570 CSS pixels at 175%, steps through 200% and 400%, then returns to 175% and resets. The last pair shows **Smile** after 1.6 seconds of cinematic framing and immediately after clicking the percentage. The screenshots show the canvas alone.
+
+`sheet_footing.png` in the same group uses a 320 × 900 canvas. Compare the ankle ribbons and soles in the fixed crops under the six poses. The [Wave comparison](./_review/figure-1529/wave.webp) shows the brief movement that can fall between frames of the 10 fps motion strip.
 
 The harness resets each pose, turns off automatic animation and advances the preview by at most 20 ms per step. The expression and head parameter sheets use a fixed face crop. Body and motion images keep room for extended hands. Each motion has a timestamped row in `sheet_motion.png`, a looping 10 fps GIF and the five original PNG sample times. Use the PNGs for fine color and edge checks since GIF palettes are limited.
 

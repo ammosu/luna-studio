@@ -30,6 +30,26 @@ export function regionIndices({rest,triangles},left,top,right,bottom) {
   return new Uint16Array(indices);
 }
 
+// Each grid cell is two triangles (a,c,b and b,c,d). Keep all four
+// corners to bound the paint even as the cell bends. The resting hand
+// has stray alpha 2 in empty corners. Ignore coverage below 3%.
+export function paintedVertices({rest,triangles,pixels,x,y,w}) {
+  const vertices = new Set();
+  for (let i=0;i<triangles.length;i+=6) {
+    const a = 4*triangles[i], d = 4*triangles[i+5];
+    const left = Math.floor(rest[a]-x), right = Math.ceil(rest[d]-x);
+    const top = Math.floor(rest[a+1]-y), bottom = Math.ceil(rest[d+1]-y);
+    cell: for (let v=top;v<bottom;v++) {
+      for (let u=left;u<right;u++) {
+        if (pixels[4*(v*w+u)+3]<8) continue;
+        for (const j of [i,i+1,i+2,i+5]) vertices.add(triangles[j]);
+        break cell;
+      }
+    }
+  }
+  return Uint16Array.from(vertices);
+}
+
 export function attach(parent,child,x,y) {
   if (!parent || !child) return;
   const from = anchor(parent,x,y), to = anchor(child,x,y);

@@ -925,7 +925,9 @@ function checkMotion(name, animator, restingArms) {
   for (let frame = 0; frame < 190; frame++) {
     const p = animator.frame(defaults,manual,null,1/60);
     rig.update(p,springs.frame(p,animator.time,1/60));
-    if (name==='Bounce' || name==='Bow') checkFooting();
+    // The fallback Wave swings the straight arm beyond the painted
+    // gesture's reach. Only that version needs moving hand protection.
+    if (!restingArms || name!=='Wave') checkFooting();
     if (name === 'Wave') {
       assert.ok(p.armR<=12 && p.elbowR<=20);
       if (restingArms && frame%10===0) checkArms();
@@ -943,6 +945,65 @@ function checkMotion(name, animator, restingArms) {
 for (const name of motionNames) checkMotion(name,animator,true);
 const gestures = ['Wave','Greet','Welcome','Peace','Idea','Cheer'];
 for (const name of gestures) checkMotion(name,new Animator(rig.armSets),false);
+
+// Sample the PNGs independently of the renderer's occupied cells. The
+// far corner of the right hand peaks between the 60 Hz Wave samples.
+function checkHandFraming() {
+  const w = 320, h = 900;
+  const fit = stageView(rig,w,h,1);
+  function clearance() {
+    const view = stageView(rig,w,h,1);
+    let gap = Infinity;
+    for (const sets of Object.values(rig.visibleArms)) for (const set of sets) {
+      const hand = set.layers[2];
+      raster(hand,-1024,-256,4096,3072,(j,i)=>{
+        if (hand.pixels[i+3]<8) return;
+        const x = j%4096-1024;
+        gap = Math.min(gap,w/2-Math.abs(x-view.x)*view.s);
+      });
+    }
+    assert.ok(Number.isFinite(gap));
+    return gap;
+  }
+  let minimum = Infinity;
+  for (const bodyAngleX of [-2.11,2.11]) for (const bodyAngleZ of [-1.33,1.33]) {
+    const actor = new Animator(rig.armSets);
+    actor.play('Wave');
+    const base = {...defaults,bodyAngleX,bodyAngleZ};
+    for (const ms of [120,125,130,135,140,2640,2645,2650,2655]) {
+      while (ms/1000-actor.time>.01) actor.frame(base,manual,null,.01);
+      rig.update(actor.frame(base,manual,null,ms/1000-actor.time),{});
+      checkFooting();
+      minimum = Math.min(minimum,clearance());
+    }
+  }
+  assert.ok(minimum>5,'Wave fingertip clearance '+minimum);
+  // Interrupt Greet before the chest pose has settled. The real palm
+  // travels outside the resting shot on its way to Wave.
+  const actor = new Animator(rig.armSets);
+  actor.play('Greet');
+  for (let i=0;i<9;i++) actor.frame(defaults,manual,null,.02);
+  actor.play('Wave');
+  for (let ms=0;ms<=240;ms+=10) {
+    rig.update(actor.frame(defaults,manual,null,ms ? .01 : 0),{});
+    assert.ok(clearance()>4,'Greet to Wave cropped at '+ms);
+    if (ms===140) assert.ok(stageView(rig,w,h,1).s<fit.s,'missed extended palm');
+  }
+  checkFooting();
+  // Manual reach still pulls back far enough for the full side margin.
+  for (const arms of [{armL:35},{armR:35},{armL:35,armR:35,elbowL:42,elbowR:42}]) {
+    rig.update({...neutral,...arms},{});
+    assert.ok(clearance()>=12,'manual fingertips too close to the edge');
+    for (const zoom of [.5,1.25]) {
+      const view = stageView(rig,w,h,zoom);
+      near(view.x,832);
+      near(view.s,fit.s*zoom);
+    }
+  }
+  rig.update(neutral,{});
+  console.log('Fixed preset framing, Wave fingertip clearance '+minimum.toFixed(2)+' px at '+w+' px.');
+}
+checkHandFraming();
 
 function near(actual, expected, tolerance = 1e-6) {
   assert.ok(Math.abs(actual-expected)<tolerance, actual+' expected '+expected);

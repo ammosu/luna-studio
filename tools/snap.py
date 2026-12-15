@@ -11,7 +11,7 @@ import os
 from pathlib import Path
 import threading
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageChops, ImageDraw
 
 WEB = Path(__file__).resolve().parents[1] / "web"
 # Allow both extended hands in Welcome without triggering the renderer's
@@ -65,6 +65,16 @@ def sheet(path, rows, width):
             result.paste(image.resize((width, height), Image.Resampling.LANCZOS), (x, y + bar))
         y += height + bar
     result.save(path)
+
+
+def footing(out, frames):
+    """Pair narrow-stage gestures with the same unmoving ankle crop."""
+    # Row 696 lies just below the end of the shin bend (source y=3560).
+    shoes = [(label, frame.crop((104, 696, 216, 800))) for label, frame in frames]
+    sheet(out / "sheet_footing.png", [frames, shoes], 192)
+    changed = [label for label, crop in shoes[1:]
+               if ImageChops.difference(shoes[0][1], crop).getbbox()]
+    print("shoe crops differing from rest:", changed or "none")
 
 
 def motion(out, label, capture):
@@ -213,6 +223,20 @@ def snapshot(page, out, only):
         click("#zoom")
         shot("Reset view")
         sheet(out / "sheet_zoom.png", [row], 210)
+
+        # The normal motion strip is too wide and too slow to reveal a
+        # brief camera correction as the hand passes the right edge.
+        tall = (320, 900)
+        page.add_style_tag(content="#stage { width:320px; height:900px }")
+        begin("motions", "Wave")
+        frames = []
+        previous = 0
+        for ms in (0, 120, 135, 150, 2645):
+            frames.append((f"Wave  {ms} ms", capture(ms - previous, size=tall)[0]))
+            previous = ms
+        begin("motions", "Welcome")
+        frames.append(("Welcome  580 ms", capture(580, size=tall)[0]))
+        footing(out, frames)
     print("saved", count, "shots to", out)
 
 

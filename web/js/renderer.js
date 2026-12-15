@@ -1,4 +1,5 @@
 import { sky, picture, solid, backdropView } from './backdrop.js';
+import { smooth } from './params.js';
 import { fitFace } from './face-fit.js';
 import { separateParts } from './split.js';
 import {
@@ -429,14 +430,19 @@ export function viewCenterY(rig, height, scale, zoom) {
   return middle - .6*follow;
 }
 
+// Reserve 80 source px beyond the canvas on each side, plus 74 px of
+// padding at the narrowest fit. Wave uses up to 124 px including sway.
+// Let fingers enter 48 px of padding before tracking them, then restore
+// the full margin as the arm extends farther under manual control.
+function figureReach(distance) {
+  return Math.max(80,distance-48*smooth(256,128,distance));
+}
+
 export function stageView(rig,w,h,zoom,shot) {
   const [cw,ch] = rig.canvas;
   const full = !!rig.byName.legs;
   const padding = full ? figureFit : fit;
-  // Reserve the whole Bounce arc (70 px per side) even in a tall phone
-  // viewport. Only wider gestures need the moving hand protection.
-  const reach = full ? 80 : 0;
-  let left = -reach, right = cw+reach;
+  let left = 0, right = cw;
   if (zoom === 1) {
     for (const sets of Object.values(rig.visibleArms)) {
       let min = 0, max = cw;
@@ -444,9 +450,12 @@ export function stageView(rig,w,h,zoom,shot) {
         const hand = set.layers[2], weight = hand.opacity[0];
         // Fade the framing too, so a barely visible hand cannot snap the camera.
         let lo = 0, hi = cw;
-        for (let i=0;i<hand.data.length;i+=4) {
-          lo = Math.min(lo,hand.data[i]);
-          hi = Math.max(hi,hand.data[i]);
+        const vertices = full && set.handVertices;
+        const count = vertices ? vertices.length : hand.data.length/4;
+        for (let i=0;i<count;i++) {
+          const x = hand.data[4*(vertices ? vertices[i] : i)];
+          lo = Math.min(lo,x);
+          hi = Math.max(hi,x);
         }
         min += weight*lo;
         max += weight*(hi-cw);
@@ -454,6 +463,10 @@ export function stageView(rig,w,h,zoom,shot) {
       left = Math.min(left,min);
       right = Math.max(right,max);
     }
+  }
+  if (full) {
+    left = -figureReach(-left);
+    right = cw+figureReach(right-cw);
   }
   const scale = padding * Math.min(w/(right-left),h/ch) * zoom;
   const margin = w*padding/(2*scale);
