@@ -208,4 +208,5 @@ Delivered files are raw. Cropping, masking, registering and adding manifest entr
     - `src/art_in/ART-17/wave_half_turn.png`: the Wave hand turned about halfway toward the head, thumb edge and part of the palm visible, four fingers loosely together and gently curved. Cuff, ribbon and jewel unchanged.
     - `src/art_in/ART-17/cheer_half_open.png`: both Cheer fists loosened halfway, fingers folding into the palms, thumbs relaxed. No ring shapes.
     - Registration: the body matches its reference at zero offset. Measure the wrists and jewels yourself before cutting; only the hands changed.
+  - Integrated 2026-12-15, 22:00 snapshots. Registered the palm at (1485,676) and both fists at (308,760) and (1352,760). The three cuts use the existing wrist edges and leave the cuffs and jewels on their original layers. Wave, Peace and Idea share `armR_palmTurn`. Cheer uses `armL_looseFist` and `armR_looseFist`. Compare the [hand changes](web/_review/art17-2200/compare.webp) and [release](web/_review/art17-2200/release.webp).
 

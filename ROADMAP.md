@@ -10,8 +10,9 @@ One item this round.
 ### 1. Wave: the raised upper arm reads wrong (user: "when waving, the upper arm position looks strange")
 - [x] Iteration 1 (20:53 snapshots) integrated ART-15. Compare the [five crops](web/_review/elbow-2053/compare.webp), [slow playback](web/_review/elbow-2053/paired.webp), [interruptions](web/_review/elbow-2053/switch.webp) and [390 × 844 stage](web/_review/elbow-2053/phone.webp). The fingertip sweeps 248.1 source px around a stationary elbow. Confirm the quick cuff change at 183–184 ms in Chromium.
 - [x] Iteration 1 (21:29 snapshots) integrated ART-16 for [Peace, Idea and Cheer](web/_review/art16-2129/compare.webp). The elbow stays up through [changes of hand shape](web/_review/art16-2129/switch.webp). The [390 × 844 stage](web/_review/art16-2129/phone.webp) leaves at least 9.76 px beyond the moving hands from rest.
-- [art] ART-17 requested for the half-turned palm and loosening fists. Compare the [183–184 ms switch](web/_review/art16-2129/entry.webp) and [release](web/_review/art16-2129/release.webp) in Chromium. The fingers still change abruptly as the cuff turns.
-- [~] Check [Smile into the new gestures](web/_review/art16-2129/smile.webp) in Chromium. After the close-up the Peace and Idea sleeves still touch the phone edge at 205 ms in [offscreen samples](web/_review/art16-2129/clearance.csv). Preserve the fixed 50% view.
+- [x] Iteration 1 (22:00 snapshots) integrated ART-17. The [half-turned palm and loose fists](web/_review/art17-2200/compare.webp) stay on the wrist through the cuff change in both directions. Minimum [hand silhouette overlap](web/_review/art17-2200/silhouettes.csv) across that change rose from 29.2% to 95.5%.
+- [~] Check [lift](web/_review/art17-2200/lift.webp), [release](web/_review/art17-2200/release.webp) and [slow playback](web/_review/art17-2200/play.webp) in Chromium. The resting lace still flattens just before the 184 ms change. Wave’s fingers separate quickly at 202 ms.
+- [~] Check [Smile into the new gestures](web/_review/art17-2200/smile.webp) in Chromium. After the close-up, Peace and Idea hands clear the 390 × 844 stage by 185 ms and the upper sleeves by 205 ms in [offscreen samples](web/_review/art17-2200/clearance.csv). Preserve the fixed 50% view.
 
 Original brief
 

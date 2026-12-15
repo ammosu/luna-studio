@@ -1086,6 +1086,83 @@ function checkArt16() {
 }
 checkArt16();
 
+// ART-17 crosses from the resting sleeve to the raised one. Check the
+// actual hand in the compositor, including the reverse cut on release.
+function checkRaisedHandTurns() {
+  const turns = rig.layers.filter(l=>l.turnFor);
+  assert.equal(turns.length,3);
+  let worst = 1, least = Infinity;
+  for (const name of ['Wave','Peace','Idea','Cheer']) {
+    const actor = new Animator(rig.armSets);
+    actor.play(name);
+    const end = Math.round(actor.duration*1000);
+    const start = name==='Cheer' ? 137 : 145;
+    const times = [start-1,start,150,165,180,183,184,190,201,202,240];
+    const last = {};
+    for (const ms of [...times,...times.map(t=>end-t).reverse()]) {
+      const p = actor.frame(defaults,manual,null,ms/1000-actor.time);
+      rig.update(p,{});
+      const draws = traceDraw(rig,p);
+      const dt = Math.min(ms,end-ms);
+      const active = dt>=start && dt<202;
+      const sides = name==='Cheer' ? ['L','R'] : ['R'];
+      assert.equal(turns.filter(l=>l.opacity[0]).length,active ? sides.length : 0);
+      for (const side of sides) {
+        const owners = rig.visibleArms[side].filter(s=>!s.handoff || s.handoff[3]);
+        assert.equal(owners.length,1);
+        const [set] = owners, [,fore,hand] = set.layers;
+        assert.equal(Boolean(hand.turnFor),active);
+        assert.equal(draws.filter(l=>l===hand).length,1);
+        if (!active) continue;
+        assert.equal(hand.name,name==='Cheer' ? 'arm'+side+'_looseFist' : 'armR_palmTurn');
+        assert.equal(set.handVertices,hand.handVertices);
+        assert.ok(hand.handVertices.length>0);
+        checkTriangles(hand,name,ms);
+        // Count shared opaque texels independently of joint estimates.
+        const mask = new Set();
+        raster(hand,-200,0,2200,2000,(j,i)=>{
+          if (hand.pixels[i+3]>=128) mask.add(j);
+        });
+        let shared = 0;
+        raster(fore,-200,0,2200,2000,(j,i)=>{
+          if (fore.pixels[i+3]>=128 && mask.has(j)) shared++;
+        });
+        least = Math.min(least,shared);
+        if (dt===183 || dt===184) {
+          const prev = last[side];
+          if (prev) {
+            let same = 0;
+            for (const j of mask) if (prev.has(j)) same++;
+            worst = Math.min(worst,same/(mask.size+prev.size-same));
+          }
+          last[side] = prev ? null : mask;
+        }
+      }
+    }
+  }
+  assert.ok(least>450,'wrist lost its overlap '+least);
+  assert.ok(worst>.93,'palm moved during cuff switch '+worst);
+  // A failed optional load must preserve the raised gestures, with
+  // both Cheer hands reverting together even when one still loaded.
+  const partial = new Rig(manifest);
+  for (const l of partial.layers) {
+    if (l.name==='torso' || (l.group==='arm' && (!l.turnFor || l.side==='L'))) l.pixels = pixels(l);
+  }
+  partial.fitArms();
+  assert.equal(partial.armSets.length,rig.armSets.length);
+  assert.ok(partial.armSets.every(s=>!s.turn));
+  const actor = new Animator(partial.armSets);
+  actor.play('Cheer');
+  partial.update(actor.frame(defaults,manual,null,.185),{});
+  for (const sets of Object.values(partial.visibleArms)) {
+    assert.equal(sets.at(-1).pose,'armsCheerOut');
+    assert.ok(sets.every(s=>!s.layers[2].turnFor));
+  }
+  rig.update(neutral,{});
+  console.log('ART-17 minimum shared wrist pixels '+least+', cuff switch IoU '+worst.toFixed(3));
+}
+checkRaisedHandTurns();
+
 rig.update({...neutral,elbowR:-20},{});
 assert.deepEqual(layers.armR_fore.data,layers.armR_fore.rest);
 rig.update({...neutral,elbowR:42},{});

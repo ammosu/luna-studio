@@ -1,6 +1,8 @@
 import { clamp, mix, smooth, armLimits } from './params.js';
 
 const rad = Math.PI/180;
+const turnStart = fist => fist ? .60 : .65;
+const turnEnd = .93;
 
 // The chiffon overlap is above the point of the elbow. The two signs
 // share ART-15's sleeve, while ART-16 Cheer has a lower, rounder puff.
@@ -42,7 +44,14 @@ export function poseRaisedArm(group,p,body,lean) {
   const travel = cheer-Number(fist);
   const bend = -sign*rad*(clamp(p['elbow'+side] || 0,0,27)+5.4*travel);
   const wrist = -sign*rad*clamp(p['wrist'+side] || 0,-armLimits.wrist,armLimits.wrist);
-  const gather = (fist ? .23 : .41)*(1-smooth(.86,1,set.weight)*smooth(.5,.92,share));
+  // Give the palm time to rotate before spreading the fingers. Both
+  // directions use the recorded pose weight, even after an interruption.
+  set.turning = !!set.turn && set.weight>=turnStart(fist) && set.weight<turnEnd;
+  const open = smooth(set.turn ? turnEnd : .86,1,set.weight);
+  const gather = (fist ? .23 : .41)*(1-open*smooth(.5,.92,share));
+  const finish = smooth(.78,turnEnd,set.weight);
+  const point = set.pose==='armR_ideaOut', peace = set.pose==='armR_peaceOut';
+  const fan = set.turn && set.pose==='armR_elbowOut';
   const close = (fist ? 0 : 42)+53*travel;
   const curl = fist ? 0 : smooth(0,.5,cheer);
   const lower = 85*travel;
@@ -52,11 +61,33 @@ export function poseRaisedArm(group,p,body,lean) {
   const elbowY = py+s*(ex-close-sx)+c*(ey+lower-sy);
   set.foreAngle = angle+bend;
   set.upperAngle = angle;
-  function project(x,y,out,i,upper=false) {
+  function project(x,y,out,i,layer) {
+    const upper = layer===set.layers[0], turning = layer && layer===set.turn;
     // Ease the wrist bend into the heel of the palm, above the lace.
     const turn = wrist*smooth(wy-(fist ? 24 : 3),wy-96,y);
-    const u = (x-wx)*(1-gather*smooth(wy-3,wy-176,y));
-    const v = y-wy+.5*curl*Math.max(0,wy-y-96);
+    const spread = turning ? (fist ? .16+.17*finish : .10) : gather;
+    let u = (x-wx)*(1-spread*smooth(wy-3,wy-176,y));
+    let v = y-wy+.5*curl*Math.max(0,wy-y-96);
+    if (turning) {
+      const tip = finish*smooth(wy-80,wy-(fist ? 180 : 290),y);
+      if (fist) {
+        v += 18*tip;
+        u -= sign*9*tip;
+      } else if (peace || point) {
+        // Gather the thumb and outer fingers behind the pointing
+        // finger. Match the projected reach on both sides of the cut.
+        const fold = finish*smooth(27,186,wy-y);
+        u = point ? u*(1-.5*fold)+14*fold : u*(1-.34*fold)+28*fold+18*tip;
+      } else u += .39*finish*Math.max(0,wy-y-160);
+    } else if (fan) {
+      // Draw the outer fingers in toward the palm before the fan opens.
+      const closed = (1-open)*smooth(75,215,wy-y);
+      u -= 9*closed*clamp((x-wx)/70,-1,1);
+    }
+    if (set.turn && (peace || point)) {
+      const fold = turning ? finish : 1-open;
+      v += (point ? .36 : .17)*fold*Math.max(0,wy-y-120);
+    }
     const dx = wx-ex+Math.cos(turn)*u-Math.sin(turn)*v;
     const dy = wy-ey+Math.sin(turn)*u+Math.cos(turn)*v;
     // Angular falloff from the fixed upper sleeve to the upright forearm.
@@ -73,9 +104,9 @@ export function poseRaisedArm(group,p,body,lean) {
     out[i+1] = py+Math.sin(tilt)*X+Math.cos(tilt)*Y;
     return out;
   }
-  for (const layer of set.layers) {
+  for (const layer of set.turning ? [...set.layers,set.turn] : set.layers) {
     const {rest,data} = layer;
-    for (let i=0;i<data.length;i+=4) project(rest[i],rest[i+1],data,i,layer===set.layers[0]);
+    for (let i=0;i<data.length;i+=4) project(rest[i],rest[i+1],data,i,layer);
   }
   set.points = [[px,py],[elbowX,elbowY],project(wx,wy,[],0)];
   set.center = project(...set.palm,[],0);
@@ -150,8 +181,11 @@ export function enterRaisedArm(rest,set,chest) {
     const t = (d-a[0])/(b[0]-a[0]);
     // Shorten the open fingers towards the knuckle line of a closing fist.
     const height = (1075-mix(a[1],b[1],t))*(fist ? 1.1 : 1);
-    const h = knotY+(fist && d>220 ? 437.8+.36*(d-220) : height);
-    const u = sign*(knotX+(fist ? -20 : 10)+mix(a[2],b[2],t)+side*mix(a[3],b[3],clamp(t)));
+    // The loose fist has its own palm heel. End the lace at that
+    // wrist instead of extending the short resting fingers above it.
+    const seat = fist && set.turn ? smooth(45,215,d) : 0;
+    const h = knotY+(fist && d>220 ? 437.8+.36*(d-220) : height)-36*seat;
+    const u = sign*(knotX+(fist ? -20 : 10)+mix(a[2],b[2],t)+side*mix(a[3],b[3],clamp(t))-15*seat);
     const vx = data[i]-ox, vy = data[i+1]-oy;
     const tx = nx*h-ny*u, ty = ny*h+nx*u;
     data[i] = mix(ox,bx,spread)+mix(c0*vx-s0*vy,c1*tx-s1*ty,align);
@@ -167,7 +201,30 @@ export function enterRaisedArm(rest,set,chest) {
   // Switch the fingers, bow and lace as one. Only the fabric below
   // the cuff crossfades at the elbow.
   const palm = Number(w>=.86);
+  if (set.turning && !palm) followRestingWrist(rest,set,fist,sign);
   const plane = [nx,ny,-nx*bx-ny*by-56];
   rest.handoff = [...plane,1-palm];
   set.handoff = [...plane,palm];
+}
+
+// Start edge-on in the direction of the departing palm. Release the
+// wrist to the raised sleeve before the compositor switches the lace.
+function followRestingWrist(rest,set,fist,sign) {
+  const [x,y] = rest.points[2], [wx,wy] = set.points[2];
+  const dx = rest.center[0]-x, dy = rest.center[1]-y;
+  const c = Math.cos(set.foreAngle), s = Math.sin(set.foreAngle);
+  const edge = 1-smooth(turnStart(fist),.83,set.weight);
+  const roll = Math.atan2(c*dx+s*dy,s*dx-c*dy)+sign*.20;
+  const a = set.foreAngle+edge*roll;
+  const ca = Math.cos(a), sa = Math.sin(a);
+  const ride = 1-smooth(.75,.84,set.weight);
+  const px = mix(wx,x,ride), py = mix(wy,y,ride);
+  const {data} = set.turn;
+  for (let i=0;i<data.length;i+=4) {
+    const u = data[i]-wx, v = data[i+1]-wy;
+    const across = (c*u+s*v)*(1-.23*edge);
+    const along = (c*v-s*u)*(1-(fist ? .18 : .11)*edge);
+    data[i] = px+ca*across-sa*along;
+    data[i+1] = py+sa*across+ca*along;
+  }
 }

@@ -1628,6 +1628,42 @@
    "group": "arm",
    "variant": false,
    "pose": "armsCheerOut"
+  },
+  {
+   "name": "armR_palmTurn",
+   "file": "assets/armR_palmTurn.png",
+   "x": 1360,
+   "y": 352,
+   "w": 208,
+   "h": 352,
+   "z": 58,
+   "group": "arm",
+   "variant": true,
+   "turnFor": ["armR_elbowOut", "armR_peaceOut", "armR_ideaOut"]
+  },
+  {
+   "name": "armL_looseFist",
+   "file": "assets/armL_looseFist.png",
+   "x": 224,
+   "y": 544,
+   "w": 208,
+   "h": 240,
+   "z": 59,
+   "group": "arm",
+   "variant": true,
+   "turnFor": ["armsCheerOut"]
+  },
+  {
+   "name": "armR_looseFist",
+   "file": "assets/armR_looseFist.png",
+   "x": 1232,
+   "y": 544,
+   "w": 208,
+   "h": 240,
+   "z": 60,
+   "group": "arm",
+   "variant": true,
+   "turnFor": ["armsCheerOut"]
   }
  ],
  "pivots": {

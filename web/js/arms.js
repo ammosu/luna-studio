@@ -16,6 +16,10 @@ export function armSets(layers, byName) {
   for (const layer of layers) {
     if (layer.group !== 'arm') continue;
     const side = layer.name.match(/arm([LR])_/)?.[1];
+    if (layer.turnFor) {
+      layer.z = byName['arm'+side+'_hand'].z;
+      continue;
+    }
     const index = parts.findIndex(part => layer.name.split('_').includes(part));
     if (!side || index < 0) continue;
     const pose = layer.pose || '';
@@ -25,6 +29,19 @@ export function armSets(layers, byName) {
     sets.get(key).layers[index] = layer;
   }
   return [...sets.values()].filter(set => parts.every((_, i) => set.layers[i]));
+}
+
+// ART-17 is optional. Several poses share the palm, but only the
+// dominant one can use it. Keep both fists on the same timing.
+export function fitHandTurns(sets,layers) {
+  const turns = layers.filter(l=>l.turnFor && l.pixels);
+  for (const l of turns) l.handVertices = paintedVertices(l);
+  for (const set of sets) {
+    if (!set.raised) continue;
+    const hands = turns.filter(l=>l.turnFor.includes(set.pose) && l.handVertices.length);
+    if (set.pose==='armsCheerOut' && new Set(hands.map(l=>l.side)).size!==2) continue;
+    set.turn = hands.find(l=>l.side===set.side);
+  }
 }
 
 function pixel(l, x, y) {
@@ -493,6 +510,8 @@ export function moveArms(sets, p, body, lean, debug, depth = 0) {
   let total = 0;
   for (const set of sets) {
     set.handoff = null;
+    set.turn?.opacity.fill(0);
+    set.turning = false;
     const weight = set.pose ? p.poses?.[set.pose] || 0 : 0;
     set.weight = weight;
     if (!weight) continue;
@@ -569,10 +588,19 @@ export function moveArms(sets, p, body, lean, debug, depth = 0) {
     for (const set of group.sets) set.weight *= group.paint/group.weight;
   }
   const visible = [];
+  const raisedArm = groups.get('raised')?.sets[0];
+  const turn = raisedArm?.turning && raisedArm.turn;
+  const owner = raisedArm?.handoff?.[3]===0 ? rest : raisedArm;
   for (const set of sets) {
     for (const layer of set.layers) layer.opacity.fill(set.weight);
     if (!set.weight) continue;
-    visible.push(set);
+    // Use the same three-layer draw and framing paths for a turn.
+    // Keep the fitted arm intact for the next animation or replay frame.
+    if (turn && set===owner) {
+      set.layers[2].opacity.fill(0);
+      turn.opacity.fill(set.weight);
+      visible.push({...set,layers:[set.layers[0],set.layers[1],turn],handVertices:turn.handVertices});
+    } else visible.push(set);
     debug.push(...set.points);
   }
   return visible;

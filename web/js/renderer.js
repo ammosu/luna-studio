@@ -575,7 +575,7 @@ export class Renderer {
         if (l.headView || l.torsoView || l===rig.braidInset || l===rig.backInset) {
           rig.dropView(l);
           console.warn('Skipping optional view',l.file);
-        } else if (l.pose) console.warn('Skipping optional arm pose',l.pose,l.file);
+        } else if (l.pose || l.turnFor) console.warn('Skipping optional arm pose',l.pose || l.name,l.file);
         else throw new Error('Could not load ' + l.file + ' (' + error.message + ')');
       }
       progress(++count,total);

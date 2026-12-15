@@ -92,7 +92,7 @@ export async function checkTimeline(rig) {
   const hands = new Timeline(rig.armSets,springs);
   const samples = [];
   hands.record();
-  for (const name of ['Wave','Peace','Cheer','Idea']) {
+  for (const name of ['Wave','Peace','Cheer','Idea','Greet','Cheer','Bow']) {
     animator.play(name);
     for (let step=0;step<16;step++) {
       const p = animator.frame(defaults,manual,null,.02);
