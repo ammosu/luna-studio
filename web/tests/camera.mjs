@@ -61,8 +61,12 @@ const face = filter.sample(20,1);
 // fraction of a degree settles slowly by design.
 near(face.angleX,9.75,.1);
 assert.ok(face.angleY>7.9 && face.angleZ>6 && face.browY>.9);
-// The gaze deadzone takes .03 off the .42 look before the 2.2 gain.
-assert.ok(face.eyeBallX>.85 && face.eyeBallY>.6 && face.smile>.99);
+// The look adds to the head turn's own drift (.022 per degree): 16° of yaw
+// and .42 to the side, 11° of pitch and .335 down. The deadzone takes .03
+// off before the 1.3 and 1.2 gains.
+near(face.eyeBallX,(.42+.022*16-.03)*1.3,.02);
+near(face.eyeBallY,(.335+.022*11-.03)*1.2,.02);
+assert.ok(face.smile>.99);
 assert.ok(face.vowelWeights[4]>.99 && face.mouthOpen>.99);
 filter.accept(null,150);
 assert.ok(filter.sample(250,.05).weight<1);
@@ -73,7 +77,8 @@ assert.ok(returning.weight>0 && returning.weight<.15);
 filter.calibrate();
 const centered = filter.sample(510,1);
 near(centered.angleZ,0,.1);
-near(centered.mouthOpen,0,1e-4);
+// Calibration centres the head and gaze but keeps the open, rounded mouth.
+assert.ok(centered.mouthOpen>.9);
 near(centered.eyeBallX,0,.02);
 filter.accept(readFace(result(28,-30,-39,{
   eyeBlinkRight:1, eyeLookOutLeft:.65, eyeLookInRight:.65, eyeLookUpLeft:1,
@@ -90,6 +95,21 @@ lift.accept(readFace(result(0,30)),30);
 near(lift.sample(40,1).angleY,12,.1);
 assert.ok(other.eyeOpenL>.99 && other.eyeOpenR<.01);
 assert.ok(other.eyeBallX<-.99 && other.eyeBallY<-.99 && other.vowelWeights[2]>.99);
+
+// Starting the camera mid-expression keeps that expression on the avatar.
+const beaming = new FaceFilter();
+beaming.accept(readFace(result(0,0,0,{mouthSmileLeft:.9,mouthSmileRight:.9,jawOpen:.5,browInnerUp:.7})),0);
+const beam = beaming.sample(10,1);
+assert.ok(beam.smile>.99 && beam.jaw>.99 && beam.browY>.6);
+near(beam.angleX,0);
+// A first face caught mid-blink, with the eyes rolled down, is replaced as
+// the gaze reference by the first open-eyed face.
+const late = new FaceFilter();
+late.accept(readFace(result(0,0,0,{eyeBlinkLeft:.7,eyeBlinkRight:.7,eyeLookDownLeft:.8,eyeLookDownRight:.8})),0);
+late.accept(readFace(result(0,0,0,{eyeLookDownLeft:.3,eyeLookDownRight:.3})),40);
+const settled = late.sample(50,1);
+near(settled.eyeBallY,0,.01);
+assert.ok(settled.eyeOpenL>.99);
 
 // Camera inputs are resolved before the existing motion, speech and replay paths.
 const auto = Object.freeze({idle:true,blink:true,follow:true,breath:true});

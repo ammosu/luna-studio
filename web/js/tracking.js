@@ -55,20 +55,41 @@ function follow(value, target, dt, [minimum, beta, floor]) {
   return value;
 }
 
+// The neutral reference keeps head angles and gaze from the calibration
+// frame, but never an expression: someone who starts the camera smiling,
+// talking or surprised should still see that on the avatar. Lids are
+// handled the same way in lid().
+function rest(face) {
+  return {...face,
+    jaw:Math.min(.05,face.jaw), smile:Math.min(.15,face.smile),
+    pucker:Math.min(.2,face.pucker), funnel:Math.min(.05,face.funnel),
+    brow:clamp(face.brow,-.25,.3)};
+}
+// Eye-look blendshapes also follow the head: looking at the camera with
+// the head turned 10° reads as about a third of the gaze range, which
+// pinned the irises in the eye corner. Measured on sample videos, the
+// scores drift about .03 per degree of yaw or pitch. Remove most of that,
+// so eye contact with a turned head stays close to eye contact.
+const gazeGain = {x:1.3, y:1.2};
+const headGaze = .022;
+
 function targets(face, zero) {
   const delta = key => face[key]-zero[key];
+  const wrap = key => (delta(key)+540)%360-180;
   const turn = (key,gain) => {
-    const angle = (delta(key)+540)%360-180;
+    const angle = wrap(key);
     return clamp(Math.sign(angle)*Math.max(0,Math.abs(angle)-angleDeadzone)*gain,key==='pitch' ? pitchMin : -12,12);
   };
   // A blink during calibration mustn't prevent subsequent full closures.
-  const lid = key => 1-smooth(.08,.62,face[key]-Math.min(.18,zero[key]));
+  // Many full blinks score only .5-.7, so close the lid fully by .5.
+  const lid = key => 1-smooth(.08,.5,face[key]-Math.min(.18,zero[key]));
   return {
     angleX:turn('yaw',.65), angleY:turn('pitch',.8), angleZ:turn('roll',.8),
     eyeOpenL:lid('blinkL'), eyeOpenR:lid('blinkR'),
-    eyeBallX:clamp(gaze(delta('gazeX'))*2.2,-1,1), eyeBallY:clamp(gaze(delta('gazeY'))*2.2,-1,1),
+    eyeBallX:clamp(gaze(delta('gazeX')+headGaze*wrap('yaw'))*gazeGain.x,-1,1),
+    eyeBallY:clamp(gaze(delta('gazeY')+headGaze*wrap('pitch'))*gazeGain.y,-1,1),
     browY:clamp(delta('brow')*1.8,-1,1),
-    jaw:smooth(.025,.48,delta('jaw')), smile:smooth(.05,.75,delta('smile')),
+    jaw:smooth(.02,.4,delta('jaw')), smile:smooth(.05,.75,delta('smile')),
     pucker:smooth(.06,.62,delta('pucker')), funnel:smooth(.04,.55,delta('funnel'))
   };
 }
@@ -82,12 +103,19 @@ export class FaceFilter {
     if (!face) return;
     this.lastSeen = now;
     this.raw = face;
-    this.zero ??= face;
+    // A blink skews the eye-look scores, so a face caught mid-blink is only
+    // a provisional reference until the eyes are seen open.
+    const open = Math.max(face.blinkL,face.blinkR) < .35;
+    if (!this.zero || (this.provisional && open)) {
+      this.zero = rest(face);
+      this.provisional = !open;
+    }
     this.target = targets(face,this.zero);
     this.pose ??= {...this.target};
   }
   calibrate() {
-    this.zero = this.raw;
+    this.zero = rest(this.raw);
+    this.provisional = false;
     this.target = targets(this.raw,this.zero);
   }
   sample(now,dt) {
