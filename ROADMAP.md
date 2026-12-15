@@ -3,32 +3,16 @@
 Goal: a web Live2D-style avatar from one illustration that feels as alive and polished as a hand-rigged Live2D model, comparable to the NoLang "Nemu Studio" demo.
 Status marks: `[ ]` todo, `[~]` in progress or partial, `[x]` done, `[art]` blocked on new artwork (made by the human-side pipeline with Nano Banana 3; do not fake it).
 
-## Current priorities (set by the project lead 2026-12-15 12:40, user feedback)
-The Bow round (10:42 to 12:12, d7a5460..ba81b53) is done, checked in Chromium and pushed; keep it.
-User: "when she moves, it looks like she has no chest." This round is torso volume only.
-Lead's reading: the bodice behaves like one flat sheet. On body turns (bodyAngleX, Peace, Idea, Look around), breathing, Bounce, Cheer and the Bow, the bust moves exactly with the torso outline, so nothing reads as a rounded form in front of the ribcage. How 2D puppet rigs usually give a chest volume (ideas only, no code from any other project):
-- turn parallax: in the body-turn warp, the bust centre moves farther than the torso outline and the side seams (it sits in front of the turning axis); the near side of the bust widens a little and the far side compresses and its outer contour tucks behind the far arm/side seam; the chest bow, lace and corset lacing follow the bust surface, not the flat plane;
-- breathing: the bust region rises and swells slightly on the inhale, more than the waist, with the shoulders lifting a little;
-- secondary motion: a small, damped, slightly delayed offset of the bust region driven by body motion (Bounce, Cheer, Wave, Bow, quick turns), a few source pixels at most, settling within about half a second; never jelly-like;
-- shading: the bodice highlight and the shadow under the bust shift a little toward the turn so the form reads as curved (a soft multiplicative/overlay gradient on the torso is enough).
-Tasks:
-1. Measure first: track a few bodice landmarks (bust apex area left/right, chest bow centre, corset centre lacing at mid-height, both side seams at bust height and at the waist) through body turn ±15, breathing and the Bounce/Cheer/Bow motions. Report how far the bust centre moves relative to the side seams now (expected: about the same, i.e. flat).
-2. Add a depth profile to the torso mesh so the bust area moves ahead of the torso plane on turns (parallax), consistent with the ART-01 turn paintings, which show the true amount. Keep the waist pinned, skirt unchanged, and arms/sleeves attached.
-3. Breathing lifts and slightly expands the bust region; add a small damped secondary offset of the bust region on body motion.
-4. Optional, only if it reads well at normal zoom: a soft shading shift on the bodice with the turn.
-5. Show it: before/after strips for body turn -15/0/+15, a breathing cycle (inhale vs exhale overlay or diff), and Bounce and Cheer at their peak frames; plus an animated comparison.
-6. Keep everything from earlier rounds (Bow, left-turn hair, down-right eyes, ART-11, ear reveal, other motion timings). Keep it tasteful and subtle. Leave director.js and backdrop.js alone.
-
-### Torso progress · 12:33, 12:54, 13:14 and 13:34 runs
-
-- [x] 1. [Landmarks](web/_review/volume-1233/landmarks.csv) show 53.0 / 52.8 source px of center travel relative to the seams at −15° / +15°. Vertical separation was zero during breathing, Bounce and Cheer. Deep Bow already had 7.7 px at the center.
-- [x] 2. The 12:54 [turns](web/_review/volume-1254/turns.webp) carry the folds 45.8 / 45.5 source px ahead of the side seams at −15° / +15° and the lower lace center 65.7 / 65.3 px. Mean absolute error against [ART-01](web/_review/volume-1233/art01.csv) fell from 15.51 to 1.74 px across [24 measurements](web/_review/volume-1254/profile.csv) through the upper crossing. The twist fades out above the skirt.
-- [x] 3. [Full inhale](web/_review/volume-1233/breath.webp) lifts the folds 9.54 px relative to the seams and widens their spacing 5.27 px. [Bounce and Cheer](web/_review/volume-1233/lag.webp) now have a damped response about 50 ms after lift peaks.
-- [x] 4. The 13:14 [fit comparison](web/_review/volume-1314/fit.webp) shows the near satin catching light and the far folds darkening in Peace and Idea. The [shift](web/_review/volume-1314/sweep.csv) fades to zero at center and in deep Bow.
-- [x] Silver piping on turns. The 13:34 run brought [far and near trim widths](web/_review/volume-1334/trim.webp) from 57.6% and 137.2% of rest to 70.3% and 124.5%. [ART-01](web/_review/volume-1334/piping.csv) averages 72.6% and 123.8%. The waist stays pinned.
-- [~] Chromium confirmation. Run the [six lighting checks](web/tests/bodice.html) and watch the [turn sweep](web/_review/volume-1334/play.webp) at fit zoom. Compare the [raised sleeves](web/_review/volume-1334/sleeves.webp) and check the far star chain just inside the piping at +15°. The 13:34 comparisons used offscreen ANGLE.
-- [x] 5. Compare [turns](web/_review/volume-1233/turns.webp), [one breath](web/_review/volume-1233/cycle.webp), [lift peaks](web/_review/volume-1233/peaks.webp) and [playback](web/_review/volume-1233/play.webp) from offscreen ANGLE. Confirm in Chromium.
-- [x] 6. Bow retains 6.52 px of blue stone clearance. Head, hair, choker, arm, skirt and leg meshes matched the previous build across 744 motion samples. The 12:54 run also checked [both breath limits](web/_review/volume-1254/fit.webp), [raised sleeves](web/_review/volume-1254/sleeves.webp) and [Bow with lean](web/_review/volume-1254/bow.webp) offscreen.
+## Current priorities (set by the project lead 2026-12-15 15:25, user request)
+The torso volume round (12:33 to 14:00, fda642c..29bff1d) is done and pushed; keep it.
+User: "can the legs be shown completely, down to the feet? (it is fine if they are covered in the normal view)". This round is the full figure only.
+Artwork: ART-14 (see ART_REQUESTS.md) extends the canvas below y=2496 with thighs, knees, shins, stockings and shoes, at source scale, registered to the original.
+1. Cut the new lower legs and shoes from `full_body_source_scale.png` as new layer(s) (e.g. `legs`, optionally `shoes` and a soft `floor_shadow`), joined seamlessly to the existing stocking tops and garters under the skirt (no seam, no double lace). Extend the model canvas/bounds downward (about 1664x4200) without moving anything that exists: all current coordinates stay valid.
+2. Draw order: legs behind the skirt and its petticoat, in front of the back hair where they overlap; skirt physics must still cover the thigh tops.
+3. Motion: legs and shoes are rigid with the lower body, follow body sway/lean from the hips like the skirt does, and the feet stay planted (no sliding) during idle sway, Bounce (a small knee give is fine but optional) and Bow.
+4. Camera: the default framing may stay as it is now (legs cropped is fine). Zooming out, the cinematic wide shot and the reset view must be able to show the whole figure from hair to shoes with a small margin; the minimum zoom has to allow it. The backdrop must still cover the stage at that zoom (backdrop.js can be read but prefer not to change it; adjust only what is necessary for coverage and say so).
+5. Show it: a full-body render at neutral, at body turn ±15, mid-Bounce and deepest Bow, plus the zoomed-out stage on desktop and phone sizes. Update the snapshots and tests that assume the old canvas height.
+6. Keep everything from earlier rounds. director.js may need a wide-shot framing tweak for the taller figure; keep its behaviour otherwise.
 
 ## A. Artwork (human-side pipeline, Nano Banana 3 → parts → manifest)
 - [x] A1 Head angle grid. Iteration 2 (08:54 run) fitted all eight painted views from 2026-12-13 (`src/head_raw/hv_01..08.png`, about 20° yaw / 15° pitch) to a shared moving contour and reversed the left-facing `yawRDown` skin in memory. Maximum nose error was 0.62 source px and neck separation was 0.83 px. Recheck the [four-way blends](web/_review/head-0854/blends.png) and thin jaw edge on [downward diagonals](web/_review/head-0854/diagonals.png) in Chromium.
