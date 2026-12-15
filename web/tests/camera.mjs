@@ -50,15 +50,19 @@ function movement(hz) {
 const smoothed = movement(60);
 for (const hz of [30,120]) {
   const sample = movement(hz);
-  for (const key of ['angleX','eyeBallY','eyeOpenL','jaw','smile']) near(smoothed[key],sample[key]);
+  // The adaptive filter integrates in 4 ms substeps: rates agree closely, not exactly.
+  for (const key of ['angleX','eyeBallY','eyeOpenL','jaw','smile']) near(smoothed[key],sample[key],key==='angleX' ? .02 : .005);
 }
 const filter = new FaceFilter();
 filter.accept(readFace(zero),0);
 filter.accept(turned,10);
 const face = filter.sample(20,1);
-near(face.angleX,10.1075,.001);
-assert.ok(face.angleY>8 && face.angleZ>6 && face.browY>.9);
-assert.ok(face.eyeBallX>.9 && face.eyeBallY>.6 && face.smile>.99);
+// (16° − the 1° rest deadzone) × .65. Inside the noise floor the last
+// fraction of a degree settles slowly by design.
+near(face.angleX,9.75,.1);
+assert.ok(face.angleY>7.9 && face.angleZ>6 && face.browY>.9);
+// The gaze deadzone takes .03 off the .42 look before the 2.2 gain.
+assert.ok(face.eyeBallX>.85 && face.eyeBallY>.6 && face.smile>.99);
 assert.ok(face.vowelWeights[4]>.99 && face.mouthOpen>.99);
 filter.accept(null,150);
 assert.ok(filter.sample(250,.05).weight<1);
@@ -68,22 +72,22 @@ const returning = filter.sample(501,.016);
 assert.ok(returning.weight>0 && returning.weight<.15);
 filter.calibrate();
 const centered = filter.sample(510,1);
-near(centered.angleZ,0,.001);
-near(centered.mouthOpen,0);
-near(centered.eyeBallX,0);
+near(centered.angleZ,0,.1);
+near(centered.mouthOpen,0,1e-4);
+near(centered.eyeBallX,0,.02);
 filter.accept(readFace(result(28,-30,-39,{
   eyeBlinkRight:1, eyeLookOutLeft:.65, eyeLookInRight:.65, eyeLookUpLeft:1,
   eyeLookUpRight:1, mouthPucker:1
 })),520);
 const other = filter.sample(530,1);
-for (const key of ['angleX','angleZ']) near(other[key],-12,.001);
-near(other.angleY,-20,.001);
+for (const key of ['angleX','angleZ']) near(other[key],-12,.1);
+near(other.angleY,-20,.1);
 const lift = new FaceFilter();
 lift.accept(readFace(result()),0);
 lift.accept(readFace(result(0,-20)),10);
-near(lift.sample(20,1).angleY,-15.64,.001);
+near(lift.sample(20,1).angleY,-15.2,.1);
 lift.accept(readFace(result(0,30)),30);
-near(lift.sample(40,1).angleY,12,.001);
+near(lift.sample(40,1).angleY,12,.1);
 assert.ok(other.eyeOpenL>.99 && other.eyeOpenR<.01);
 assert.ok(other.eyeBallX<-.99 && other.eyeBallY<-.99 && other.vowelWeights[2]>.99);
 
@@ -195,7 +199,7 @@ try {
   assert.equal(frames,2,'read a duplicate frame');
   assert.equal(closed,2);
   camera.calibrate();
-  near(camera.sample(100,1).angleX,0,.001);
+  near(camera.sample(100,1).angleX,0,.1);
   assert.equal(camera.sample(600,.05),null);
   camera.stop();
   assert.ok(stream.track.stopped && worker.terminated && !video.srcObject);

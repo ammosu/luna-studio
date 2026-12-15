@@ -20,6 +20,8 @@ From this folder, run `python -m http.server 8003` and open [localhost:8003](htt
 3. Turn, nod, tilt, look around or close either eye. In Normal, raise your brows, smile, open your jaw or round your lips. Motions play over tracking. Held expressions keep their own mouths and brows, and the painted faces keep their gaze. Mic or playing file audio controls the mouth through pauses.
 4. Tracking suspends **Auto-blink**, **Idle sway** and **Mouse follow** while keeping their settings. Breathing continues. If Luna loses the face, she eases back to the manual pose and enabled animation. Click **Camera** again or the preview × to release the camera, including in expanded view. The studio **Reset** also turns it off.
 
+Head angles, gaze, brows and mouth pass through an adaptive filter in the spirit of the One Euro filter: holding still averages landmark noise over a long window, while a real turn raises the cutoff and arrives in about 0.1 s. Head angles ignore the first degree from neutral and gaze ignores small blendshape flicker. Lids stay fast so single blinks read.
+
 The worker loads the model and WebAssembly from `vendor/mediapipe/` on demand and processes one video frame at a time locally. WebM captures the stage canvas, excluding the preview. Motion JSON stores resolved rig values. Replay keeps the camera preview live while the saved pose drives Luna.
 
 Run `node tests/camera.mjs` from this folder for the mock landmarker and camera checks. To check the live mapping, turn toward the right side of the mirrored preview and watch Luna turn right. Close one eye, hold a rounded mouth, play Greet, then try a spoken clip with a silent pause. Step out of frame for a second and return to check the transition to idle and back.

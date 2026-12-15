@@ -28,18 +28,45 @@ export function readFace(result) {
   };
 }
 
+// Landmark noise of about a degree must not reach the head at rest, and
+// small blendshape flicker must not move the irises.
+const angleDeadzone = 1;
+const gazeDeadzone = .03;
+const gaze = d => Math.sign(d)*Math.max(0,Math.abs(d)-gazeDeadzone);
+
+// Adaptive smoothing in the spirit of the One Euro filter: the cutoff
+// rises with the distance still to travel. Holding still averages the
+// noise over a long window, while a real turn catches up within a few
+// frames. Integrated in short substeps so render rates agree closely.
+// [minimum cutoff in Hz, extra Hz per unit of distance, noise floor]
+// Distances inside the noise floor never raise the cutoff.
+const adaptive = {
+  angle: [.45, 1.8, .9],    // degrees
+  eyeBall: [.5, 7, .06],    // -1..1
+  other: [1.6, 9, .03]      // brow and mouth, 0..1
+};
+const substep = .004;
+function follow(value, target, dt, [minimum, beta, floor]) {
+  const steps = Math.max(1,Math.ceil(dt/substep)), h = dt/steps;
+  for (let i=0;i<steps;i++) {
+    const cutoff = minimum+beta*Math.max(0,Math.abs(target-value)-floor);
+    value += (target-value)*(1-Math.exp(-2*Math.PI*cutoff*h));
+  }
+  return value;
+}
+
 function targets(face, zero) {
   const delta = key => face[key]-zero[key];
   const turn = (key,gain) => {
     const angle = (delta(key)+540)%360-180;
-    return clamp(Math.sign(angle)*Math.max(0,Math.abs(angle)-.45)*gain,key==='pitch' ? pitchMin : -12,12);
+    return clamp(Math.sign(angle)*Math.max(0,Math.abs(angle)-angleDeadzone)*gain,key==='pitch' ? pitchMin : -12,12);
   };
   // A blink during calibration mustn't prevent subsequent full closures.
   const lid = key => 1-smooth(.08,.62,face[key]-Math.min(.18,zero[key]));
   return {
     angleX:turn('yaw',.65), angleY:turn('pitch',.8), angleZ:turn('roll',.8),
     eyeOpenL:lid('blinkL'), eyeOpenR:lid('blinkR'),
-    eyeBallX:clamp(delta('gazeX')*2.2,-1,1), eyeBallY:clamp(delta('gazeY')*2.2,-1,1),
+    eyeBallX:clamp(gaze(delta('gazeX'))*2.2,-1,1), eyeBallY:clamp(gaze(delta('gazeY'))*2.2,-1,1),
     browY:clamp(delta('brow')*1.8,-1,1),
     jaw:smooth(.025,.48,delta('jaw')), smile:smooth(.05,.75,delta('smile')),
     pucker:smooth(.06,.62,delta('pucker')), funnel:smooth(.04,.55,delta('funnel'))
@@ -74,10 +101,14 @@ export class FaceFilter {
     this.weight = Math.min(1-smooth(160,450,age),this.weight+dt/.12);
     const p = this.pose;
     for (const key in p) {
-      const lid = key === 'eyeOpenL' || key === 'eyeOpenR';
-      const tau = lid ? (this.target[key]<p[key] ? .012 : .035) :
-        key.startsWith('angle') ? .065 : .04;
-      p[key] = mix(p[key],this.target[key],1-Math.exp(-dt/tau));
+      // Lids stay fast so a single captured blink reads on screen.
+      if (key === 'eyeOpenL' || key === 'eyeOpenR') {
+        const tau = this.target[key]<p[key] ? .012 : .035;
+        p[key] = mix(p[key],this.target[key],1-Math.exp(-dt/tau));
+        continue;
+      }
+      const kind = key.startsWith('angle') ? 'angle' : key.startsWith('eyeBall') ? 'eyeBall' : 'other';
+      p[key] = follow(p[key],this.target[key],dt,adaptive[kind]);
     }
     // Blend directly to U or O without visiting unrelated vowel drawings.
     const round = Math.max(p.pucker,p.funnel);
