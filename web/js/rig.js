@@ -1,4 +1,4 @@
-import { armSets, fitArm, moveArms } from './arms.js';
+import { armSets, fitArm, moveArms, shoulderRise } from './arms.js';
 import { browOffsets } from './brows.js';
 import { alignEye, eyeBlend, shutLash, starReveal } from './eyes.js';
 import { blendHead, headTurn, jawFollowX, jawFollowY, neckChain, proceduralTurn, registerView } from './head.js';
@@ -512,6 +512,7 @@ export class Rig {
     const lean = rad*p.bodyAngleZ, turn = clamp(p.bodyAngleX/torsoTurn.limit,-1,1);
     const {depth,approach,drop,tuck,jawCut,stretch} = torsoBend(p);
     const fabric = displacement(swing.torso);
+    const rise = shoulderRise(this.armSets,p);
     const inhale = p.breath*(1-depth);
     // Retire the upright lighting as the chest tips forward in Bow.
     this.bodiceTurn = turn*(1-depth);
@@ -532,6 +533,12 @@ export class Rig {
         const gem = drop(835,0,wy) - mix(stretch,.17,depth)*(y-835);
         y += mix(gem,drop(y,x-wx,wy),.55*smooth(875,1056,y));
       } else y += drop(y,x-wx,wy);
+      // Carry both skin crops and the arm pivot up together. End the
+      // clavicle motion before it reaches the choker or the corset.
+      if (row>700 && row<1190 && Math.abs(x-wx)>145) {
+        y -= rise[x<wx ? 'L' : 'R'] * smooth(145,270,Math.abs(x-wx)) *
+          smooth(700,760,row)*(1-smooth(975,1190,row));
+      }
       // Work in the torso frame, after projection but before lean.
       // Leave the shoulder lift to drop(). The clasp rises with the
       // neckline as one piece and the tails keep their own spring.

@@ -277,6 +277,84 @@ export function fitArm(set, torso, hint) {
   return true;
 }
 
+// Raise the collarbone with the gesture, including the original arm on
+// the way up. Keyform dissolves share a single lift on each side.
+export function shoulderRise(sets,p) {
+  const rise = {L:0,R:0};
+  for (const set of sets) {
+    const {side,pose} = set;
+    if (!pose) rise[side] += 18*clamp((p['arm'+side] || 0)/armLimits.arm);
+    else if (set.sleeve) {
+      const height = pose==='armsOpen' ? 7 : pose==='armR_chest' ? 10 : 18;
+      rise[side] += height*(p.poses?.[pose] || 0);
+    }
+  }
+  return rise;
+}
+
+// Along a circular arc about the pivot the angular weight changes
+// gradually, even at the far corners of a large transparent crop.
+function sleeveTurn(x,y) {
+  return clamp(.5+.62*y/Math.sqrt(x*x+y*y+45*45));
+}
+
+// Bind after separating the ruffle from the cuff. In the folded drawings
+// the nominal elbow pivot sits inside the lace, not at the hanging puff.
+export function bindSleeve(set,offset,folded) {
+  const {rest} = set.layers[0];
+  const [[sx,sy],[ex,ey]] = set.joints;
+  const pins = new Float32Array(rest.length);
+  let end = 0;
+  for (let i=0;i<rest.length;i+=4) {
+    let x = rest[i], y = rest[i+1]-offset;
+    if (!folded && y>1240) break;
+    // Lower the inside corner onto the sloped collarbone. Ease into
+    // the original rotation before the elbow and the hanging cuff.
+    y += 13*(1-smooth(300,372,Math.abs(x-835)))*(1-smooth(780,882,y));
+    // The underarm cut should tuck behind the front curl, including
+    // the inside scallop and the dark trim below it.
+    const seam = smooth(855,968,y)*(1-smooth(1090,1200,y))*(1-smooth(280,390,Math.abs(x-835)));
+    x += (set.side==='L' ? 12 : -23)*seam;
+    if (set.waveHand) {
+      // The three Wave cuffs sit farther out than the other palms.
+      // Spread the outermost pleat behind them, keeping the inner edge.
+      const flare = smooth(1140,1290,x)*smooth(785,965,y)*(1-smooth(1040,1180,y));
+      x += 65*flare;
+      y -= 12*flare;
+    }
+    pins[i] = x;
+    pins[i+1] = y;
+    pins[i+2] = folded ? sleeveTurn(x-ex,y-ey) : 0;
+    pins[i+3] = folded ? 1 : 1-smooth(165,304,Math.hypot(x-sx,y-sy));
+    end = i+4;
+  }
+  set.sleeve = {pins,end,folded};
+}
+
+function moveSleeve(set,lean,angles) {
+  const {data} = set.layers[0];
+  const {pins,end,folded} = set.sleeve;
+  const [[sx,sy],[ex,ey]] = set.joints, [[px,py]] = set.points;
+  for (let i=0;i<end;i+=4) {
+    const w = pins[i+3];
+    if (!w) continue;
+    let x = pins[i], y = pins[i+1];
+    if (folded && angles[1]) {
+      const u = x-ex, v = y-ey;
+      const bend = angles[1]*pins[i+2];
+      const c = Math.cos(bend), s = Math.sin(bend);
+      x = ex+c*u-s*v;
+      y = ey+s*u+c*v;
+    }
+    const u = x-sx, v = y-sy;
+    const a = lean+angles[0]*sleeveTurn(u,v);
+    const c = Math.cos(a), s = Math.sin(a);
+    const tx = px+c*u-s*v, ty = py+s*u+c*v;
+    data[i] = folded ? tx : mix(data[i],tx,w);
+    data[i+1] = folded ? ty : mix(data[i+1],ty,w);
+  }
+}
+
 function moveArm(set, p, body, lean, depth, fold = 0, chest = 0, lift = 0) {
   const { side, joints, layers } = set;
   const sign = side === 'L' ? rad : -rad;
@@ -321,7 +399,8 @@ function moveArm(set, p, body, lean, depth, fold = 0, chest = 0, lift = 0) {
     }
     angle += angles[bone];
     const c = Math.cos(angle), s = Math.sin(angle);
-    for (let i=0;i<rest.length;i+=4) {
+    const count = bone===0 && set.sleeve?.folded ? 0 : rest.length;
+    for (let i=0;i<count;i+=4) {
       const dx = (rest[i]-x)*width, v = rest[i+1]-y;
       // Shorten and turn the puff below the ruffle. The shoulder itself
       // stays registered to the torso as the elbow comes up on either side.
@@ -340,6 +419,7 @@ function moveArm(set, p, body, lean, depth, fold = 0, chest = 0, lift = 0) {
     py += s*dx + c*dy;
   }
   set.center = [px,py];
+  if (set.sleeve) moveSleeve(set,lean,angles);
 }
 
 // Swing the original cuff and hand together. Shorten the projected reach

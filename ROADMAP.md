@@ -8,6 +8,8 @@ The full-figure round (14:43 to 16:13, bc9493c..3133f76) is done and pushed, and
 Two items this round, in this order.
 
 ### 1. Shoulder seam on raised arms (user: "when the hand moves, the upper arm and the shoulder come apart")
+- [x] Iteration 1 (16:37 snapshots) attached the clean shoulder and both lace tiers to the arm, lifted the collarbone and kept the folded cuff in front. The [shoulder bands](web/_review/shoulder-1637/coverage.csv) had zero holes across 2,616 samples. Compare [both sides](web/_review/shoulder-1637/compare.webp) and [slow playback](web/_review/shoulder-1637/play.webp). The existing sleeves supplied all the paint.
+
 Evidence: `web/_review/lead/shoulder-gap-1640.jpg` (screen-right shoulder, crops of the motion snapshots at Wave 0.25/0.60, Peace 1.00, Idea 1.00, Cheer 0.60). When the arm lifts, the off-shoulder lace ruffle stays on the torso while the sheer puff sleeve hangs below it and the forearm rises out of the cuff; hair and background show between ruffle and puff, so the arm reads as detached from the shoulder. The dress is off-shoulder, so nothing hides the joint.
 How puppet rigs usually solve this (ideas only): glue the upper-arm mesh edge to the shoulder/torso mesh so both deform together at the joint; paint generous hidden overlap (skin and fabric) under the joint so rotation reveals paint, not a gap; make the joint end round with the pivot at its centre; let the shoulder/clavicle and the ruffle lift and rotate partly with the arm.
 - Measure the gap (background/hair pixels inside the shoulder-to-sleeve region) for every arm set and motion, both arms.
@@ -16,6 +18,7 @@ How puppet rigs usually solve this (ideas only): glue the upper-arm mesh edge to
 - Show before/after crops at the same poses as the evidence, both arms, plus slow playback.
 
 ### 2. Default framing closer (user: "the camera can be closer by default; users can adjust it themselves")
+- [ ] Next after the 16:37 shoulder pass. Preserve the lead's cinematic shot choices and recheck the raised hands on narrow stages.
 - 100% zoom (the reset view) should frame like the original portrait: head to about mid-thigh, as before ART-14. Zooming out below 100% must still reach the whole figure down to the shoes with a small margin (the full figure must be reachable with the zoom buttons/wheel/pinch on desktop and phone). The backdrop must cover the stage at every zoom.
 - director.js: its `wide` shot is the reset framing, so it follows automatically; keep `upper`/`medium`/`close` relative to the portrait as now. Bounce may crop the feet at 100%; that is fine.
 - Update tests and snapshots that assume a full-figure reset view; keep a full-figure snapshot at the minimum zoom.

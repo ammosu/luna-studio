@@ -345,7 +345,7 @@ If a landmark drifts, add optional `headPins` to that view. Each pin is `[neutra
 
 ## Arm poses
 
-Each arm has three rigid layers. At load time the rig locates the shoulder, elbow and wrist from the overlapping artwork. On the original sleeves it finds the narrow gather and assigns the repeated puff to the upper arm in memory. The grid overlay shows the moving joints of every visible set.
+Each arm has three layers. At load time the rig locates the shoulder, elbow and wrist from the overlapping artwork. On the original sleeves it finds the narrow gather and assigns the repeated puff to the upper arm in memory. The grid overlay shows the moving joints of every visible set.
 
 To add a pose, append three `group: "arm"` entries per affected side to `manifest.json`. Use the usual crop fields in full-canvas pixels and the same `pose` string on all three entries. The upper arm should overlap the torso at the shoulder, the forearm should overlap the upper arm at the elbow, and the hand should overlap the forearm at the wrist. Leave enough painted overlap for rotation.
 
@@ -363,6 +363,18 @@ Pose entries can reuse the base layer names. They inherit the original arm draw 
 For Luna's Wave, Greet, Welcome, Peace, Idea and Cheer transitions, `js/handoff.js` aligns the cuff jewels and gathers the fingers before the palm opens. The compositor switches finger silhouettes while the sleeves blend. Jewel coordinates use full-canvas pixels. The hand profiles measure distance from the jewel toward the fingertips and mirror the screen-left arm. Other hand files keep the ordinary arm blend.
 
 Peace, Idea and both Cheer hands have a separate wrist pivot because their painted overlap includes lace. The elbow lifts under the shoulder ruffle as the hand turns. The compositor angles the cut outward to switch the bow with the hand while keeping the shoulder in the sleeve blend. To check the turn, compare 183 and 184 ms from the start, then the same times before the end. Watch both fists and the fabric below the screen-right ribbon as the wrist bends.
+
+### Shoulder and sleeve
+
+Compare [both shoulders](./_review/shoulder-1637/compare.webp) with the [same views without hair](./_review/shoulder-1637/uncovered.webp). Watch the outer white pleat pass behind the cuff in [Wave and Cheer](./_review/shoulder-1637/play.webp). The [other gestures](./_review/shoulder-1637/other.webp) show the same joint through entry and release. Try [both arm sliders at 35°](./_review/shoulder-1637/controls.webp) with the elbows straight.
+
+After the rig fits the original pivots, `separateParts` in `js/split.js` uses the resting shoulder on each side. In folded poses it also takes both tiers of trim from that drawing. The cuff edges are traced as [row, column] pairs in source coordinates. The two drawings overlap below the trim and fade into the bent puff. Welcome keeps its own extended sleeve. The original files stay intact.
+
+`bindSleeve` in `js/arms.js` registers the inside corner at the collarbone and tucks the inner scallops over the underarm. The skin near the collarbone stays with the torso. The lace turns partway with the arm and the puff follows the full rotation. The lower part of a folded sleeve also follows the elbow. The torso, neck and arm pivot share a lift driven by the arm slider and existing gesture weights. Wave raises the right shoulder by 18 source pixels across all three hand drawings.
+
+The [coverage table](./_review/shoulder-1637/coverage.csv) summarizes the [20 ms samples](./_review/shoulder-1637/samples.csv) with automatic motion off. The arm sets are also measured individually and the manual raises use 5° steps. The origin for each side is the projected torso point (532,880) or (1132,880). Coordinates run outward and down, rotated by lean and arm raise. The core spans [−10,65) × [−40,290), the inner seam [−33,−10) × [52,180). Wave adds [88,230) × [120,191) from 240 through 2540 ms when the cuff is up. Blank cuff cells mean that region was not tested.
+
+The count includes source pixels where combined coverage falls below half before hair or backdrop. It uses the maximum sampled alpha within each arm drawing, the visible pose weights including the hand switch, and the greater of neck and torso alpha underneath. This conservative test can flag narrow edges hidden by the braid. It excludes open air beyond the sleeve.
 
 ### Switching gestures
 

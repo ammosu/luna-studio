@@ -556,7 +556,7 @@ export class Renderer {
       progress(++count,total);
     }));
     rig.fitArms();
-    separateParts(rig.byName);
+    separateParts(rig.byName,rig.armSets);
     for (const side of ['L','R']) {
       separateCatchlight(rig.byName['iris_'+side],rig.byName['iris_hl_'+side]);
     }

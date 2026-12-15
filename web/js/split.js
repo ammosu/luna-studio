@@ -1,4 +1,5 @@
-import { mix, smooth } from './params.js';
+import { bindSleeve } from './arms.js';
+import { clamp, mix, smooth } from './params.js';
 
 // Positions below are in Luna's original 1664 x 2496 canvas. Work on the
 // decoded crops before premultiplication. The split drawings have different
@@ -116,7 +117,7 @@ function fitShoulders(torso,neck,upperL,upperR) {
   for (let y=935;y<1028;y++) for (let x=475;x<1193;x++) {
     const d = Math.abs(x-834);
     if (d<240) continue;
-    const bottom = 960+36*smooth(244,325,d);
+    const bottom = 960-50*smooth(248,358,d);
     const hem = 253+.33*(y-960);
     const keep = 1-smooth(bottom-2,bottom+2,y)*smooth(hem,hem+2,d);
     for (const l of [torso,neck]) l.pixels[index(l,x,y)+3] *= keep;
@@ -190,7 +191,70 @@ function separateCurl(l) {
   }
 }
 
-export function separateParts(parts) {
+// In the folded drawings the forearm crop also contains the shoulder,
+// sometimes with a hole for the braid. Trace the inner edge of the *cuff*
+// in canvas [y,x] pairs. Keep its ink in front of the moving flounce.
+const cuffs = {
+  armR_wave:     [[920,1318],[1049,1318],[1058,1306],[1096,1310],[1117,1284],[1167,1276]],
+  armR_wave_in:  [[920,1303],[990,1309],[1043,1312],[1050,1292],[1096,1299],[1110,1274],[1165,1270]],
+  armR_wave_out: [[920,1303],[990,1309],[1043,1312],[1050,1289],[1096,1295],[1110,1269],[1165,1264]],
+  armR_peace:    [[890,1216],[954,1224],[1038,1243],[1044,1211],[1090,1227],[1115,1209]],
+  armR_point:    [[936,1308],[970,1261],[1075,1270],[1083,1257],[1120,1269],[1130,1242]],
+  armR_cheer:    [[833,1220],[916,1246],[953,1259],[962,1206],[989,1207],[1090,1229],[1115,1171]],
+  armL_cheer:    [[945,404],[967,405],[977,459],[1071,445],[1124,450],[1137,489]],
+  armR_chest:    [[900,1090],[1040,1139],[1048,1196],[1096,1204],[1146,1212],[1188,1227]]
+};
+
+function fitSleeve(set,base) {
+  const [upper,fore,hand] = set.layers;
+  const key = upper.name.slice(0,-6), edge = cuffs[key];
+  if (![upper,fore,hand].every(l=>l.file==='assets/'+l.name+'.png') ||
+      base.file!=='assets/arm'+set.side+'_upper.png') return;
+  const open = key==='armR_open' || key==='armL_open';
+  if (upper!==base && !edge && !open) return;
+  const offset = Math.max(0,upper.y-base.y);
+  bindSleeve(set,offset,!!edge);
+  if (upper===base) return;
+  // Joint detection and edge transfers must run on the original drawings.
+  // Reuse the clean skin, both embroidered tiers and enough translucent
+  // fabric to overlap the bent puff. The Greet crop starts 12 px lower.
+  if (!open) upper.pixels.fill(0);
+  else {
+    // The open drawing extends farther in than the base skin.
+    for (let y=upper.y;y<900;y++) for (let x=upper.x;x<upper.x+upper.w;x++) {
+      if (x<base.x || x>=base.x+base.w || y<base.y)
+        upper.pixels[index(upper,x,y)+3] *= smooth(850,900,y);
+    }
+  }
+  const end = open ? 860 : 1220;
+  for (let y=base.y;y<end;y++) {
+    const fade = 1-smooth(end-40,end,y);
+    for (let x=Math.max(base.x,upper.x);x<Math.min(base.x+base.w,upper.x+upper.w);x++) {
+      const i = index(base,x,y), j = index(upper,x,y+offset);
+      const under = (1-fade)*upper.pixels[j+3], over = base.pixels[i+3]*fade;
+      upper.pixels[j+3] = under+over;
+      if (over) for (let k=0;k<3;k++) upper.pixels[j+k] = mix(upper.pixels[j+k],base.pixels[i+k],over/(over+under));
+    }
+  }
+  if (open) return;
+  // The right fist crop includes a slice of shoulder as well as the
+  // ribbon. Use the same edge on both copies of that rectangular cut.
+  const dir = set.side==='L' || key==='armR_chest' ? -1 : 1;
+  for (const l of key==='armR_cheer' ? [fore,hand] : [fore]) {
+    let n = 0;
+    for (let y=l.y;y<Math.min(1180,l.y+l.h);y++) {
+      while (n<edge.length-2 && y>edge[n+1][0]) n++;
+      const [a,u] = edge[n], [b,v] = edge[n+1];
+      const cut = mix(u,v,clamp((y-a)/(b-a)));
+      const puff = smooth(1134,1180,y);
+      for (let x=l.x;x<l.x+l.w;x++) {
+        l.pixels[index(l,x,y)+3] *= Math.max(puff,smooth(-2,2,dir*(x-cut)));
+      }
+    }
+  }
+}
+
+export function separateParts(parts,arms = []) {
   const {hair_acc,hair_ribbon,hair_back_L,hair_back_R,neck,lower_body,skirt_front,torso,armL_upper,armR_upper} = parts;
   for (const l of Object.values(parts)) if (l.longCurl) separateCurl(l);
   clearAccessories(hair_acc);
@@ -201,6 +265,7 @@ export function separateParts(parts) {
   }
   clearCollar(neck);
   if (torso) fitShoulders(torso,neck,armL_upper,armR_upper);
+  for (const set of arms) fitSleeve(set,parts['arm'+set.side+'_upper']);
   freeHem(lower_body,skirt_front);
   // Fade only the plain fabric below the garters. The ART-14 layer
   // underneath is opaque here, except along the antialiased contour.

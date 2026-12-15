@@ -816,6 +816,87 @@ function checkPoseEdges() {
 }
 checkPoseEdges();
 
+// The overlap centroid can lie on bare skin while the painted lace
+// separates much farther down. Exercise the same post-fit split as the
+// renderer, without the hair that normally covers the inside seam.
+function checkShoulders() {
+  const model = new Rig(manifest), parts = {};
+  for (const key of ['neck','torso','hair_acc','hair_ribbon','skirt_front','lower_body','armL_upper','armR_upper']) {
+    parts[key] = model.byName[key];
+    if (parts[key].group!=='arm') parts[key].pixels = pixels(parts[key]);
+  }
+  for (const set of model.armSets) for (const layer of set.layers) layer.pixels = pixels(layer);
+  model.fitArms();
+  separateParts(parts,model.armSets);
+  const seen = new Set();
+  function inspect(side,p,name,ms) {
+    const sign = side==='R' ? 1 : -1;
+    const [cx,cy] = projected(parts.torso,832+300*sign,880);
+    const cuff = side==='R' && name==='Wave' && ms>=240 && ms<=2540;
+    const w = cuff ? 288 : 170, h = 356;
+    const ox = Math.round(cx)-(sign>0 ? 48 : w-48), oy = Math.round(cy)-54;
+    const skin = new Uint8Array(w*h), arm = new Float32Array(w*h);
+    const draw = (l,mask) => raster(l,ox,oy,w,h,(j,i)=>{
+      mask[j] = Math.max(mask[j],l.pixels[i+3]);
+    });
+    draw(parts.torso,skin);
+    draw(parts.neck,skin);
+    for (const set of model.visibleArms[side]) {
+      seen.add(set);
+      const mask = new Uint8Array(w*h);
+      for (const l of set.layers) {
+        checkTriangles(l,name,ms);
+        draw(l,mask);
+      }
+      for (let j=0;j<mask.length;j++) {
+        let weight = set.weight;
+        if (set.handoff) {
+          const [a,b,c,distal] = set.handoff;
+          weight += (distal-weight)*smooth(40,155,a*(ox+j%w)+b*(oy+Math.floor(j/w))+c);
+        }
+        arm[j] += mask[j]*weight;
+      }
+    }
+    // Count uncovered texels through the skin, inner lace, top of the
+    // puff and, in raised Wave, the outside pleat up to the white cuff.
+    const angle = (p.bodyAngleZ-sign*p['arm'+side])*Math.PI/180;
+    const c = Math.cos(angle), s = Math.sin(angle);
+    function gaps(left,right,top,bottom) {
+      let count = 0;
+      for (let u=left;u<right;u++) for (let v=top;v<bottom;v++) {
+        const x = Math.round(cx-ox+c*sign*u-s*v), y = Math.round(cy-oy+s*sign*u+c*v);
+        const j = y*w+x;
+        if (x<0 || x>=w || y<0 || y>=h || skin[j]+(1-skin[j]/255)*arm[j]<127.5) count++;
+      }
+      return count;
+    }
+    const label = [name,side,ms].join(' ');
+    assert.equal(gaps(-10,65,-40,290)+gaps(-33,-10,52,180),0,'shoulder gap '+label);
+    if (cuff) assert.equal(gaps(88,230,120,191),0,'Wave cuff gap '+label);
+    if (name==='Wave' && ms===600) near(cy,side==='R' ? 862 : 880,.1);
+  }
+  for (const name of ['Wave','Greet','Welcome','Peace','Idea','Cheer','Bounce','Bow']) {
+    const actor = new Animator(model.armSets);
+    actor.play(name);
+    const end = Math.round(actor.duration*1000);
+    for (const ms of [160,185,250,500,600,620,640,760,1000,end-185].sort((a,b)=>a-b)) {
+      const p = actor.frame(defaults,manual,null,ms/1000-actor.time);
+      model.update(p,{});
+      for (const side of ['L','R']) inspect(side,p,name,ms);
+    }
+  }
+  assert.equal(seen.size,model.armSets.length);
+  // In particular, check the empty outer corners of Welcome's large
+  // upper-arm crops. A vertical weight ramp can invert these triangles.
+  for (const set of seen) for (const arm of [0,35]) for (const elbow of [0,42]) {
+    model.update({...neutral,armL:arm,armR:arm,elbowL:elbow,elbowR:elbow,
+      bodyAngleZ:-8,bodyAngleX:15,poses:{[set.pose]:1}},{});
+    for (const l of set.layers) checkTriangles(l,'shoulder limits',arm);
+  }
+  console.log('Both shoulder joins and raised cuff coverage passed across '+seen.size+' arm sets.');
+}
+checkShoulders();
+
 rig.update({...neutral,elbowR:-20},{});
 assert.deepEqual(layers.armR_fore.data,layers.armR_fore.rest);
 rig.update({...neutral,elbowR:42},{});
