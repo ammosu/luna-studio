@@ -44,18 +44,21 @@ export function lidOpening(held,amount) {
 // The live drawings are the zero profile. Resolve the eye band separately
 // from the cheeks. Even a very faint patch must lose its entire painted
 // eye before the live lid closes. Keep a full base under the dissolve.
-export function eyeBlend(faces,paint,index,held,smile=0,wink=0) {
+export function eyeBlend(faces,paint,index,held,smile=0,wink=0,bend=0) {
   // Switching directly between two shut poses must not reopen the
   // common eye halfway through. Only the screen-left eye can wink.
   const amount = clamp(smile+wink);
   const open = lidOpening(held,amount);
   const curl = smooth(.25,.6,amount);
   const share = amount ? wink/amount : 0;
-  // Exchange drawings only after the live lids meet. An ordinary blink
-  // goes to eyes_closed. A smile or wink can skip that drawing entirely.
-  const half = smooth(0,.06,held);
+  // The slow release in Bow exposes the hair cutouts on the half-lid
+  // wings. Keep the closed drawing until the intact upper lashes can
+  // take over directly. Smiles and winks keep their own contact curves.
+  const bow = bend*(1-curl);
+  const fold = 1-smooth(.08,.475,open);
+  const live = smooth(0,.06,held)*mix(1,smooth(.055,.16,open),bow);
   const happy = smooth(.6,.85,amount);
-  const lids = [half*(1-smooth(.5,1,open))*(1-happy), (1-half)*(1-happy),
+  const lids = [live*(1-smooth(.5,1,open))*(1-happy)*(1-bow), (1-live)*(1-happy),
     happy*(1-share), happy*share];
   const reveal = smooth(.74,.94,open);
   const weight = paint*reveal;
@@ -70,7 +73,7 @@ export function eyeBlend(faces,paint,index,held,smile=0,wink=0) {
       for (let i=0;i<shape.length;i++) shape[i] += l.opacity[0]*reveal*source[i];
     }
   }
-  return {shape,index,open,curl,wink:share,lids,weight,cut:1-reveal,live:1-smooth(.94,1,weight)};
+  return {shape,index,open,curl,bow,fold,wink:share,lids,weight,cut:1-reveal,live:1-smooth(.94,1,weight)};
 }
 
 // Register both lash lines before projection. Let the pupil follow the

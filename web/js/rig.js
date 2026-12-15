@@ -160,6 +160,21 @@ function moveCatchlight(light,eyeBallX,vertical,gaze,offset) {
   light.gazeY = y + (dy<0 ? roomY*Math.tanh(dy/roomY) : dy);
 }
 
+// For Bow the full lash drawing supplies both rims. Its inner edge runs
+// from y=406 above the pupil to about 425 at the outer corner. Collapse
+// the opening below it, retaining the weight of the ink and crease above.
+// Use the same map on the white, pupil and catchlight, with 2 px of overlap.
+function bowLid(x,y,outer,upper,lift,wide,{index,fold}) {
+  const inset = mix(14*(1-wide),26,fold)*smooth(27,96,outer)-6*smooth(20,50,-outer)*fold;
+  const edge = 406+.006*Math.min(56,Math.abs(outer))**2;
+  const center = 451-index-6*Math.min(1,(outer/52)**2);
+  const ink = upper ? .72*Math.min(0,y-edge) : -2;
+  const dx = (index ? -1 : 1)*inset;
+  // Keep a small positive slope through the compressed lower rim.
+  const openY = y+lift-(upper ? 0 : 2*(1-wide));
+  return [x+dx,mix(openY,center+ink+.04*(y-edge),fold)];
+}
+
 // Register the two upper lashes through the dissolve. Their separation
 // is greatest above the pupil and falls away toward the eye corners.
 function eyePoint(layer,x,y,blend) {
@@ -178,20 +193,31 @@ function eyePoint(layer,x,y,blend) {
   // the thick outer wing and taper to a pixel at the inner corner.
   const depth = 5.5+1.5*smooth(10,32,outer)-4*smooth(35,55,outer)-4.5*smooth(12,49,-outer);
   const seam = shut ? shutLash(x,blend)+depth : 445;
-  if (!half && !layer.name.startsWith('lash_upper_')) {
-    // Fit the live eye under the descending lid. The white, iris and
-    // highlights need the same transform to keep the shader mask aligned.
-    y += (y-439)*(Math.max(open,.5)-1)*.22 + 4*(1-wide);
-    // Flatten the iris to a sliver before the lids meet.
-    return [x,y+(mix(445,seam,shut)-y)*(.6+.39*(1-smooth(.06,.3,open)))*closing];
+  const aperture = !layer.lash;
+  let inner;
+  if (aperture) {
+    const height = y+((y-439)*(Math.max(open,.5)-1)*.22 + 4*(1-wide));
+    inner = mix(height,mix(445,seam,shut),(.6+.39*(1-smooth(.06,.3,open)))*closing);
+    if (!blend.bow) return [x,inner];
   }
   const distance = Math.abs(x-(index ? 935 : 738));
   const spread = 1-.6*smooth(20,70,distance);
   // Register the right wing tips at (1021,422) and (1016,429) in
   // the open and half drawings without moving the pupil.
   const wing = smooth(995,1009,x);
-  const top = mix(13*spread*(1-smooth(399,458,y)),7,wing);
-  if (!half) return [x-5*wing*(1-wide),y+top*(1-wide)];
+  const arcDrop = 13*spread*(1-smooth(399,458,y));
+  const top = mix(arcDrop,7,wing);
+  if (!half) {
+    const lift = top*(1-wide);
+    const u = aperture ? x : x-5*wing*(1-wide);
+    const v = aperture ? inner : y+lift;
+    if (!blend.bow) return [u,v];
+    // The 7 px registration belongs to the half-lid patch. Retain
+    // half the correction to balance the exposed tips below the bangs.
+    const drop = mix(arcDrop,top,.5)*(1-wide);
+    const [bx,by] = bowLid(x,y,outer,layer.lash,drop,wide,blend);
+    return [mix(u,bx,blend.bow),mix(v,by,blend.bow)];
+  }
   // Leave a subpixel gap to keep triangles upright. The repaired wing
   // slides independently of the aperture, then both corners tuck in.
   const slide = clamp(445-y,-15,30)*mix(.86,.75,wing);
@@ -218,6 +244,8 @@ function composite(weights) {
 }
 
 function setOpacity(layers, p, faces) {
+  // Greet reaches .2. Enter the deeper fold while Bow is at half blink.
+  const bend = smooth(.2,.31,p.bow);
   let paint = 0, strongest = 0;
   for (const l of faces) {
     const w = clamp(p.faceWeights?.[l.faceIndex] ?? 0);
@@ -228,7 +256,7 @@ function setOpacity(layers, p, faces) {
   paint = clamp(paint);
   const eyes = [];
   for (const [index,side] of sides.entries()) {
-    const blend = eyeBlend(faces,paint,index,p['eyeOpen'+side],p.eyeSmile,index ? 0 : p.wink);
+    const blend = eyeBlend(faces,paint,index,p['eyeOpen'+side],p.eyeSmile,index ? 0 : p.wink,bend);
     const {open,lids:eye} = blend;
     eyes.push(blend);
     const own = blend.live;
@@ -528,9 +556,9 @@ export class Rig {
             else [x,y] = eyePoint(l,x,y,eye);
             // ART-13: outer corner to lash center grows from about
             // 7 to 14 px in the dip. Keep smiling lids and winks free.
-            if (depth && l.lash) {
+            if (depth && (l.lash || eye.bow)) {
               const corner = smooth(10,56,eye.index ? x-940 : 730-x);
-              y -= 9*depth*corner*(1-eye.curl)*(1-smooth(.06,.32,eye.open));
+              y -= 9*depth*corner*(1-eye.curl)*(1-smooth(.06,.32,eye.open))*(l.lash ? 1 : eye.bow);
             }
             // Bend the registered wing, never the pupil or inner seam.
             // Both drawings use the same curve through the swap.
@@ -626,7 +654,15 @@ export class Rig {
         // the iris at the live angle, not the wider turn in ART-05.
         const width = project ? Math.cos(far*12*rad) : 1-.18*far;
         l.irisFrame = [x+move(0),y+move(1),c,s];
-        const open = smooth(.45,.9,eyes[side].open);
+        const eye = eyes[side];
+        const open = smooth(.45,.9,eye.open);
+        // The half-open socket still loses about a third of its height
+        // to pitch. Retain that crop until the round projection takes
+        // over. Follow the aperture from the eye plane to contact,
+        // undoing each layer's gaze offset (including catchlight lag).
+        const crop = eye.bow*mix(.36*round*(1-open),1,eye.fold);
+        const row = mix(435,449,eye.fold);
+        l.irisCrop = [1-crop,crop*(row-l.gazeY-l.y)/l.h];
         l.irisFit = [x-l.x,y-l.y,(l.side==='L' ? 1 : -1)/width,round*open];
         // A sideways glance crosses the edge of the narrowing socket
         // before the chin dips. Release both axes into the blink mesh.

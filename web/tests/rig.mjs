@@ -349,6 +349,72 @@ function checkBlinkInk(lids) {
   assert.ok(area<.1 && drift<1 && tint<6,'blink ink shifted '+[area,drift,tint]);
   console.log('Blink ink passed. Maximum area change '+(100*area).toFixed(1)+
     '%, center shift '+drift.toFixed(2)+' px, red minus blue change '+tint.toFixed(2)+'/255.');
+  checkBowLids(cut.pixels,lids.eyes_closed);
+}
+
+// Compare the outer 10 px of each lash to its own center before hair
+// occlusion. The old half drawing lost the left point and bent the right
+// one upward. Matching only the center of the stroke missed both defects.
+function checkBowLids(half,closed) {
+  const actor = new Animator(rig.armSets), sim = new Springs(rig.layers);
+  const upper = [layers.lash_upper_L,layers.lash_upper_R];
+  const paint = upper.map(l=>pixels(l));
+  const w=180, h=90, ink=new Float32Array(w*h);
+  function wing(side,y) {
+    const x = side ? 855 : 637;
+    ink.fill(0);
+    for (const [l,src] of [[upper[side],paint[side]],[layers.eyes_half,half],[layers.eyes_closed,closed]]) {
+      if (!l.opacity[side]) continue;
+      checkTriangles(l,'Bow lid',actor.time);
+      raster(l,x+.5,y-60,w,h,(j,i)=>{
+        const dark = src[i+2]>src[i+1] && src[i]<140 && src[i+2]<155;
+        ink[j] += l.opacity[side]*src[i+3]/255*(Number(dark)-ink[j]);
+      });
+    }
+    let tip = side ? 0 : w, sum=0, n=0, middle=0, count=0;
+    for (let j=0;j<ink.length;j++) if (ink[j]>.5) {
+      tip = side ? Math.max(tip,j%w) : Math.min(tip,j%w);
+      if (Math.abs(x+j%w-(side ? 940 : 730))<8) {
+        middle += Math.floor(j/w);
+        count++;
+      }
+    }
+    for (let j=0;j<ink.length;j++) if (ink[j]>.5 && Math.abs(j%w-tip)<10) {
+      sum += Math.floor(j/w);
+      n++;
+    }
+    assert.ok(n>=24 && count>40,'missing Bow lash at '+actor.time);
+    return {rise:middle/count-sum/n, thickness:n/10};
+  }
+  actor.play('Bow');
+  let rise=0, thickness=0;
+  for (let i=0;i<=142;i++) {
+    const dt=i ? .01 : 0;
+    const p=actor.frame(defaults,manual,null,dt), swing=sim.frame(p,actor.time,dt);
+    if (i<30 || (i>40 && i<122)) continue;
+    rig.update(p,swing);
+    const y=projected(layers.face,835,445)[1];
+    const left=wing(0,y), right=wing(1,y);
+    rise=Math.max(rise,Math.abs(left.rise-right.rise));
+    thickness=Math.max(thickness,Math.abs(left.thickness-right.thickness));
+    if (p.eyeOpenL<.18 || p.eyeOpenL>.4) continue;
+    for (const [side,x] of [['L',738],['R',933]]) {
+      const iris=layers['iris_'+side], light=layers['iris_hl_'+side];
+      const [scale,shift]=iris.irisCrop;
+      near(scale,light.irisCrop[0]);
+      // Both pigment layers sample the same contact row even as the
+      // glint lags behind the iris. The aperture must not squash either.
+      const row = l=>l.y+l.gazeY+l.h*l.irisCrop[1]/(1-scale);
+      near(row(iris),row(light));
+      const height=projected(iris,x,450)[1]-projected(iris,x,410)[1];
+      const ratio=height/(40*scale);
+      assert.ok(shift>0 && ratio>.6 && ratio<1,'Bow iris height '+ratio+' at '+i/100);
+      for (const l of [iris,light,iris.mask]) checkTriangles(l,'Bow aperture',i);
+    }
+  }
+  assert.ok(rise<3 && thickness<1.6,'uneven Bow tips '+[rise,thickness]);
+  console.log('Bow lash tips differ by at most '+rise.toFixed(2)+' px in rise and '+
+    thickness.toFixed(2)+' px in thickness.');
 }
 
 function checkHalfLids(half, masked) {
@@ -3758,7 +3824,7 @@ function traceDraw(model,pose) {
   const clearPlane = [0,0,0,0];
   let handoff = clearPlane;
   let cut = clearPlane, expectedSum;
-  let starCenters, starSweep, jawShadow, noseOffset, earSlide, farLobe, irisFrame, irisFit, irisWidthMix, ringCut=0;
+  let starCenters, starSweep, jawShadow, noseOffset, earSlide, farLobe, irisFrame, irisFit, irisCrop, irisWidthMix, ringCut=0;
   const widths = [];
   const arms = Object.values(model.visibleArms).filter(sets=>sets.length>1);
   const pending = arms.flat();
@@ -3814,6 +3880,7 @@ function traceDraw(model,pose) {
     },
     uniform2fv(key,value){
       if (key==='jawShadow') jawShadow=value;
+      else if (key==='irisCrop') irisCrop=value;
       else opacity=value[0];
     },
     drawElements(_,count,type,offset){
@@ -3864,6 +3931,8 @@ function traceDraw(model,pose) {
       if (bound.mask) {
         assert.deepEqual(irisFrame,bound.irisFrame);
         assert.deepEqual(irisFit,bound.irisFit);
+        assert.deepEqual(irisCrop,bound.irisCrop);
+        if (pose.bow<=.2) assert.deepEqual(irisCrop,[1,0]);
         assert.equal(irisWidthMix,bound.irisWidthMix);
       }
       const ring = bound===model.byName.earring_R && model.behindEar;
@@ -3927,7 +3996,7 @@ function traceDraw(model,pose) {
     u:{handoff:'handoff',faceCut:'faceCut',starCenters:'starCenters',starSweep:'starSweep',
       mode:'mode',bangs:'bangs',fringe:'fringe',jawShadow:'jawShadow',noseOffset:'noseOffset',
       earSlide:'earSlide',farLobe:'farLobe',ringCut:'ringCut',jawLeft:'jawLeft',jawRight:'jawRight',
-      irisFrame:'irisFrame',irisFit:'irisFit',irisWidthMix:'irisWidthMix'},
+      irisFrame:'irisFrame',irisFit:'irisFit',irisCrop:'irisCrop',irisWidthMix:'irisWidthMix'},
     background:{},canvas:{width:960,height:1120},resize(){}
   });
   renderer.resetCamera();

@@ -55,6 +55,7 @@ uniform vec4 maskRect;
 uniform float maskWeight;
 uniform vec4 irisFrame;
 uniform vec4 irisFit;
+uniform vec2 irisCrop;
 uniform float irisWidthMix;
 uniform bool mouthPatch;
 uniform vec4 faceCut;
@@ -96,12 +97,15 @@ void main(){
   }
   vec2 uv = tex;
   float bias = 0.;
+  // During Bow sample a slice of the iris through the narrowing lids.
+  // The white still uses the original UVs for its coverage mask below.
+  if (maskRect.z > 0.) uv.y = tex.y*irisCrop.x+irisCrop.y;
   if (maskRect.z > 0. && irisWidthMix > 0.) {
     // A turned socket shears even at level pitch. Separate the
     // horizontal projection from the vertical correction under the lid.
     vec2 d = stage-irisFrame.xy;
     vec2 local = vec2(dot(d,irisFrame.zw)*abs(irisFit.z),1.12*dot(d,vec2(-irisFrame.w,irisFrame.z)));
-    uv = mix(tex,(irisFit.xy+local)/vec2(textureSize(art,0)),vec2(irisWidthMix,irisFit.w));
+    uv = mix(uv,(irisFit.xy+local)/vec2(textureSize(art,0)),vec2(irisWidthMix,irisFit.w));
   }
   if (mode == ${skinPass}) {
     // Shift the paint and the matching hole in each expression.
@@ -266,7 +270,10 @@ void main(){
     float u = irisFit.z > 0. ? q.x : 1.-q.x;
     float lower = .773 - .082*smoothstep(.42,.86,u) - .24*(1.-smoothstep(.02,.40,u));
     float rim = 1.-smoothstep(lower-.018,lower+.012,q.y);
-    pixel *= mix(1.,texture(eyeWhite,q).a,max(maskWeight,irisFit.w))*mix(1.,rim,irisFit.w);
+    // Engage the rim early. The painted white also includes skin below
+    // the lower lashes, where a cropped iris would leave a blue edge.
+    float crop = max(1.-smoothstep(.85,1.,irisCrop.x),irisFit.w);
+    pixel *= mix(1.,texture(eyeWhite,q).a,max(maskWeight,crop))*mix(1.,rim,crop);
   }
   if (blush > 0.) {
     vec2 dp = vec2(abs(skin.x-836.)-122.,skin.y-502.) / vec2(79.,44.);
@@ -396,7 +403,7 @@ export class Renderer {
     this.u = {};
     for (const key of ['view','mode','opacity','handoff','maskRect','maskWeight','mouthPatch','faceCut',
       'starCenters','starSweep','pointSize','blush','eyeWhite','bangs','fringe','jawShadow','jawCut','bowShadow','noseOffset',
-        'earSlide','farLobe','ringCut','jawLeft','jawRight','irisFrame','irisFit','irisWidthMix']) {
+        'earSlide','farLobe','ringCut','jawLeft','jawRight','irisFrame','irisFit','irisWidthMix','irisCrop']) {
       this.u[key] = gl.getUniformLocation(prog,key);
     }
     gl.uniform1i(this.u.eyeWhite,1);
@@ -713,6 +720,7 @@ export class Renderer {
         gl.uniform4f(u.maskRect,(l.x+l.gazeX-m.x)/m.w,(l.y+l.gazeY-m.y)/m.h,l.w/m.w,l.h/m.h);
         gl.uniform4f(u.irisFrame,...l.irisFrame);
         gl.uniform4f(u.irisFit,...l.irisFit);
+        gl.uniform2fv(u.irisCrop,l.irisCrop);
         gl.uniform1f(u.irisWidthMix,l.irisWidthMix);
       } else gl.uniform4f(u.maskRect,0,0,0,0);
       if (l.group==='head') {

@@ -107,6 +107,16 @@ Above Greet’s 0.2 on the recorded `bow` channel, `torsoBend` in `js/params.js`
 
 The [Bow measurements](./_review/bow-1110/measurements.csv) sample the centered motion every 10 ms. Clearance is the projected height of the blue edge at (843,797) minus that of the chin at (839,642), positive when the stone clears the jaw. Ribbon scale is the smallest fraction of vertical length retained by 20 px strips at x=732, 843 and 950, starting every 10 px from y=880 through 990. Trim error counts samples of the posed upper sleeve before hair occlusion that differ from the upper drawing by more than 20 in any RGB channel. The sample covers source x=424–541 and y=1080–1151 with alpha at least 240.
 
+### Bow eyelids
+
+Compare the [descent](./_review/bow-1131/fall.webp) and [return](./_review/bow-1131/rise.webp) with the [five full frames](./_review/bow-1131/strip.webp). The [slow replay](./_review/bow-1131/play.webp) follows the face through two short intervals, 0.15–0.41 s and 1.21–1.58 s. Each 10 ms step plays for 70 ms, with a pause between intervals. Watch the tips open together and the blue iris appear below the upper lash. Try [Wink and Sleepy](./_review/bow-1131/expressions.webp) to check each lid independently.
+
+Between 0.2 and 0.31 on the recorded `bow` channel, the rig fades out the half-lid patch. The complete upper lash drawing folds onto the closed stroke. The white and both iris layers follow the same opening. The shader samples a smaller vertical slice of the iris and its reflection as the lids meet. The live gaze still moves within the mask. The deepest [ART-13 hold](./_review/bow-1131/deep.webp) keeps the original closed drawing.
+
+The [lash measurements](./_review/bow-1131/wings.csv) use the rendered frames before WebP compression at 1.08 output pixels per source pixel. Rise is the height of the outermost 10 source pixels of dark lash ink relative to its center, positive upward. The center samples a 16 px band around x=730 or 940. Thickness is the ink area in the tip divided by 10. Both use source pixels. The Node test measures the same regions on the textured meshes before hair occlusion, so the values differ slightly.
+
+### Nod and Shake head
+
 For [Nod](./_review/head-beats-2321/nod.webp) and [Shake head](./_review/head-beats-2321/shake.webp), try **Normal** first. The pupils move slightly against the turn to keep Luna looking toward you. Painted expressions retain their own gaze. Try **Sleepy** or set **Yaw** to +7° and repeat. The gesture uses the remaining range in the direction of the turn and returns to the held pose.
 
 ## Parameters
