@@ -87,6 +87,29 @@ export async function checkTimeline(rig) {
   animator.reset();
   springs.reset();
   const manual = {blink:false,idle:false,breath:false,follow:false};
+  // A replay may seek directly across a raised hand switch. No previous
+  // mesh or animator state should be needed to resolve the sleeve.
+  const hands = new Timeline(rig.armSets,springs);
+  const samples = [];
+  hands.record();
+  for (const name of ['Wave','Peace','Cheer','Idea']) {
+    animator.play(name);
+    for (let step=0;step<16;step++) {
+      const p = animator.frame(defaults,manual,null,.02);
+      const offsets = springs.frame(p,animator.time,.02);
+      hands.capture(samples.length*20,p,offsets);
+      samples.push(geometry(rig,p,offsets));
+    }
+  }
+  hands.stop();
+  await hands.importFile(new Blob([hands.exportJSON()]));
+  hands.replay();
+  for (const [i,hash] of samples.entries()) {
+    const {pose,swing} = hands.playback(i*20);
+    assert.equal(geometry(rig,pose,swing),hash,'raised hand replay differs at '+i*20+' ms');
+  }
+  animator.reset();
+  springs.reset();
   animator.select('Sparkle');
   animator.frame(defaults,manual,null,.25);
   animator.play('Bow');

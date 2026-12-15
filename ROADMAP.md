@@ -9,7 +9,9 @@ One item this round.
 
 ### 1. Wave: the raised upper arm reads wrong (user: "when waving, the upper arm position looks strange")
 - [x] Iteration 1 (20:53 snapshots) integrated ART-15. Compare the [five crops](web/_review/elbow-2053/compare.webp), [slow playback](web/_review/elbow-2053/paired.webp), [interruptions](web/_review/elbow-2053/switch.webp) and [390 × 844 stage](web/_review/elbow-2053/phone.webp). The fingertip sweeps 248.1 source px around a stationary elbow. Confirm the quick cuff change at 183–184 ms in Chromium.
-- [art] ART-16 requested for Peace, Idea and Cheer. All three still use the original tucked elbows.
+- [x] Iteration 1 (21:29 snapshots) integrated ART-16 for [Peace, Idea and Cheer](web/_review/art16-2129/compare.webp). The elbow stays up through [changes of hand shape](web/_review/art16-2129/switch.webp). The [390 × 844 stage](web/_review/art16-2129/phone.webp) leaves at least 9.76 px beyond the moving hands from rest.
+- [art] ART-17 requested for the half-turned palm and loosening fists. Compare the [183–184 ms switch](web/_review/art16-2129/entry.webp) and [release](web/_review/art16-2129/release.webp) in Chromium. The fingers still change abruptly as the cuff turns.
+- [~] Check [Smile into the new gestures](web/_review/art16-2129/smile.webp) in Chromium. After the close-up the Peace and Idea sleeves still touch the phone edge at 205 ms in [offscreen samples](web/_review/art16-2129/clearance.csv). Preserve the fixed 50% view.
 
 Original brief
 
@@ -32,7 +34,7 @@ Keep everything from earlier rounds. Leave backdrop.js alone.
 - [x] A3 More expressions. Iteration 1 (09:10 run) added [six painted faces](web/_review/expressions-0910/faces.png) with bilingual portraits, hair masking, crossfades, independent eyelids, speech and replay. Check [Sparkle’s blink](web/_review/expressions-0910/blink.png) and [diagonals and speech](web/_review/expressions-0910/extras.png) in Chromium with camera tracking.
 - [x] A4 Split accessories. The 09:10 loop and manual fix integrated the ribbon, crescent, right earring and choker. The screen-left earring remains on `hair_acc` because its cutout was unusable.
 - [x] A5 Front skirt. The same loop separated the lace from the legs. The 21:02 run also pinned the skirt spring during pure torso turns.
-- [x] A6 Hand-shape library: peace, point and fists delivered as Peace, Idea and Cheer motions.
+- [x] A6 Hand-shape library. Peace, Idea and Cheer use the [ART-16 hands](web/_review/art16-2129/detail.webp) with raised elbows. Earlier recordings keep the folded drawings.
 - [x] Arm poses include ART-15 Wave, its three fallback drawings, chest and open.
 
 ## B. Rig and runtime (Codex / GPT-6.3 Astra)

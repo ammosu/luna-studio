@@ -32,8 +32,8 @@ const animator = new Animator();
 const springs = new Springs(rig.layers);
 const manual = { blink:false, idle:false, breath:false, follow:false };
 // Exercise the original folded cuff and keyform registration even when
-// the new three-part Wave is installed.
-const foldedSets = model => model.armSets.filter(s=>s.pose!=='armR_elbowOut');
+// the new three-part gestures are installed.
+const foldedSets = model => model.armSets.filter(s=>!s.raised);
 const layers = rig.byName;
 const neutral = animator.frame(defaults,manual,null,0);
 rig.update(neutral,springs.frame(neutral,0,0));
@@ -877,15 +877,16 @@ function checkShoulders() {
     const label = [name,side,ms].join(' ');
     // The new sleeve leaves open air below the lifted upper arm.
     // Follow it outward from the shoulder instead of down the torso.
-    const lifted = side==='R' && name==='Elbow out';
+    const lifted = name==='Cheer' || (side==='R' && ['Elbow out','Peace','Idea'].includes(name));
     assert.equal(gaps(-10,65,-40,lifted ? 176 : 290)+gaps(-33,-10,52,180),0,'shoulder gap '+label);
     if (lifted) assert.equal(gaps(65,112,50,169),0,'raised ruffle gap '+label);
     if (cuff) assert.equal(gaps(88,230,120,191),0,'Wave cuff gap '+label);
     if (name==='Wave' && ms===600) near(cy,side==='R' ? 862 : 880,.1);
   }
-  for (const name of ['Wave','Elbow out','Greet','Welcome','Peace','Idea','Cheer','Bounce','Bow']) {
-    const actor = new Animator(name==='Wave' ? foldedSets(model) : model.armSets);
-    actor.play(name==='Elbow out' ? 'Wave' : name);
+  for (const name of ['Wave','Elbow out','Greet','Welcome','Peace','Idea','Cheer','Bounce','Bow',
+    'Old Peace','Old Idea','Old Cheer']) {
+    const actor = new Animator(name==='Wave' || name.startsWith('Old ') ? foldedSets(model) : model.armSets);
+    actor.play(name==='Elbow out' ? 'Wave' : name.replace(/^Old /,''));
     const end = Math.round(actor.duration*1000);
     for (const ms of [160,185,250,500,600,620,640,760,1000,end-185].sort((a,b)=>a-b)) {
       const p = actor.frame(defaults,manual,null,ms/1000-actor.time);
@@ -1008,6 +1009,82 @@ function checkElbowWave() {
   rig.update(neutral,{});
 }
 checkElbowWave();
+
+function checkArt16() {
+  let worst = 0;
+  for (const [name,key,old,side] of [
+    ['Peace','armR_peaceOut','armR_peace','R'],
+    ['Idea','armR_ideaOut','armR_point','R'],
+    ['Cheer','armsCheerOut','armsCheer','L'],
+    ['Cheer','armsCheerOut','armsCheer','R']
+  ]) {
+    const left = side==='L', fist = name==='Cheer';
+    // A missing fist must take both arms back to the older drawing.
+    const fallback = new Animator(rig.armSets.filter(s=>s.pose!==key || s.side!==side));
+    fallback.play(name);
+    assert.deepEqual(fallback.frame(defaults,manual,null,.5).poses,{[old]:1});
+    const actor = new Animator(rig.armSets);
+    actor.play(name);
+    const end = Math.round(actor.duration*1000);
+    const times = [179,180,183,184,185,189];
+    for (const ms of [...times,240,500,620,900,1000,...times.map(t=>end-t).reverse()]) {
+      const pose = actor.frame(defaults,manual,null,ms/1000-actor.time);
+      rig.update(pose,{});
+      traceDraw(rig,pose);
+      const sets = rig.visibleArms[side], raised = sets.at(-1);
+      assert.equal(raised.pose,key);
+      const [upper,fore,hand] = raised.layers;
+      const [shoulder,elbow,wrist] = raised.points;
+      assert.ok((elbow[0]-shoulder[0])*(left ? -1 : 1)>250 && elbow[1]-shoulder[1]>150);
+      assert.ok(elbow[1]-wrist[1]>385);
+      // The two copies of the skin and chiffon follow identical grids.
+      for (const [a,b,x,y] of [
+        [upper,fore,fist ? (left ? 272 : 1392) : 1504,fist ? 1120 : 1008],
+        [fore,hand,fist ? (left ? 304 : 1344) : 1488,fist ? 752 : 672]
+      ]) {
+        for (const l of [a,b]) assert.ok(l.pixels[4*((y-l.y)*l.w+x-l.x)+3]>=128,l.name);
+        const [u,v] = projected(a,x,y), [j,k] = projected(b,x,y);
+        assert.ok(Math.hypot(u-j,v-k)<.1,key+' seam at '+ms);
+      }
+      const dt = Math.min(ms,end-ms);
+      if (dt>=240) {
+        assert.equal(sets.length,1);
+        assert.deepEqual(pose.poses,{[key]:1});
+        continue;
+      }
+      assert.equal(sets.length,2);
+      assert.equal(raised.handoff[3],Number(dt>=184));
+      assert.equal(sets[0].handoff[3],Number(dt<184));
+      const [x,y] = fist ? projected(fore,left ? 278 : 1380,869) : projected(fore,1505,810);
+      const [u,v] = projected(sets[0].layers[1],left ? 254 : 1410,1673);
+      worst = Math.max(worst,Math.hypot(x-u,y-v));
+      const [a,b,c] = raised.handoff;
+      assert.ok(a*x+b*y+c>155,'bow must change with '+name);
+    }
+  }
+  assert.ok(worst<.25,'ART-16 cuff separation '+worst);
+  // A hand change at full height should never travel via the resting
+  // sleeve. Exercise the most compressed upper corner at the switch.
+  for (const key of ['armR_elbowOut','armR_peaceOut','armR_ideaOut']) {
+    for (const wristR of [-18,18]) {
+      let prev;
+      for (const t of [0,.25,.49,.5,.51,.75,1]) {
+        const poses = {[key]:1-t,armsCheerOut:t};
+        rig.update({...neutral,armR:35,elbowR:42,wristR,poses},{});
+        const [set] = rig.visibleArms.R;
+        assert.equal(rig.visibleArms.R.length,1);
+        assert.ok(set.raised);
+        const [x,y] = set.points[1];
+        if (prev) assert.ok(Math.hypot(x-prev[0],y-prev[1])<32,'elbow jump '+key);
+        prev = [x,y];
+        for (const l of set.layers) checkTriangles(l,key,t);
+      }
+    }
+  }
+  console.log('ART-16 joints, fallback and hand changes passed. Maximum bow gap '+worst.toFixed(2)+' px.');
+  rig.update(neutral,{});
+}
+checkArt16();
 
 rig.update({...neutral,elbowR:-20},{});
 assert.deepEqual(layers.armR_fore.data,layers.armR_fore.rest);
@@ -1705,7 +1782,7 @@ function checkFoldedHands() {
   let samples = 0;
   const gaps = [0,0,0];
   for (const [name,side,marks] of turns) {
-    const actor = new Animator(rig.armSets);
+    const actor = new Animator(foldedSets(rig));
     actor.play(name);
     const end = Math.round(actor.duration*1000);
     const times = [165,170,175,178,180,182,183,184,185,190,198,205,215];

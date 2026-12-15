@@ -156,7 +156,8 @@ function fitTurn(base,delta,[negative,positive]) {
   return delta*room/(room+used*Math.abs(delta));
 }
 
-const raisedHands = ['armR_elbowOut','armR_wave','armR_wave_in','armR_wave_out','armR_peace','armR_point','armsCheer'];
+const raisedHands = ['armR_elbowOut','armR_peaceOut','armR_ideaOut','armsCheerOut',
+  'armR_wave','armR_wave_in','armR_wave_out','armR_peace','armR_point','armsCheer'];
 const raisedWeight = poses => raisedHands.reduce((sum,key)=>sum+(poses[key] || 0),0);
 export const expressionNames = Object.keys(expressions);
 export const motionNames = Object.keys(tracks);
@@ -249,6 +250,14 @@ export class Animator {
     this.wavePose = ['armR_wave','wave'].find(name => right.has(name));
     this.waveSequence = right.has('armR_elbowOut') ? 'armR_elbowOut' :
       raisedWave.pose.every(([,name]) => right.has(name)) ? raisedWave.pose : this.wavePose;
+    // Only select the new pair if both arms loaded and fitted successfully.
+    this.gestures = {
+      Wave: this.waveSequence,
+      Peace: right.has('armR_peaceOut') ? 'armR_peaceOut' : tracks.Peace.pose,
+      Idea: right.has('armR_ideaOut') ? 'armR_ideaOut' : tracks.Idea.pose,
+      Cheer: right.has('armsCheerOut') && sets.some(s=>s.side==='L' && s.pose==='armsCheerOut')
+        ? 'armsCheerOut' : tracks.Cheer.pose
+    };
     this.time = 0;
     this.reset();
   }
@@ -272,7 +281,7 @@ export class Animator {
     this.fade = 0;
     this.expression = name;
   }
-  play(name, pose = name === 'Wave' ? this.waveSequence : tracks[name].pose) {
+  play(name, pose = this.gestures[name] ?? tracks[name].pose) {
     this.prevMotion = this.offset;
     // A full bow needs more time to straighten than an ordinary nod.
     // Keep the usual hand and expression fades when a gesture takes over.

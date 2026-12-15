@@ -2,36 +2,72 @@ import { clamp, mix, smooth, armLimits } from './params.js';
 
 const rad = Math.PI/180;
 
-// The three ART-15 cuts share canvas coordinates and a 16 px grid.
-// Use the same field on both sides of each overlap, including the ink
-// around the outside of the bent elbow and the top of the lace cuff.
-export function poseWave(set,p,body,lean) {
+// The chiffon overlap is above the point of the elbow. The two signs
+// share ART-15's sleeve, while ART-16 Cheer has a lower, rounder puff.
+export function fitRaisedArm(set) {
+  if (set.pose==='armsCheerOut') {
+    const left = set.side==='L';
+    set.joints[1] = [left ? 260 : 1400,1160];
+    set.joints[2] = [left ? 308 : 1352,760];
+    return true;
+  }
+  if (!['armR_elbowOut','armR_peaceOut','armR_ideaOut'].includes(set.pose)) return false;
+  set.joints[1] = [1495,1075];
+  set.joints[2] = [1485,676];
+  return true;
+}
+
+export function poseRaisedArm(group,p,body,lean) {
+  // Project one sleeve through the entire switch. Gather the fingers
+  // before exchanging silhouettes, even on a third interruption.
+  const set = group.sets.reduce((a,b)=>a.weight>=b.weight ? a : b);
+  const fist = set.pose==='armsCheerOut';
+  const share = set.weight/group.weight;
+  const cheer = (group.sets.find(s=>s.pose==='armsCheerOut')?.weight || 0)/group.weight;
+  // The pointing fingers and knuckles turn towards the viewer sooner
+  // than the open palm. Keep this continuous if the gesture changes.
+  const wave = (group.sets.find(s=>s.pose==='armR_elbowOut')?.weight || 0)/group.weight;
+  group.reachScale = mix(.44,.48,wave);
+  for (const other of group.sets) other.weight = 0;
+  group.sets = [set];
+  set.weight = group.weight;
+  const side = set.side, sign = side==='L' ? -1 : 1;
   const [[sx,sy],[ex,ey],[wx,wy]] = set.joints;
   const [px,py] = body(sx,sy);
-  const arm = -rad*clamp(p.armR || 0,0,armLimits.arm);
+  const arm = -sign*rad*clamp(p['arm'+side] || 0,0,armLimits.arm);
   // Already bent in the painting. Reserve just the last few degrees
   // beyond the scripted swing for manual input before the pleats fold.
-  const bend = -rad*clamp(p.elbowR || 0,0,27);
-  const wrist = -rad*clamp(p.wristR || 0,-armLimits.wrist,armLimits.wrist);
-  const gather = .41*(1-smooth(.86,1,set.weight));
-  const close = 42; // Bring the elbow in to leave room for the outer swing.
+  // The Cheer forearm inclines 5.4 degrees farther in than Wave.
+  // Carry its elbow and bearing continuously across the paint switch.
+  const travel = cheer-Number(fist);
+  const bend = -sign*rad*(clamp(p['elbow'+side] || 0,0,27)+5.4*travel);
+  const wrist = -sign*rad*clamp(p['wrist'+side] || 0,-armLimits.wrist,armLimits.wrist);
+  const gather = (fist ? .23 : .41)*(1-smooth(.86,1,set.weight)*smooth(.5,.92,share));
+  const close = (fist ? 0 : 42)+53*travel;
+  const curl = fist ? 0 : smooth(0,.5,cheer);
+  const lower = 85*travel;
   const angle = lean+arm;
   const c = Math.cos(angle), s = Math.sin(angle);
-  const elbowX = px+c*(ex-close-sx)-s*(ey-sy);
-  const elbowY = py+s*(ex-close-sx)+c*(ey-sy);
+  const elbowX = px+c*(ex-close-sx)-s*(ey+lower-sy);
+  const elbowY = py+s*(ex-close-sx)+c*(ey+lower-sy);
   set.foreAngle = angle+bend;
   set.upperAngle = angle;
   function project(x,y,out,i,upper=false) {
     // Ease the wrist bend into the heel of the palm, above the lace.
-    const turn = wrist*smooth(673,580,y);
-    const u = (x-wx)*(1-gather*smooth(673,500,y)), v = y-wy;
+    const turn = wrist*smooth(wy-(fist ? 24 : 3),wy-96,y);
+    const u = (x-wx)*(1-gather*smooth(wy-3,wy-176,y));
+    const v = y-wy+.5*curl*Math.max(0,wy-y-96);
     const dx = wx-ex+Math.cos(turn)*u-Math.sin(turn)*v;
     const dy = wy-ey+Math.sin(turn)*u+Math.cos(turn)*v;
     // Angular falloff from the fixed upper sleeve to the upright forearm.
-    const hinge = clamp(.39+1.5*(.89*dx-.456*dy)/Math.hypot(dx,dy,48));
-    const a = bend*(upper ? hinge : mix(hinge,1,smooth(978,775,y)));
-    const X = ex-sx-close*(upper ? smooth(1170,1400,x) : 1)+Math.cos(a)*dx-Math.sin(a)*dy;
-    const Y = ey-sy+Math.sin(a)*dx+Math.cos(a)*dy;
+    const hinge = clamp(.39+1.5*(.89*sign*dx-.456*dy)/Math.hypot(dx,dy,48));
+    const a = bend*(fist || upper ? hinge : mix(hinge,1,smooth(978,775,y)));
+    const free = fist ? smooth(0,269,Math.hypot(x-sx,y-sy)) : upper ? smooth(1170,1400,x) : 1;
+    // Keep the shoulder fixed when the elbow moves down into Cheer.
+    // Both sleeve cuts take the full displacement at their shared rows.
+    const shift = !fist && upper ? free*smooth(790,974,y) : free;
+    const X = ex-sx-(fist ? 0 : 42*free)-53*travel*shift+Math.cos(a)*dx-Math.sin(a)*dy;
+    const Y = ey-sy+lower*shift+Math.sin(a)*dx+Math.cos(a)*dy;
     const tilt = lean+arm*smooth(0,200,Math.hypot(X,Y));
     out[i] = px+Math.cos(tilt)*X-Math.sin(tilt)*Y;
     out[i+1] = py+Math.sin(tilt)*X+Math.cos(tilt)*Y;
@@ -55,8 +91,15 @@ const sections = [
   [400,530,-18,.94], [600,383,-30,1]
 ];
 
-export function enterWave(rest,set,chest) {
+export function enterRaisedArm(rest,set,chest) {
   const w = set.weight;
+  const sign = set.side==='L' ? -1 : 1;
+  const fist = set.pose==='armsCheerOut';
+  // Residual at the resting jewel after sampling the section profile
+  // on the two different mesh grids. Keep the original Wave registration.
+  const signPose = set.pose!=='armR_elbowOut';
+  const knotX = signPose ? (sign>0 ? 4.8 : 8.15) : 0;
+  const knotY = signPose ? (fist && sign>0 ? 1.14 : 1.5) : 0;
   // Lead with the elbow when crossing from the chest, so the palm
   // takes a direct path over the bodice rather than dipping first.
   const lift = smooth(.32-.21*smooth(0,.32,chest),.83,w);
@@ -77,14 +120,14 @@ export function enterWave(rest,set,chest) {
     const v = scale*y;
     const X = mix(upper.data[i]-px,c*u-s*v,spread*free);
     const Y = mix(upper.data[i+1]-py,s*u+c*v,lift*free);
-    const out = ax*X+ay*Y, down = ax*Y-ay*X;
+    const out = sign*(ax*X+ay*Y), down = ax*Y-ay*X;
     // Keep the inside of the lace over the underarm as the puff turns.
     const drop = lift*(94*smooth(-12,91,down)*(1-smooth(20,264,out))
       +48*smooth(102,205,out)*(1-smooth(215,342,out))*(1-smooth(54,159,down)));
     const cap = 23*smooth(0,44,out)*(1-smooth(64,158,out))*(1-smooth(-32,35,down));
     const seam = 11*(1-smooth(-30,36,out))*smooth(5,89,down);
-    upper.data[i] = px+X-ay*drop+ax*lift*(cap-seam);
-    upper.data[i+1] = py+Y+ax*drop+ay*lift*(cap-seam);
+    upper.data[i] = px+X-ay*drop+sign*ax*lift*(cap-seam);
+    upper.data[i+1] = py+Y+ax*drop+sign*ay*lift*(cap-seam);
   }
   const align = smooth(.53,.84,w);
   const ca = Math.cos(75*rad), sa = Math.sin(75*rad);
@@ -93,19 +136,22 @@ export function enterWave(rest,set,chest) {
   // Turn both drawings into the same intermediate bearing before
   // mixing their profiles. Direct interpolation can fold the outer
   // lace when Greet interrupts a manual elbow bend.
-  const bearing = Math.atan2(ry-oy,rx-ox)-Math.atan2(rest.joints[2][1]-ey,rest.joints[2][0]-ex)+75*rad;
+  const bearing = Math.atan2(ry-oy,rx-ox)-Math.atan2(rest.joints[2][1]-ey,rest.joints[2][0]-ex)+(90-15*sign)*rad;
   const delta = Math.atan2(Math.cos(bearing)*ny-Math.sin(bearing)*nx,Math.cos(bearing)*nx+Math.sin(bearing)*ny);
   const a0 = delta*align, a1 = a0-delta;
   const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
   function turn(data,i,x,y) {
-    const d = (x-1410)*ca+(y-1673)*sa;
-    const side = (y-1673)*ca-(x-1410)*sa;
+    const across = sign*(x-(sign>0 ? 1410 : 254));
+    const d = across*ca+(y-1673)*sa;
+    const side = (y-1673)*ca-across*sa;
     let k = 1;
     while (k<sections.length-1 && sections[k][0]<d) k++;
     const a = sections[k-1], b = sections[k];
     const t = (d-a[0])/(b[0]-a[0]);
-    const h = 1075-mix(a[1],b[1],t);
-    const u = 10+mix(a[2],b[2],t)+side*mix(a[3],b[3],clamp(t));
+    // Shorten the open fingers towards the knuckle line of a closing fist.
+    const height = (1075-mix(a[1],b[1],t))*(fist ? 1.1 : 1);
+    const h = knotY+(fist && d>220 ? 437.8+.36*(d-220) : height);
+    const u = sign*(knotX+(fist ? -20 : 10)+mix(a[2],b[2],t)+side*mix(a[3],b[3],clamp(t)));
     const vx = data[i]-ox, vy = data[i+1]-oy;
     const tx = nx*h-ny*u, ty = ny*h+nx*u;
     data[i] = mix(ox,bx,spread)+mix(c0*vx-s0*vy,c1*tx-s1*ty,align);

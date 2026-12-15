@@ -96,6 +96,7 @@ The aligned brow and upper lash fill gaps where a lock has moved away from a pai
 - **Greet** brings that hand to the chest for a gentle bow, head tilt and smile.
 - **Welcome** spreads both arms with a bounce, slight backward lean and smile.
 - **Peace** turns the bodice toward the raised V sign. **Idea** turns the other way as the pointing finger rises.
+- **Cheer** raises both fists beside the cheeks and pumps the elbows twice.
 - **Bow** lasts 2.24 seconds. Luna looks down and closes her eyes. The chin leads the fold, covering the choker as the shoulders move inward and the hands hang forward. She holds from 0.76 to 1.01 s. The chest leads the slower rise, the eyes reopen and the head settles last. A held wink stays shut on its own side.
 - **Nod** lasts 1.24 seconds. Luna lifts her chin slightly, dips twice and settles. The shoulders follow each dip by about 50 ms. The second dip is about half as deep as the first.
 - **Shake head** lasts 1.56 seconds. The first wide sweep gives way to shorter turns. The chin traces a shallow arc and the head tilts a little after each change of direction.
@@ -356,15 +357,16 @@ To add a pose, append three `group: "arm"` entries per affected side to `manifes
 | `armR_wave` | `armR_wave_upper`, `armR_wave_fore`, `armR_wave_hand` | Earlier recordings and fallback Wave |
 | `armR_chest` | `armR_chest_upper`, `armR_chest_fore`, `armR_chest_hand` | Greet |
 | `armsOpen` | `armL_open_upper`, `armL_open_fore`, `armL_open_hand` and their `armR_open_` counterparts | Welcome |
-| `armR_peace` | `armR_peace_upper`, `armR_peace_fore`, `armR_peace_hand` | Peace |
-| `armR_point` | `armR_point_upper`, `armR_point_fore`, `armR_point_hand` | Idea |
-| `armsCheer` | `armL_cheer_upper`, `armL_cheer_fore`, `armL_cheer_hand` and their `armR_cheer_` counterparts | Cheer |
+| `armR_peaceOut` | `armR_peaceOut_upper`, `armR_peaceOut_fore`, `armR_peaceOut_hand` | Peace |
+| `armR_ideaOut` | `armR_ideaOut_upper`, `armR_ideaOut_fore`, `armR_ideaOut_hand` | Idea |
+| `armsCheerOut` | `armL_cheerOut_upper`, `armL_cheerOut_fore`, `armL_cheerOut_hand` and their `armR_cheerOut_` counterparts | Cheer |
+| `armR_peace`, `armR_point`, `armsCheer` | Original folded arms | Earlier recordings and fallback gestures |
 
 Pose entries can reuse the base layer names. They inherit the original arm draw order. To override a motion's pose, use `animator.play('Nod', 'armR_chest')`. During the 240 ms transition, the rig swings the resting forearm and hand toward the center of the painted hand pixels. It shortens the projected reach through the turn and blends the drawings as the palms meet. The movement reverses on exit. A missing or incomplete set leaves that side on the default art. Without raised wave art, Wave raises the shoulder 11° and bends the elbow up to 19° from rest.
 
-For the earlier Wave, Greet, Welcome, Peace, Idea and Cheer transitions, `js/handoff.js` aligns the cuff jewels and gathers the fingers before the palm opens. The compositor switches finger silhouettes while the sleeves blend. Jewel coordinates use full-canvas pixels. The hand profiles measure distance from the jewel toward the fingertips and mirror the screen-left arm. Other hand files keep the ordinary arm blend.
+For Greet, Welcome and the folded versions of Wave, Peace, Idea and Cheer, `js/handoff.js` aligns the cuff jewels and gathers the fingers before the palm opens. The compositor switches finger silhouettes while the sleeves blend. Jewel coordinates use full-canvas pixels. The hand profiles measure distance from the jewel toward the fingertips and mirror the screen-left arm. Other hand files keep the ordinary arm blend.
 
-Peace, Idea and both Cheer hands have a separate wrist pivot because their painted overlap includes lace. The elbow lifts under the shoulder ruffle as the hand turns. The compositor angles the cut outward to switch the bow with the hand while keeping the shoulder in the sleeve blend. To check the turn, compare 183 and 184 ms from the start, then the same times before the end. Watch both fists and the fabric below the screen-right ribbon as the wrist bends.
+In the folded drawings Peace, Idea and both Cheer hands have a separate wrist pivot because their painted overlap includes lace. The elbow lifts under the shoulder ruffle as the hand turns. The compositor angles the cut outward to switch the bow with the hand while keeping the shoulder in the sleeve blend.
 
 ### Shoulder and sleeve
 
@@ -387,6 +389,16 @@ The three ART-15 crops share a 16 px grid. The elbow at (1495,1075) sits below t
 On [entry](./_review/elbow-2053/enter.webp) and [release](./_review/elbow-2053/exit.webp) the resting sleeve shortens and widens at the underarm. The forearms turn to a shared bearing before the profiles blend. The cuff bow and hand switch together as the fingers open. Try switching to [Peace or Greet](./_review/elbow-2053/switch.webp) at 760 ms. Older takes that name the folded poses keep the original meshes. If any ART-15 crop is missing, Wave uses the earlier sequence below.
 
 The [clearance samples](./_review/elbow-2053/clearance.csv) use Cinematic at 100% with automatic motion off. Every 5 ms the two margins measure the right edge of mesh cells containing paint on the hand and ART-15 upper arm, in stage pixels. The upper-arm column is blank when the new drawing is hidden. Joint and fingertip coordinates are in source pixels. Compare [Wave from rest](./_review/elbow-2053/phone.webp) and [Wave after 1.6 seconds of Smile](./_review/elbow-2053/smile.webp).
+
+### Peace, Idea and Cheer with raised elbows
+
+Compare the [earlier and current poses](./_review/art16-2129/compare.webp) and [slow playback](./_review/art16-2129/play.webp). The three columns show Peace, Idea and Cheer. Each frame advances 25 ms and plays for 65 ms. Check both wrists at 183 and 184 ms on [entry](./_review/art16-2129/entry.webp) and the same times before the end on [release](./_review/art16-2129/release.webp).
+
+Peace and Idea share Wave's upper arm and a shorter crop of the same forearm. Their ART-16 hands move 30 and 5 source pixels right to meet the wrist. Cheer uses [two different sleeves](./_review/art16-2129/shoulders.webp) with the elbows at (260,1160) and (1400,1160) before projection. Its wrists are at (308,760) and (1352,760). If either side fails to load or fit, both sides use the older pair. Existing recordings retain their original pose names.
+
+During a [switch](./_review/art16-2129/switch.webp) among these poses and Wave, the right elbow stays raised. The rig adds the incoming and outgoing pose weights for the lift, then draws one hand at a time. The share of Cheer moves the elbow inward and down and changes the angle of the forearm. The switch samples start 760 ms into the first gesture.
+
+The [joint table](./_review/art16-2129/joints.csv) gives rig pivots in source pixels. The older overlap pivots lie inside the folded lace. The [framing table](./_review/art16-2129/clearance.csv) samples the gesturing arm or arms every 5 ms with automatic motion off. Margins use the outermost painted mesh cells in stage pixels. Negative values mean a cell crosses the side edge. The [rest sequence](./_review/art16-2129/phone.webp) covers each full motion. The [close-up sequence](./_review/art16-2129/smile.webp) covers the first 500 ms after 1.6 seconds of Smile. Both use Cinematic at 100%. The final two columns measure hand clearance and sole displacement at 50%.
 
 ### Earlier Wave cuff and elbow
 
