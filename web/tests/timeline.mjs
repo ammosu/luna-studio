@@ -59,7 +59,7 @@ export async function checkTimeline(rig) {
   assert.ok(take.stop());
   assert.equal(take.duration,ms);
   assert.ok(take.frames.some(f => f.pose.upperArc));
-  assert.ok(take.frames.some(f => f.pose.poses.armR_wave_in));
+  assert.ok(take.frames.some(f => f.pose.poses.armR_elbowOut===1));
   assert.ok(take.frames.some(f => f.pose.eyeOpenL<.5));
   assert.ok(take.frames.some(f => Math.abs(f.offsets.iris_hl_L[0])>.1));
   assert.ok(take.frames.some(f => Math.abs(f.offsets.lash_upper_L[1])>1));

@@ -2,6 +2,7 @@ import { clamp, mix, smooth, armLimits, reachLock } from './params.js';
 import { alignWaveHands, fitWaveHand, waveTurn } from './wave.js';
 import { fitTurnHand, turnHand, wristTurn } from './handoff.js';
 import { paintedVertices } from './mesh.js';
+import { poseWave, enterWave } from './elbow-wave.js';
 
 const parts = ['upper', 'fore', 'hand'];
 const rad = Math.PI / 180;
@@ -239,6 +240,11 @@ export function fitArm(set, torso, hint) {
   if (!elbow) return false;
   const cuff = set.pose ? null : fitCuff(fore,hand,elbow,wrist);
   set.joints = [shoulder,elbow,cuff?.pivot || wrist];
+  // ART-15 shares a band of chiffon *above* the actual elbow.
+  if (set.pose==='armR_elbowOut') {
+    set.joints[1] = [1495,1075];
+    set.joints[2] = [1485,676];
+  }
   // A folded sleeve can share paint all the way to the fingertips. Its
   // overlap pivot is useful for rotation but doesn't locate the palm.
   set.palm = overlap(hand,hand);
@@ -284,7 +290,7 @@ export function shoulderRise(sets,p) {
   for (const set of sets) {
     const {side,pose} = set;
     if (!pose) rise[side] += 18*clamp((p['arm'+side] || 0)/armLimits.arm);
-    else if (set.sleeve) {
+    else if (set.sleeve || pose==='armR_elbowOut') {
       const height = pose==='armsOpen' ? 7 : pose==='armR_chest' ? 10 : 18;
       rise[side] += height*(p.poses?.[pose] || 0);
     }
@@ -459,7 +465,10 @@ function reach(set, groups, t, upperArc) {
     const bearing = turn*t - (upperArc && key==='armR_chest' ? 2*Math.PI : 0);
     rotation += bearing*group.influence;
     meanSquare += bearing*bearing*group.influence;
-    scale += group.influence*mix(1,Math.hypot(tx,ty)/length,t)*(1-.51*bend);
+    // ART-15's palm is higher because its elbow also rises. Reserve
+    // that travel for enterWave instead of lengthening the forearm.
+    const projected = key==='armR_elbowOut' ? .48 : 1;
+    scale += group.influence*mix(1,projected*Math.hypot(tx,ty)/length,t)*(1-.51*bend);
   }
   // The forearm also points forward between two opposing gestures,
   // even when the combined weight never falls below full extension.
@@ -492,7 +501,8 @@ export function moveArms(sets, p, body, lean, debug, depth = 0) {
     const weight = set.pose ? p.poses?.[set.pose] || 0 : 0;
     set.weight = weight;
     if (!weight) continue;
-    moveArm(set,p,body,lean,0);
+    if (set.pose==='armR_elbowOut') poseWave(set,p,body,lean);
+    else moveArm(set,p,body,lean,0);
     // Wave's three drawings share one reach and one fingertip trajectory.
     const key = set.pose.replace(/^armR_wave_(in|out)$/, 'armR_wave');
     if (!groups.has(key)) groups.set(key,{weight:0, sets:[], x:0, y:0});
@@ -512,7 +522,9 @@ export function moveArms(sets, p, body, lean, debug, depth = 0) {
   if (raised) alignWaveHands(raised);
   for (const group of groups.values()) {
     if (group.weight > .5) dominant = group;
-    group.paint = smooth(.72,1,group.weight);
+    // The slim sleeve and puff only coincide at the end of the lift.
+    group.paint = group.sets[0].pose==='armR_elbowOut'
+      ? smooth(.835,.885,group.weight) : smooth(.72,1,group.weight);
     rest.weight -= group.paint;
   }
   if (rest.weight > 0) {
@@ -538,7 +550,9 @@ export function moveArms(sets, p, body, lean, debug, depth = 0) {
       lift += (group.sets[0].turnHand?.profile.fold || 0)*influence*t;
     }
     moveArm(rest,p,body,lean,depth*(1-t),wave+chest,chest,lift);
+    const raisedElbow = groups.get('armR_elbowOut')?.sets[0];
     if (total) reach(rest,groups,t,p.upperArc);
+    if (raisedElbow) enterWave(rest,raisedElbow,groups.get('armR_chest')?.weight || 0);
     const fold = dominant && turnHand(rest,dominant);
     if (fold) {
       // Carry the resting puff along with the rolling Wave cuff.

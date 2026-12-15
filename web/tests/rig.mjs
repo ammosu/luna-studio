@@ -31,6 +31,9 @@ checkPortraits(rig);
 const animator = new Animator();
 const springs = new Springs(rig.layers);
 const manual = { blink:false, idle:false, breath:false, follow:false };
+// Exercise the original folded cuff and keyform registration even when
+// the new three-part Wave is installed.
+const foldedSets = model => model.armSets.filter(s=>s.pose!=='armR_elbowOut');
 const layers = rig.byName;
 const neutral = animator.frame(defaults,manual,null,0);
 rig.update(neutral,springs.frame(neutral,0,0));
@@ -872,13 +875,17 @@ function checkShoulders() {
       return count;
     }
     const label = [name,side,ms].join(' ');
-    assert.equal(gaps(-10,65,-40,290)+gaps(-33,-10,52,180),0,'shoulder gap '+label);
+    // The new sleeve leaves open air below the lifted upper arm.
+    // Follow it outward from the shoulder instead of down the torso.
+    const lifted = side==='R' && name==='Elbow out';
+    assert.equal(gaps(-10,65,-40,lifted ? 176 : 290)+gaps(-33,-10,52,180),0,'shoulder gap '+label);
+    if (lifted) assert.equal(gaps(65,112,50,169),0,'raised ruffle gap '+label);
     if (cuff) assert.equal(gaps(88,230,120,191),0,'Wave cuff gap '+label);
     if (name==='Wave' && ms===600) near(cy,side==='R' ? 862 : 880,.1);
   }
-  for (const name of ['Wave','Greet','Welcome','Peace','Idea','Cheer','Bounce','Bow']) {
-    const actor = new Animator(model.armSets);
-    actor.play(name);
+  for (const name of ['Wave','Elbow out','Greet','Welcome','Peace','Idea','Cheer','Bounce','Bow']) {
+    const actor = new Animator(name==='Wave' ? foldedSets(model) : model.armSets);
+    actor.play(name==='Elbow out' ? 'Wave' : name);
     const end = Math.round(actor.duration*1000);
     for (const ms of [160,185,250,500,600,620,640,760,1000,end-185].sort((a,b)=>a-b)) {
       const p = actor.frame(defaults,manual,null,ms/1000-actor.time);
@@ -898,7 +905,7 @@ function checkShoulders() {
   // A registered jewel can still hide a second cuff or a translucent
   // elbow. Compare the painted silhouettes before the compositor blends
   // them, on both sides of the finger switch and in both directions.
-  const wave = new Animator(model.armSets);
+  const wave = new Animator(foldedSets(model));
   wave.play('Wave');
   const times = [170,180,183,184,190,200];
   const end = Math.round(1000*wave.duration);
@@ -950,6 +957,57 @@ function checkShoulders() {
   console.log('Both shoulder joins and raised cuff coverage passed across '+seen.size+' arm sets.');
 }
 checkShoulders();
+
+// The ART-15 silhouette is continuous across two shared bands. A
+// second forearm transform here would shear the outside elbow line.
+function checkElbowWave() {
+  const actor = new Animator(rig.armSets);
+  actor.play('Wave');
+  const tips = [];
+  const samples = [180,183,184,185,240,300,480,600,760,1000,1320,1500,1880,2100,2540,
+    2595,2596,2597,2600];
+  for (const ms of samples) {
+    const pose = actor.frame(defaults,manual,null,ms/1000-actor.time);
+    rig.update(pose,{});
+    traceDraw(rig,pose);
+    const sets = rig.visibleArms.R;
+    const raised = sets.at(-1);
+    assert.equal(raised.pose,'armR_elbowOut');
+    const [upper,fore,hand] = raised.layers;
+    const dt = Math.min(ms,2780-ms);
+    if (dt<240) {
+      assert.equal(sets.length,2);
+      const [base] = sets;
+      const open = Number(dt>=184);
+      assert.equal(raised.handoff[3],open);
+      assert.equal(base.handoff[3],1-open);
+      const [x,y] = projected(fore,1505,810);
+      const [u,v] = projected(base.layers[1],1410,1673);
+      assert.ok(Math.hypot(x-u,y-v)<6,'detached Wave bow '+ms);
+      const [a,b,c] = raised.handoff;
+      assert.ok(a*x+b*y+c>155,'bow must switch with palm');
+    } else {
+      assert.deepEqual(pose.poses,{armR_elbowOut:1});
+      assert.equal(sets.length,1);
+      const [[sx,sy],[ex,ey],[wx,wy]] = raised.points;
+      assert.ok(ex-sx>300 && ey-sy>150 && ey-sy<200);
+      near(ex,1453,.1);
+      near(ey,1057,.1);
+      near(Math.hypot(wx-ex,wy-ey),Math.hypot(10,399),.1);
+      tips.push(projected(hand,1537,390)[0]);
+    }
+    for (const [parent,child,y,start,end] of [[upper,fore,1008,1440,1568],[fore,hand,672,1456,1504]]) {
+      for (let x=start;x<=end;x+=16) {
+        const [u,v] = projected(parent,x,y);
+        const [a,b] = projected(child,x,y);
+        assert.ok(Math.hypot(a-u,b-v)<.1,'shared Wave seam '+[ms,x,y]);
+      }
+    }
+  }
+  assert.ok(Math.max(...tips)-Math.min(...tips)>200,'forearm should swing about the elbow');
+  rig.update(neutral,{});
+}
+checkElbowWave();
 
 rig.update({...neutral,elbowR:-20},{});
 assert.deepEqual(layers.armR_fore.data,layers.armR_fore.rest);
@@ -1506,7 +1564,7 @@ function handCenter(layer) {
   return [x/n,y/n];
 }
 for (const name of ['Wave','Greet','Welcome']) {
-  const actor = new Animator(rig.armSets);
+  const actor = new Animator(foldedSets(rig));
   actor.play(name);
   const end = Math.round(actor.duration*1000);
   const times = [0,60,80,100,120,140,160,170,180,190,200,220,240];
@@ -1568,7 +1626,7 @@ function checkHandTurns() {
   };
   let maxGap = 0, maxTip = 0, samples = 0;
   for (const name of ['Wave','Greet','Welcome']) {
-    const actor = new Animator(rig.armSets);
+    const actor = new Animator(foldedSets(rig));
     actor.play(name);
     for (const t of [.18,.185,actor.duration-.185,actor.duration-.18]) {
       while (t-actor.time>.02) actor.frame(defaults,manual,null,.02);
@@ -5084,7 +5142,7 @@ assert.deepEqual(swap.byName.armR_upper.data,swap.byName.armR_upper.rest);
 const waveIn = poseParts('R','armR_wave_in'), waveOut = poseParts('R','armR_wave_out');
 const sequence = [...extra,...waveIn,...waveOut];
 function waveFrames(model) {
-  const actor = new Animator(model.armSets);
+  const actor = new Animator(foldedSets(model));
   actor.play('Wave');
   const frames = [];
   for (let ms=0;ms<=2800;ms+=10) {
@@ -5134,7 +5192,7 @@ function waveCuffGap(sets) {
 function checkWaveHands() {
   // At 1.50 s the old blend shared just 58% of the two silhouettes.
   // Exclude the lower palm and cuff so they can't hide split fingers.
-  const actor = new Animator(rig.armSets);
+  const actor = new Animator(foldedSets(rig));
   actor.play('Wave');
   let minimum = 1, maxGap = 0;
   for (const center of [360,640,920,1200,1480,1760,2040,2360]) {

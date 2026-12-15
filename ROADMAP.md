@@ -8,6 +8,11 @@ The shoulder-seam and portrait-framing round (16:45 to 18:14, 00b76d1..b9cac12) 
 One item this round.
 
 ### 1. Wave: the raised upper arm reads wrong (user: "when waving, the upper arm position looks strange")
+- [x] Iteration 1 (20:53 snapshots) integrated ART-15. Compare the [five crops](web/_review/elbow-2053/compare.webp), [slow playback](web/_review/elbow-2053/paired.webp), [interruptions](web/_review/elbow-2053/switch.webp) and [390 × 844 stage](web/_review/elbow-2053/phone.webp). The fingertip sweeps 248.1 source px around a stationary elbow. Confirm the quick cuff change at 183–184 ms in Chromium.
+- [art] ART-16 requested for Peace, Idea and Cheer. All three still use the original tucked elbows.
+
+Original brief
+
 Evidence: `web/_review/lead/wave-arm-2100.jpg` (left: the original AI wave painting `src/pose_wave.png`; middle: current render at Wave 1.0 s; right: a failed retry). The three painted Wave drawings (`armR_wave`, `_in`, `_out`) put the wrist cuff right next to the shoulder ruffle with the sheer puff hanging straight down below the cuff. No elbow is visible, so it looks like the upper arm hangs from the wrist and the bare forearm sprouts from the shoulder. The render is faithful to the painting; the painting is the problem. The lead tried a code-only fix (rotating the arm at the shoulder, tilting the puff about the cuff) and it did not read better.
 New artwork, ART-15 (delivered, see ART_REQUESTS.md): `src/art_in/ART-15/wave_elbow_out.png`, a full 1664x2496 frame registered at zero offset to the canvas. Upper arm goes out from the shoulder, the elbow is clearly outside the torso at about bust height, forearm vertical, palm at face height, lace cuff with the navy ribbon at the wrist.
 - Cut new raised-arm layers (upper with the shoulder ruffle and the sheer upper sleeve to the elbow, forearm sleeve with the cuff, hand) from ART-15 and make Wave use them. Only the arm pixels are usable: ART-15 redrew some hair on the right and the sleeve is slimmer than the resting puff; hair stays from the existing layers. The arm should sit in front of the hair as the old Wave drawings do.
@@ -19,7 +24,7 @@ New artwork, ART-15 (delivered, see ART_REQUESTS.md): `src/art_in/ART-15/wave_el
 
 Keep everything from earlier rounds. Leave backdrop.js alone.
 
-- [~] Smile to Wave. The [compact](web/_review/cuff-1736/compact.webp) and [expanded](web/_review/cuff-1736/tall.webp) phone renders still crop the entering fingers at 180 ms after a close-up. Check the [pullback at speed](web/_review/cuff-1736/speed.webp) in Chromium and try touch zoom at 50% and 100% before changing narrow-stage margins.
+- [~] Smile to Wave. After 1.6 s of Smile the [new fingers](web/_review/elbow-2053/smile.webp) clear both phone stages at 180 ms. The outer sleeve still enters through the edge until about 200 ms. Check the pullback in Chromium and try touch zoom at 50% and 100% before changing narrow-stage margins.
 
 ## A. Artwork (human-side pipeline, Nano Banana 3 → parts → manifest)
 - [x] A1 Head angle grid. Iteration 2 (08:54 run) fitted all eight painted views from 2026-12-13 (`src/head_raw/hv_01..08.png`, about 20° yaw / 15° pitch) to a shared moving contour and reversed the left-facing `yawRDown` skin in memory. Maximum nose error was 0.62 source px and neck separation was 0.83 px. Recheck the [four-way blends](web/_review/head-0854/blends.png) and thin jaw edge on [downward diagonals](web/_review/head-0854/diagonals.png) in Chromium.
@@ -28,7 +33,7 @@ Keep everything from earlier rounds. Leave backdrop.js alone.
 - [x] A4 Split accessories. The 09:10 loop and manual fix integrated the ribbon, crescent, right earring and choker. The screen-left earring remains on `hair_acc` because its cutout was unusable.
 - [x] A5 Front skirt. The same loop separated the lace from the legs. The 21:02 run also pinned the skirt spring during pure torso turns.
 - [x] A6 Hand-shape library: peace, point and fists delivered as Peace, Idea and Cheer motions.
-- [x] Arm poses: wave (3 keyforms), chest, open.
+- [x] Arm poses include ART-15 Wave, its three fallback drawings, chest and open.
 
 ## B. Rig and runtime (Codex / GPT-6.3 Astra)
 - [x] Bow crown. Iteration 4 (12:02 run) fitted the [upper outline](web/_review/bow-1202/crown.webp) to ART-13 in head coordinates. Mean error fell from 15.55 to 3.57 source px across [53 columns](web/_review/bow-1202/profile.csv). Check [rolled holds](web/_review/bow-1202/turns.webp) and [playback](web/_review/bow-1202/play.webp) in Chromium.

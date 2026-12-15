@@ -12,3 +12,4 @@ web/_snaps/
 web/_review/
 web/manifest.before_*.json
 STOP
+_promo/

@@ -352,7 +352,8 @@ To add a pose, append three `group: "arm"` entries per affected side to `manifes
 
 | `pose` | Layer names | Playback |
 | --- | --- | --- |
-| `armR_wave` | `armR_wave_upper`, `armR_wave_fore`, `armR_wave_hand` | Wave selects this automatically and animates the elbow and wrist. |
+| `armR_elbowOut` | `armR_elbowOut_upper`, `armR_elbowOut_fore`, `armR_elbowOut_hand` | Default Wave with a raised elbow and moving forearm |
+| `armR_wave` | `armR_wave_upper`, `armR_wave_fore`, `armR_wave_hand` | Earlier recordings and fallback Wave |
 | `armR_chest` | `armR_chest_upper`, `armR_chest_fore`, `armR_chest_hand` | Greet |
 | `armsOpen` | `armL_open_upper`, `armL_open_fore`, `armL_open_hand` and their `armR_open_` counterparts | Welcome |
 | `armR_peace` | `armR_peace_upper`, `armR_peace_fore`, `armR_peace_hand` | Peace |
@@ -361,7 +362,7 @@ To add a pose, append three `group: "arm"` entries per affected side to `manifes
 
 Pose entries can reuse the base layer names. They inherit the original arm draw order. To override a motion's pose, use `animator.play('Nod', 'armR_chest')`. During the 240 ms transition, the rig swings the resting forearm and hand toward the center of the painted hand pixels. It shortens the projected reach through the turn and blends the drawings as the palms meet. The movement reverses on exit. A missing or incomplete set leaves that side on the default art. Without raised wave art, Wave raises the shoulder 11° and bends the elbow up to 19° from rest.
 
-For Luna's Wave, Greet, Welcome, Peace, Idea and Cheer transitions, `js/handoff.js` aligns the cuff jewels and gathers the fingers before the palm opens. The compositor switches finger silhouettes while the sleeves blend. Jewel coordinates use full-canvas pixels. The hand profiles measure distance from the jewel toward the fingertips and mirror the screen-left arm. Other hand files keep the ordinary arm blend.
+For the earlier Wave, Greet, Welcome, Peace, Idea and Cheer transitions, `js/handoff.js` aligns the cuff jewels and gathers the fingers before the palm opens. The compositor switches finger silhouettes while the sleeves blend. Jewel coordinates use full-canvas pixels. The hand profiles measure distance from the jewel toward the fingertips and mirror the screen-left arm. Other hand files keep the ordinary arm blend.
 
 Peace, Idea and both Cheer hands have a separate wrist pivot because their painted overlap includes lace. The elbow lifts under the shoulder ruffle as the hand turns. The compositor angles the cut outward to switch the bow with the hand while keeping the shoulder in the sleeve blend. To check the turn, compare 183 and 184 ms from the start, then the same times before the end. Watch both fists and the fabric below the screen-right ribbon as the wrist bends.
 
@@ -377,7 +378,17 @@ The [coverage table](./_review/shoulder-1637/coverage.csv) summarizes the [20 ms
 
 The count includes source pixels where combined coverage falls below half before hair or backdrop. It uses the maximum sampled alpha within each arm drawing, the visible pose weights including the hand switch, and the greater of neck and torso alpha underneath. This conservative test can flag narrow edges hidden by the braid. It excludes open air beyond the sleeve.
 
-### Wave cuff and elbow
+### Wave with the elbow out
+
+Compare the [five poses](./_review/elbow-2053/compare.webp) and [slow playback](./_review/elbow-2053/paired.webp). The clips advance 20 ms per frame and play each frame for 70 ms. During the three swings, follow the point of the elbow against the long curls. The wrist reverses 50 ms after the forearm.
+
+The three ART-15 crops share a 16 px grid. The elbow at (1495,1075) sits below the overlap of the two sleeve cuts. The wrist at (1485,676) sits just above the lace. In `js/elbow-wave.js` the elbow moves 42 source pixels inward and rises with the shoulder. At full pose without sway or manual input it stays at (1453,1057). The painted forearm already bends upward, so the rig caps the additional bend at 27° on this pose.
+
+On [entry](./_review/elbow-2053/enter.webp) and [release](./_review/elbow-2053/exit.webp) the resting sleeve shortens and widens at the underarm. The forearms turn to a shared bearing before the profiles blend. The cuff bow and hand switch together as the fingers open. Try switching to [Peace or Greet](./_review/elbow-2053/switch.webp) at 760 ms. Older takes that name the folded poses keep the original meshes. If any ART-15 crop is missing, Wave uses the earlier sequence below.
+
+The [clearance samples](./_review/elbow-2053/clearance.csv) use Cinematic at 100% with automatic motion off. Every 5 ms the two margins measure the right edge of mesh cells containing paint on the hand and ART-15 upper arm, in stage pixels. The upper-arm column is blank when the new drawing is hidden. Joint and fingertip coordinates are in source pixels. Compare [Wave from rest](./_review/elbow-2053/phone.webp) and [Wave after 1.6 seconds of Smile](./_review/elbow-2053/smile.webp).
+
+### Earlier Wave cuff and elbow
 
 Compare [raising](./_review/cuff-1736/entry.webp) and [lowering](./_review/cuff-1736/release.webp) the arm. In [slow playback](./_review/cuff-1736/play.webp), follow the outer edge of the white lace and the bottom of the puff as the palm opens. The [arm and elbow limits](./_review/cuff-1736/controls.webp) show the same transition at 180 ms.
 
@@ -395,7 +406,7 @@ In the [Greet to Wave samples](./_review/figure-1551/switch.csv), palm and elbow
 
 ### Adding keyforms
 
-Wave uses `raisedWave.pose` in `js/motions.js`. The manifest includes both of the following sets. When adding a keyform, append a complete set of three layers, using the exact `pose` string on all three. Keep the shoulder and elbow aligned with the starting pose.
+The fallback Wave uses `raisedWave.pose` in `js/motions.js`. The manifest includes both of the following sets. When adding a keyform, append a complete set of three layers, using the exact `pose` string on all three. Keep the shoulder and elbow aligned with the starting pose.
 
 | Hand direction | `pose` | Layer names |
 | --- | --- | --- |

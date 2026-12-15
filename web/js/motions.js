@@ -119,6 +119,14 @@ const singleWave = {
   elbowR: [[0,0],[.48,2],[.76,10],[1.04,2],[1.32,10],[1.6,2],[1.88,10],[2.16,2],[2.55,0]],
   wristR: [[0,0],[.53,-11],[.81,13],[1.09,-11],[1.37,13],[1.65,-11],[1.93,13],[2.21,-11],[2.55,0]]
 };
+// ART-15 has a visible elbow. The forearm leads the wrist by 50 ms.
+const elbowWave = {
+  angleZ: singleWave.angleZ,
+  elbowR: beats([[0,0],[.24,7],[.48,1],[.76,18],[1.04,1],[1.32,17],
+    [1.6,2],[1.88,16],[2.16,3],[2.54,7],[2.78,0]]),
+  wristR: beats([[0,0],[.29,2],[.53,-6],[.81,7],[1.09,-6],[1.37,6],
+    [1.65,-5],[1.93,5],[2.21,-4],[2.55,0]])
+};
 // The painted hand supplies part of the turn. Keep the original swing
 // timing, with positive right wrist rotation moving toward the head.
 const raisedWave = {
@@ -148,7 +156,7 @@ function fitTurn(base,delta,[negative,positive]) {
   return delta*room/(room+used*Math.abs(delta));
 }
 
-const raisedHands = ['armR_wave','armR_wave_in','armR_wave_out','armR_peace','armR_point','armsCheer'];
+const raisedHands = ['armR_elbowOut','armR_wave','armR_wave_in','armR_wave_out','armR_peace','armR_point','armsCheer'];
 const raisedWeight = poses => raisedHands.reduce((sum,key)=>sum+(poses[key] || 0),0);
 export const expressionNames = Object.keys(expressions);
 export const motionNames = Object.keys(tracks);
@@ -239,7 +247,8 @@ export class Animator {
     this.available = new Set(sets.map(set => set.pose));
     const right = new Set(sets.filter(set => set.side === 'R').map(set => set.pose));
     this.wavePose = ['armR_wave','wave'].find(name => right.has(name));
-    this.waveSequence = raisedWave.pose.every(([,name]) => right.has(name)) ? raisedWave.pose : this.wavePose;
+    this.waveSequence = right.has('armR_elbowOut') ? 'armR_elbowOut' :
+      raisedWave.pose.every(([,name]) => right.has(name)) ? raisedWave.pose : this.wavePose;
     this.time = 0;
     this.reset();
   }
@@ -297,6 +306,7 @@ export class Animator {
       this.lowering = {inward:chest>=other, chest, other};
     }
     let motion = tracks[name];
+    if (name === 'Wave' && first === 'armR_elbowOut') motion = elbowWave;
     if (name === 'Wave' && first && first === this.wavePose) {
       motion = this.poseKeys.length > 1 ? raisedWave : singleWave;
     }
