@@ -29,6 +29,7 @@ with sync_playwright() as p:
     page.on("console", lambda m: errors.append(m.text) if m.type == "error" else None)
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.route("**/facetest/source.webm", lambda r: r.fulfill(status=200, body=data, headers={"Content-Type": "video/webm"}))
+    page.add_init_script(f"window.__slowMs = {int(os.environ.get('SLOW_MS', '0'))};")
     page.add_init_script(path=str(here / "inject.js"))
     page.goto(url)
     page.wait_for_function("!document.querySelector('main').inert", polling=100, timeout=60000)

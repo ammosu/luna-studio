@@ -69,13 +69,15 @@ near(face.eyeBallY,(.335+.022*11-.03)*1.2,.02);
 assert.ok(face.smile>.99);
 assert.ok(face.vowelWeights[4]>.99 && face.mouthOpen>.99);
 filter.accept(null,150);
-assert.ok(filter.sample(250,.05).weight<1);
-assert.equal(filter.sample(460,.05),null);
-filter.accept(turned,500);
-const returning = filter.sample(501,.016);
+// A single 250 ms detection gap holds the pose; a longer one fades to idle.
+assert.equal(filter.sample(260,.05).weight,1);
+assert.ok(filter.sample(600,.05).weight<1);
+assert.equal(filter.sample(920,.05),null);
+filter.accept(turned,950);
+const returning = filter.sample(951,.016);
 assert.ok(returning.weight>0 && returning.weight<.15);
 filter.calibrate();
-const centered = filter.sample(510,1);
+const centered = filter.sample(960,1);
 near(centered.angleZ,0,.1);
 // Calibration centres the head and gaze but keeps the open, rounded mouth.
 assert.ok(centered.mouthOpen>.9);
@@ -83,8 +85,8 @@ near(centered.eyeBallX,0,.02);
 filter.accept(readFace(result(28,-30,-39,{
   eyeBlinkRight:1, eyeLookOutLeft:.65, eyeLookInRight:.65, eyeLookUpLeft:1,
   eyeLookUpRight:1, mouthPucker:1
-})),520);
-const other = filter.sample(530,1);
+})),970);
+const other = filter.sample(980,1);
 for (const key of ['angleX','angleZ']) near(other[key],-12,.1);
 near(other.angleY,-20,.1);
 const lift = new FaceFilter();
@@ -220,7 +222,7 @@ try {
   assert.equal(closed,2);
   camera.calibrate();
   near(camera.sample(100,1).angleX,0,.1);
-  assert.equal(camera.sample(600,.05),null);
+  assert.equal(camera.sample(1000,.05),null);
   camera.stop();
   assert.ok(stream.track.stopped && worker.terminated && !video.srcObject);
   assert.deepEqual(states,['starting','searching','tracking','searching','off']);

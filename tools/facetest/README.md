@@ -12,6 +12,7 @@ python tools/facetest/analyze.py clip                         # reads out/clip.j
 python tools/facetest/lag.py clip                             # head angle latency and direction
 ```
 
+`SLOW_MS=100` simulates a slower PC (at most one detection per 100 ms).
 `run.py` uses the GPU (`--use-angle=d3d11`) so rendering and detection run
 near real time; `ZIN` sets how many times to press zoom-in (default 6).
 Stock clips used on 2026-12-16 (Mixkit free licence, not stored here):

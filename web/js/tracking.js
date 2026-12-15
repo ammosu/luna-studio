@@ -94,6 +94,12 @@ function targets(face, zero) {
   };
 }
 
+// Detections arrive every 33-80 ms on a fast PC, but single gaps reach
+// 150-270 ms, and slower laptops run inference at 100 ms or more. A short
+// gap must neither flip the status nor pull the avatar back toward idle.
+// Hold the last pose for faceHold ms, then fade to idle by faceLost.
+export const faceHold = 400, faceLost = 900;
+
 // Filter on the render clock so a 24 Hz webcam doesn't step a 60 Hz rig.
 // Eyes close quickly enough for a single captured blink to read on screen.
 export class FaceFilter {
@@ -120,13 +126,13 @@ export class FaceFilter {
   }
   sample(now,dt) {
     const age = now-this.lastSeen;
-    if (age >= 450) {
+    if (age >= faceLost) {
       this.pose = null;
       this.weight = 0;
       return null;
     }
     // Reacquiring a turned face should not snap from idle to a hard limit.
-    this.weight = Math.min(1-smooth(160,450,age),this.weight+dt/.12);
+    this.weight = Math.min(1-smooth(faceHold,faceLost,age),this.weight+dt/.12);
     const p = this.pose;
     for (const key in p) {
       // Lids stay fast so a single captured blink reads on screen.

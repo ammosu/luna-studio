@@ -1,4 +1,4 @@
-import { FaceFilter } from './tracking.js';
+import { FaceFilter, faceHold } from './tracking.js';
 
 function release(stream) {
   for (const track of stream.getTracks()) {
@@ -95,7 +95,7 @@ export class Camera {
     if (!s.busy && now-s.last >= 32 && this.video.readyState >= 2 && this.video.currentTime !== s.time) {
       this.send(s,now);
     }
-    this.state(now-s.filter.lastSeen < 160 ? 'tracking' : 'searching');
+    this.state(now-s.filter.lastSeen < faceHold ? 'tracking' : 'searching');
     return s.filter.sample(now,dt);
   }
 }

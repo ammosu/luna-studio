@@ -15,6 +15,13 @@
       if (ft.t0 !== undefined) ft.raw.push({ t: ft.src.currentTime, now, face });
       return accept.call(this, face, now);
     };
+    // SLOW_MS simulates a slower PC: at most one detection per SLOW_MS.
+    const send = Camera.prototype.send;
+    Camera.prototype.send = function (session, now) {
+      if (window.__slowMs && now - (ft.lastSend ?? -1e9) < window.__slowMs) return;
+      ft.lastSend = now;
+      return send.call(this, session, now);
+    };
     const sample = Camera.prototype.sample;
     Camera.prototype.sample = function (now, dt) {
       const r = sample.call(this, now, dt);
