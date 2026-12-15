@@ -219,7 +219,15 @@ ART-11 supplies a 196 × 548 crop at (560,344). Both rear drawings contain the o
 
 At **Pitch** +12°, [sweep Yaw](./_review/drape-1816/yaw.webp) from −12° to +12°. The star emerges below the short locks and swings from the lobe. Repeat at level pitch, where the lock covers more of the ear. Watch the [outer strand behind the ribbon](./_review/drape-1816/ribbon.webp) on the opposite side. It should be visible beyond the ribbon at both stops.
 
-At load time `js/split.js` transfers the strands behind the [temple loop](./_review/balance-1659/temple.webp) from the center drawing to the left rear crop. It clears both repeated outer edges on the center drawing so the gaps above the shoulders stay open. The three foreground crops bend together about (476,399). On the opposite side, `behindRibbon` and `braidSide` set the outward travel at the ear and shoulder for each yaw key. The lock tapers earlier on a left turn.
+At load time `js/split.js` transfers the strands behind the [temple loop](./_review/balance-1659/temple.webp) from the center drawing to the left rear crop. It clears both repeated outer edges on the center drawing so the gaps above the shoulders stay open. The three foreground crops bend together about (476,399).
+
+### Rear hair during a turn
+
+With automatic motion and springs off, hold **Pitch** at 0° and [sweep Yaw left](./_review/drape-0904/sweep.webp). The ribbon folds behind the plait and its free tip emerges below the ear. The gold strand stays inside its centered outline. Compare [both turns](./_review/drape-0904/grid.webp) with the chin raised and lowered.
+
+In `js/head-grid.js`, the inner hair still moves against the turn. On a left turn, `rearDrape` keeps the outer strand at the width of the centered pitch pose and draws it slightly inward. Only the rightward keys spread it with `behindRibbon` and `braidSide`. The screen-left loop gathers above the shoulder and its rear strands carry the ART-11 patch. The lower curls resume their independent movement below the shoulders.
+
+The [outline table](./_review/drape-0904/outline.csv) records the outermost source x on each row from 250 through 1000, with alpha above 127 and springs off. The `hair` columns include the front locks and braid, `rear` measures the back layers alone and `ribbon_R` tracks the fabric separately. A blank means the ribbon misses that row. Compare each turn with yaw 0 at the same pitch. The rig test also checks intermediate 3° steps and the −20° lift.
 
 The [coverage comparison](./_review/drape-1816/coverage.png) and [125 measured poses](./_review/drape-1816/widths.csv) use source rows 420–754 and columns 332–1331. Each side's width is the average number of visible hair pixels per row outside the face and neck, including the braid and excluding jewelry, ribbon and gaps. Positive differences mean more hair on screen left. The CSV also splits the difference into three bands at rows 520 and 620 so excess width above the lobe cannot hide a deficit below it. The Node rig test samples every tenth row with binary alpha. The offscreen comparison uses every row and fractional coverage at the edges.
 

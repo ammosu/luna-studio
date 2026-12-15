@@ -1,5 +1,5 @@
 import { headTurn, liftedJaw, pivotTravel } from './head.js';
-import { hairDrape, pitchField } from './pitch.js';
+import { hairDrape, hairPitch, pitchField } from './pitch.js';
 import { clamp, mix, smooth } from './params.js';
 
 // Whole poses in source pixels. Include both intermediate ART-04
@@ -44,11 +44,10 @@ const nearLid = [3.4,1.2,0,0,.5,1,1.8,2.3,3];
 // opens on a left turn. On right turns the partial keys keep the lash
 // from narrowing too early and then flaring toward the braid.
 const wingArc = [0,3.6,.8,0,5.4,2,0];
-// Outward travel in source pixels on each yaw column. The ribbon
-// covers the upper lock. Carrying the same spread down to the shoulder
-// makes the left turn look hollow at the ear and heavy below it.
-const braidSide = [8,8,6,0,13,20,30];
-const behindRibbon = [84,65,39,0,29,46,66];
+// Only the rightward keys fan out the lock under the ribbon.
+// On a left turn its edge follows the silhouette at the same pitch.
+const braidSide = [0,0,0,0,13,20,30];
+const behindRibbon = [0,0,0,0,29,46,66];
 // Silhouette offsets from the registered hair at the two temples.
 // Each pair is [screen left, screen right], for the two yaw limits.
 // The painted dome counterturns relative to the part, particularly
@@ -185,42 +184,58 @@ function curtain(x,y,yaw,dx) {
   return mix(dx,target,smooth(160,320,y)*(1-smooth(830,1350,y)));
 }
 
-// The loose outer locks sit in front of the rear curtain. On the
-// braid side some of their width disappears behind the ribbon. On
-// the other side they gather under the exposed ear. Release the outer
-// ends later than the inner strands that meet the shoulder cut.
-function sideDrape(layer,x,y,{axes:[yaw,pitch],spread,ribbon}) {
-  if (y<155 || y>865) return 0;
-  const turn = Math.abs(yaw);
+// Keep the inner strands counterturning. The outside of the same
+// drawing hangs from the skull and tucks in slightly on the far side.
+// Replace the curtain displacement there before applying the spring.
+function rearDrape(layer,x,y,dx,{axes:[yaw,pitch],spread,ribbon}) {
+  if (y<155 || y>1380) return dx;
+  const turn = Math.abs(yaw), dip = smooth(0,1,pitch);
+  const held = 1-smooth(1080,1380,y);
   if (layer.name==='hair_back_R') {
     const reach = mix(756,865,smooth(1070,1260,x));
-    const width = yaw<0 ? mix(ribbon,spread,smooth(315,711,y))
-      : mix(ribbon,spread,smooth(488,726,y));
-    // At the front dip the ribbon covers the strand down to the tip.
-    // Keep a little of this extra width at the down-right stop too.
-    const dip = smooth(0,1,pitch)*mix(33,yaw>0 ? 5 : 0,smooth(0,.88,turn));
     const fall = smooth(155,489,y)*(1-smooth(yaw>0 ? 567 : 520,reach,y));
-    return (width+dip)*fall*smooth(976,1132,x);
+    const edge = fall*smooth(976,1132,x);
+    if (yaw<0) {
+      // Retain the front dip's width. Adding the ribbon spread to
+      // the counterturn used to push this edge out 65 px at eye level.
+      const outer = smooth(974,1100,x)*smooth(160,243,y)*held;
+      return mix(dx,33*dip*edge+(2+5*dip)*yaw,outer);
+    }
+    const width = mix(ribbon,spread,smooth(488,726,y));
+    return dx+(width+dip*mix(33,5,smooth(0,.88,turn)))*edge;
   }
   if (layer.name==='hair_back_L') {
+    // Gather the loose hair below the loop. Keep the ART-11 overlap
+    // at the ear, then ease the wider left turn into the shoulder.
     const reach = mix(865,756,smooth(397,574,x));
     const fall = smooth(393,567,y)*(1-smooth(570,reach,y));
-    const tuck = 15*smooth(0,1,yaw)*smooth(315,431,y)*(1-smooth(488,578,y));
-    const lower = yaw>0 ? 33 : 8+6*smooth(0,1,Math.abs(pitch));
-    return tuck*(1-smooth(535,640,x)) + lower*turn*fall*(1-smooth(510,640,x));
+    const tuck = yaw>0 ? 15*smooth(315,431,y)*(1-smooth(488,578,y))
+      : 10*smooth(315,430,y)*(1-smooth(490,570,y));
+    const lower = yaw>0 ? 33 : 69+7*smooth(0,-20/12,pitch)-26*dip;
+    const ease = smooth(0,1,turn);
+    dx += tuck*ease*(1-smooth(535,640,x)) + lower*turn*fall*(1-smooth(505,yaw>0 ? 640 : 689,x));
+    const outer = (1-smooth(495,610,x))*smooth(490,600,y)*held;
+    return mix(dx,yaw>0 ? (4+3*dip)*yaw : ease*dx,outer);
   }
-  if (layer.longCurl) {
-    // Bend about the measured crossing at (476,399). Carry the lower
-    // tip in with the loop while the long strand passes behind the ear.
-    const bend = smooth(360,514,y)-smooth(360,514,399)*smooth(235,350,y);
-    const loop = bend*(1-smooth(490,605,x))*(1-smooth(570,655,y));
-    // Open the inside of the loop on a left turn. Keep the two
-    // measured crossings at (476,399) and (606,466) in place.
-    const lock = smooth(483,514,x)*(1-smooth(536,602,x))
-      *smooth(255,395,y)*(1-smooth(463,568,y));
-    return turn*loop*(yaw>0 ? 21+7*pitch : 25) + 16*lock*smooth(0,-1,yaw);
-  }
-  return 0;
+  // The center sheet resumes under both side crops below the
+  // shoulder. Keep its repeated outside strands inside the same arc.
+  const side = yaw<0 ? x : 1664-x;
+  return mix(dx,4*yaw,smooth(1190,1310,side)*smooth(775,820,y)*held);
+}
+
+// All three overlapping crops bend about the measured crossing at
+// (476,399). Open the loop from inside on a left turn. Move the lower
+// bend with the strand while keeping the other crossing at (606,466).
+function loopDrape(x,y,[yaw,pitch]) {
+  if (y<235 || y>655 || !yaw) return 0;
+  const bend = smooth(360,514,y)-smooth(360,514,399)*smooth(235,350,y);
+  const loop = bend*(1-smooth(490,605,x))*(1-smooth(570,655,y));
+  if (yaw>0) return yaw*loop*(21+7*pitch);
+  const lock = smooth(483,514,x)*(1-smooth(536,602,x))
+    *smooth(255,395,y)*(1-smooth(463,568,y));
+  const start = 476-44*clamp((y-399)/82);
+  const narrow = smooth(start,start+50,x)*clamp((604-x)/87)*smooth(353,429,y)*(1-smooth(485,585,y));
+  return -25*yaw*loop + smooth(0,-1,yaw)*((32-14*smooth(0,1,pitch))*narrow+6*lock);
 }
 
 // The hanging strand passes behind the ear in ART-02, 07 and 09.
@@ -295,14 +310,34 @@ function bake(layer,pivot) {
   const rest = layer.rest;
   const poses = keys.map(key=>{
     const {axes,field,rim} = key;
+    const front = layer.back && axes[0] && field && pitchField(axes[1],0);
     const data = new Float32Array(rest.length/2);
     for (let i=0;i<rest.length;i+=4) {
       const x = rest[i], y = rest[i+1];
       const [u,v] = headTurn(x,y,pivot,axes[0],axes[1],[],layer,0,axes,field);
       let dx = u-(x-pivot[0])+capOffset(layer,x,y,rim);
-      if (layer.back) dx = curtain(x,y,axes[0],dx);
-      if (layer.longCurl) dx = hangingCurl(layer,x,y,dx,axes);
-      if (layer.group==='hair') dx += sideDrape(layer,x,y,key);
+      let dy = v-(y-pivot[1]);
+      if (layer.back) {
+        dx = rearDrape(layer,x,y,curtain(x,y,axes[0],dx),key);
+        // A small vertical shift across the sloped shoulder strand
+        // reads as an outward step. Keep its centered pitch profile.
+        if (front) {
+          const outer = layer.name==='hair_back_center'
+            ? smooth(358,478,Math.abs(x-832))*smooth(775,820,y)
+            : smooth(190,295,Math.abs(x-832))*smooth(138,212,y);
+          dy = mix(dy,hairPitch(front,x,y,layer,axes[1]),outer);
+        }
+      } else if (layer.longCurl) {
+        dx = hangingCurl(layer,x,y,dx,axes)+loopDrape(x,y,axes);
+      } else if (layer.name==='hair_ribbon' && axes[0]<0) {
+        // The ribbon turns edge-on behind the braid. Unfold the free
+        // end around the painted tip (1193,581) so it retains its width.
+        const [yaw,pitch] = axes;
+        const edge = .82*(x-1193)*(1-smooth(454,524,y));
+        const bend = (105+5*smooth(0,-20/12,pitch))*(1-smooth(449,581,y));
+        dx += yaw*smooth(266,405,y)*(edge+bend)*(1-.36*smooth(0,1,pitch));
+        dy -= .37*yaw*Math.min(1193-x,50)*smooth(456,540,y);
+      }
       // The inner edge of the same short lock occurs on all five
       // crops. Gather it away from the wing without pulling its root.
       if (key.gather && (layer.longCurl || layer.front)) {
@@ -340,7 +375,7 @@ function bake(layer,pivot) {
       }
       if (layer.group==='head' || layer.name==='neck') dx = temple(x,y,skinTurn(x,y,dx,key),key);
       data[i/2] = dx;
-      data[i/2+1] = v-(y-pivot[1]);
+      data[i/2+1] = dy;
     }
     return data;
   });

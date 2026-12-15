@@ -120,6 +120,11 @@ export function mesh(layer) {
     heights = stations(divisions,layer.y,layer.h,
       [300,325,350,375,400,420,440,460,480,500,525,550,575,600,625,650]);
   }
+  // Resolve the fold behind the braid and the free tip below it.
+  if (layer.name==='hair_ribbon') {
+    heights = stations(divisions,layer.y,layer.h,
+      [266,288,309,330,350,370,390,405,425,445,460,475,490,505,520,535,550,565,581]);
+  }
   // The painted iris keeps its radius under a narrowing socket. Leave
   // room for both the lid sweep and a sideways glance in a turned head.
   // The transparent rim clamps outside the source texture.

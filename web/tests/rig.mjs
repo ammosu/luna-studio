@@ -1707,6 +1707,7 @@ function checkSplitParts() {
   const original = acc.pixels.slice(), stockings = legs.pixels.slice();
   separateParts(parts);
   checkBackInset(parts,order,at);
+  checkRearSilhouette(parts);
   checkVisibleHair(parts);
   // The upper plait used to restart at a hard horizontal edge under
   // the earring. Only the jewel needs to ride over the braid there.
@@ -1792,6 +1793,44 @@ function checkSplitParts() {
 }
 rig.update(neutral,{});
 checkSplitParts();
+
+// The ribbon can hide a swollen rear lock, and a narrow shoulder can
+// cancel it in a width average. Follow both outside edges of the rear
+// paint alone, including the center sheet as it reappears below the split.
+function checkRearSilhouette(parts) {
+  const rear = Object.values(parts).filter(l=>l.back);
+  const top = 250, height = 1000-top+1, width = 520;
+  function outline(angleX,angleY,side) {
+    rig.update({...neutral,angleX,angleY},{});
+    const edge = new Int16Array(height).fill(-1);
+    const start = side>0 ? 1040 : 104;
+    for (const l of rear) raster(l,start,top,width,height,(i,j)=>{
+      if (l.pixels[j+3]<=127) return;
+      const row = Math.floor(i/width), x = i%width;
+      edge[row] = Math.max(edge[row],side>0 ? x : width-1-x);
+    });
+    assert.ok(edge.every(x=>x>0 && x<width-1),'rear edge outside scan at '+[angleX,angleY]);
+    return edge;
+  }
+  let count = 0;
+  for (const pitch of [-20,-12,0,6,12]) for (const side of [-1,1]) {
+    const center = outline(0,pitch,side);
+    let previous = center;
+    for (const turn of [3,6,9,12]) {
+      const yaw = -side*turn;
+      const edge = outline(yaw,pitch,side);
+      for (let i=0;i<height;i++) {
+        const pose = [yaw,pitch,top+i];
+        assert.ok(edge[i]<=previous[i],'rear hair moved outward at '+pose);
+        if (turn===12) assert.ok(center[i]-edge[i]>=3,'rear lock failed to tuck at '+pose);
+        count++;
+      }
+      previous = edge;
+    }
+  }
+  rig.update(neutral,{});
+  console.log(count+' rear hair row comparisons passed across both turns.');
+}
 
 // Sample the visible paint between the ear and shoulder every ten rows.
 // Count the braid, leave gaps between curls empty and exclude jewelry,
