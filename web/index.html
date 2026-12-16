@@ -35,6 +35,13 @@
     <button id="reset" data-icon="reset"><span>Reset<small lang="zh-Hant">重設</small></span></button>
   </header>
   <main inert>
+    <div id="sheetTabs" role="tablist" aria-label="Panels · 面板">
+      <button role="tab" data-sheet="face" data-icon="Normal" aria-selected="true"><span>Face<small lang="zh-Hant">表情</small></span></button>
+      <button role="tab" data-sheet="motion" data-icon="Wave" aria-selected="false"><span>Motion<small lang="zh-Hant">動作</small></span></button>
+      <button role="tab" data-sheet="input" data-icon="camera" aria-selected="false"><span>Input<small lang="zh-Hant">輸入</small></span><i class="light" aria-hidden="true"></i></button>
+      <button role="tab" data-sheet="tools" data-icon="film" aria-selected="false"><span>Tools<small lang="zh-Hant">工具</small></span></button>
+      <button role="tab" data-sheet="params" data-icon="parameters" aria-selected="false"><span>Tune<small lang="zh-Hant">參數</small></span></button>
+    </div>
     <aside id="inputs" aria-label="Inputs · 輸入來源">
       <h2>Inputs <small lang="zh-Hant">輸入來源</small></h2>
       <section class="source" id="cameraCard">
@@ -64,6 +71,7 @@
           <span id="elapsed"></span>
         </div>
       </section>
+      <p class="tip"><kbd>?</kbd> Shortcuts <small lang="zh-Hant">快捷鍵</small><br><kbd>V</kbd> OBS view <small lang="zh-Hant">直播畫面</small></p>
     </aside>
     <section class="workspace" aria-label="Avatar studio">
       <div class="stage">
@@ -129,7 +137,7 @@
             </select>
             <input type="file" id="backdropFile" accept="image/*" hidden>
           </label>
-          <button data-icon="show" id="autoShow" aria-pressed="false" title="Play random motions and expressions · 自動隨機表演 (A)"><span>Auto show<small lang="zh-Hant">自動表演</small></span></button>
+          <button data-icon="show" id="autoShow" data-modes="preview stream" aria-pressed="false" title="Play random motions and expressions · 自動隨機表演 (A)"><span>Auto show<small lang="zh-Hant">自動表演</small></span></button>
           <button data-icon="broadcast" id="goLive" data-modes="stream" title="OBS view: Luna only, transparent background · 直播畫面 (V)"><span>OBS view<small lang="zh-Hant">直播畫面</small></span></button>
         </div>
       </div>

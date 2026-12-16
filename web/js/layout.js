@@ -33,7 +33,20 @@ export function setInspector(open) {
   remember('luna.inspector', open ? 'open' : 'closed');
 }
 
+// Phones: one panel at a time under the stage. Tapping the open tab folds
+// the panel away for a bigger stage.
+export function setSheet(sheet) {
+  const open = root().dataset.sheet === sheet ? 'none' : sheet;
+  root().dataset.sheet = open;
+  for (const tab of document.querySelectorAll('#sheetTabs [data-sheet]')) {
+    tab.setAttribute('aria-selected', String(tab.dataset.sheet === open));
+  }
+  dispatchEvent(new Event('resize'));
+}
+
 export function layout() {
+  root().dataset.sheet ??= 'face';
+  for (const tab of document.querySelectorAll('#sheetTabs [data-sheet]')) tab.onclick = () => setSheet(tab.dataset.sheet);
   const group = $('#modes');
   const buttons = [...group.querySelectorAll('[data-mode]')];
   buttons.forEach((button, i) => {

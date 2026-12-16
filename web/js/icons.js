@@ -23,6 +23,7 @@ const paths = {
   open: '<path d="M12 15V3m-5 5 5-5 5 5M4 15v5h16v-5"/>',
   pause: '<path d="M8 5v14m8-14v14" stroke-width="4"/>',
   remove: '<path d="m6 6 12 12M18 6 6 18"/>',
+  Normal: '<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5q3.5 3 7 0M9 9.5v1m6-1v1"/>',
   record: '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/>',
   sideClose: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16m-6-11 3 3-3 3"/>',
   sideOpen: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16m-3-11-3 3 3 3"/>',

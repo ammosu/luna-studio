@@ -94,6 +94,11 @@ html[data-mode=stream] #inspector { display: none }
 #play:hover { background: #4b4178 }
 #seek { --start: 0%; --end: 0% }
 
+#sheetTabs { display: none }
+.tip { margin: auto 4px 0; font-size: 12px; color: var(--dim); line-height: 2 }
+.tip small { display: inline; margin-left: 2px }
+.tip kbd { margin-right: 4px }
+
 /* Stage and its overlays. */
 .stage { position: relative; isolation: isolate; background: #1c1d39; overflow: hidden }
 #stage { width: 100%; height: 100%; display: block; position: absolute; inset: 0; touch-action: none }
@@ -164,6 +169,12 @@ html[data-mode=stream] [data-modes]:not([data-modes~=stream]) { display: none }
 #record:hover:enabled { background: #4f2c42 }
 #record[aria-pressed=true] { color: #ffd4db; border-color: #d1607c; background: #512a40; font-variant-numeric: tabular-nums }
 #record[aria-pressed=true] .dot { border-radius: 2px }
+
+/* Record mode keeps its bar on one line on a laptop. */
+@media (max-width: 1700px) {
+  html[data-mode=record] #timeline .label, html[data-mode=record] .group[data-modes=record] .label { display: none }
+  html[data-mode=record] .group { padding-left: 6px }
+}
 
 /* Expressions and motions. A key badge sits in the corner (CSS only, so
    the button text stays the preset name). */
@@ -342,6 +353,57 @@ footer svg { width: 15px; height: 15px }
   .presets { padding: 12px }
   .presets section, .presets #expressions, html[data-mode=stream] .presets section,
   html[data-mode=stream] .presets #expressions { grid-template-columns: repeat(3,minmax(0,1fr)) }
+}
+/* Phones: a fixed screen. Header, stage, a tab strip and one panel; the
+   panels are the workspace's own sections, placed in the same grid cell. */
+@media (max-width: 600px) and (min-height: 561px) {
+  body { height: 100dvh; display: grid; grid-template-rows: auto minmax(0,1fr) }
+  header { grid-template-columns: auto 1fr auto; padding: 6px 8px; gap: 6px }
+  h1 { font-size: 0; gap: 0 }
+  #modes { grid-column: auto; grid-row: auto; justify-self: center; padding: 3px; gap: 2px }
+  #modes button { height: 38px; padding: 0 9px; font-size: 12px; gap: 5px }
+  #modes button svg { display: none }
+  #reset { padding: 0 6px }
+  #reset small { display: none }
+  main, html[data-mode=stream] main, html[data-inspector=closed] main {
+    display: grid; grid-template-columns: minmax(0,1fr); grid-template-rows: minmax(0,1fr) auto clamp(220px,38dvh,380px); min-height: 0
+  }
+  html[data-sheet=none] main { grid-template-rows: minmax(0,1fr) auto 0 }
+  .workspace, html[data-mode=stream] .workspace { display: contents }
+  .stage, html[data-mode=stream] .stage { grid-row: 1; grid-column: 1 }
+  #sheetTabs { display: grid; grid-row: 2; grid-template-columns: repeat(5,1fr); gap: 2px; padding: 4px; background: #141526; border-block: 1px solid var(--border) }
+  #sheetTabs button { height: 44px; flex-direction: column; gap: 1px; padding: 0; font-size: 12px; color: var(--dim); border-radius: 9px; position: relative; line-height: 1.05 }
+  #sheetTabs small { display: block; font-size: 10px }
+  #sheetTabs svg { width: 17px; height: 17px }
+  #sheetTabs [aria-selected=true] { color: #f4efff; background: #3b3162; box-shadow: inset 0 0 0 1px #8874d370 }
+  #sheetTabs .light { position: absolute; top: 6px; right: 12px; width: 7px; height: 7px }
+  html:has(#camera[aria-pressed=true]) #sheetTabs .light, html:has(#mic[aria-pressed=true]) #sheetTabs .light { background: var(--ok); box-shadow: 0 0 8px #63e7bd99 }
+  html:has(#cameraCard[data-state=searching]) #sheetTabs .light, html:has(#cameraCard[data-state=starting]) #sheetTabs .light { background: var(--warn) }
+  /* The panels share row 3; only the chosen one shows. */
+  .bar, .presets, #inputs, #inspector { grid-row: 3; grid-column: 1; overflow: auto; min-height: 0; border: 0 }
+  html:not([data-sheet=tools]) .bar, html:not([data-sheet=input]) #inputs, html:not([data-sheet=params]) #inspector,
+  html:not([data-sheet=face]):not([data-sheet=motion]) .presets,
+  html[data-sheet=face] #motions, html[data-sheet=motion] #expressions { display: none }
+  html[data-sheet=none] .bar, html[data-sheet=none] .presets, html[data-sheet=none] #inputs, html[data-sheet=none] #inspector { display: none }
+  .presets, html[data-mode=stream] .presets { display: block; padding: 10px; background: var(--base) }
+  .presets section, .presets #expressions, html[data-mode=stream] .presets section, html[data-mode=stream] .presets #expressions { grid-template-columns: repeat(4,minmax(0,1fr)) }
+  #expressions button, html[data-mode=stream] #expressions button { height: 82px }
+  .presets button, html[data-mode=stream] #motions button { height: 62px; flex-direction: column; justify-content: center; padding: 4px 2px; text-align: center }
+  .presets h2 { display: none }
+  .bar { align-content: start; justify-content: stretch; padding: 10px 8px }
+  .bar .group, .bar .menu { width: 100% }
+  .menu > .group { position: static; width: auto; box-shadow: none; margin-top: 6px; grid-template-columns: repeat(3,1fr) }
+  .menu summary { justify-content: center }
+  #inputs { flex-direction: column; flex-wrap: nowrap; padding: 10px }
+  #inputs h2, .tip { display: none }
+  .source { flex: none }
+  #preview { max-height: 22dvh; object-fit: contain; background: #000 }
+  #inspector { display: grid; min-height: 0; padding: 0 }
+  html[data-inspector] #inspector > * { display: revert }
+  html[data-inspector] #inspector h2 { display: none }
+  html[data-inspector] #inspector > nav { display: grid; margin-top: 10px }
+  #inspector footer { display: none }
+  .zoom { bottom: 8px }
 }
 @media (max-width: 380px) {
   header { padding-inline: 4px }
