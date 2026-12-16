@@ -17,7 +17,10 @@ assert.equal(urlOptions('?arms').arms, true);
 assert.equal(urlOptions('?zoom=1.6').zoom, 1.5, 'zoom snaps to the button steps');
 assert.equal(urlOptions('?zoom=9').zoom, null);
 assert.equal(urlOptions('?zoom=abc').zoom, null);
-assert.deepEqual(backdrops, ['transparent','green','sky','observatory']);
+assert.equal(urlOptions('?obs&bg=room').bg, 'room');
+assert.deepEqual(backdrops.slice(0,3), ['transparent','green','sky'], 'B starts with the keying backdrops');
+const {backdropFiles} = await import('../js/ui.js');
+assert.deepEqual(backdrops.slice(3), Object.keys(backdropFiles), 'every painted backdrop is on B');
 
 // Hotkeys: every preset has a key, and nothing fires while typing.
 assert.ok(expressionNames.length <= 13 && motionNames.length <= 12, 'add keys before adding presets');

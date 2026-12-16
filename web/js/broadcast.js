@@ -4,7 +4,8 @@
 //
 // URL options, e.g. index.html?obs&camera&bg=green
 //   obs              start in the OBS view (V toggles it)
-//   bg=transparent|green|sky|observatory   backdrop for this visit only
+//   bg=transparent|green|sky|library|observatory|garden|room|rooftop
+//                    backdrop for this visit only
 //   camera, mic      start face tracking or microphone lip-sync
 //   arms=0           camera tracks the face only
 //   zoom=0.5…4       starting zoom, in steps of 0.25
@@ -12,7 +13,7 @@
 const $ = selector => document.querySelector(selector);
 // Read lazily so tests can import this module without a page.
 const root = () => document.documentElement;
-export const backdrops = ['transparent','green','sky','observatory'];
+export const backdrops = ['transparent','green','sky','library','observatory','garden','room','rooftop'];
 
 export function urlOptions(search = location.search) {
   const q = new URLSearchParams(search);

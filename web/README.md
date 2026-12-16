@@ -498,6 +498,7 @@ The **Background · 背景** menu switches the stage backdrop; WebM recordings u
 
 - **Starry sky · 星空**: the drawn sky from `js/backdrop.js` (default).
 - **Observatory · 天文台**: `assets/bg_observatory.jpg`, painted with Nano Banana 3 in the character's style from `src/art_in/BG-01/ref_style.jpg` (raw output kept as `observatory_raw.png`), then softened with a 2.2 px blur so it reads as out of focus.
+- **Library · 月光圖書館**, **Garden · 星光花園**, **Room · 直播房間** and **Rooftop · 夜空屋頂**: `assets/bg_library.jpg`, `bg_garden.jpg`, `bg_room.jpg` and `bg_rooftop.jpg`. Each was generated with Codex image generation from a text concept, with the character art attached only as a style and color reference and no character drawn, then upscaled to 2720×1530 and given the same 2.2 px blur.
 - **Green screen · 綠幕**: flat `#00b140` for chroma keying in streaming software. It never moves with the camera.
 - **Transparent · 透明**: no backdrop at all. The canvas has an alpha channel, so an OBS browser source shows only Luna. The studio draws a checkerboard behind it. WebM recordings of it are not transparent.
 - **Upload image… · 上傳圖片**: any local picture, cover-fitted with a soft vignette. It stays in the browser and lasts for this visit only.
@@ -513,7 +514,7 @@ URL options set up a visit without clicks. None of them are remembered.
 | Option | Effect |
 | --- | --- |
 | `obs` | Start in the OBS view, with a transparent backdrop |
-| `bg=transparent`, `green`, `sky` or `observatory` | Backdrop for this visit |
+| `bg=transparent`, `green`, `sky`, `library`, `observatory`, `garden`, `room` or `rooftop` | Backdrop for this visit |
 | `camera`, `mic` | Start face tracking or microphone lip-sync |
 | `arms=0` | Track the face only |
 | `zoom=0.5` … `4` | Starting zoom, in steps of 0.25 (0.5 is the full figure) |
@@ -531,7 +532,7 @@ Press **?** or the keyboard icon for the list. Keys follow the physical layout, 
 | --- | --- |
 | `` ` `` `1`–`9` `0` `-` `=` | Expressions in menu order, from Normal to Sparkle |
 | `Q`–`P` `[` `]` | Motions in menu order, from Wave to Shake head |
-| `V` / `B` | OBS view / next backdrop (transparent, green, sky, observatory) |
+| `V` / `B` | OBS view / next backdrop (transparent, green, starry sky, then the painted ones) |
 | `A` / `F` | Auto show / effects |
 | `C` / `H` / `N` | Camera / arm tracking / reset neutral |
 | `M` | Microphone |

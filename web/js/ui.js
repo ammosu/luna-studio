@@ -553,7 +553,10 @@ export function studio(renderer, animator, springs, audio, timeline, director) {
 
 // Background menu. Painted scenes load on first use; the choice of a built-in
 // background is remembered, an uploaded picture only for this visit.
-export const backdropFiles = { observatory: 'assets/bg_observatory.jpg' };
+export const backdropFiles = {
+  library: 'assets/bg_library.jpg', observatory: 'assets/bg_observatory.jpg', garden: 'assets/bg_garden.jpg',
+  room: 'assets/bg_room.jpg', rooftop: 'assets/bg_rooftop.jpg'
+};
 function backdropControls(renderer) {
   const select = $('#backdrop'), file = $('#backdropFile');
   let current = 'sky', custom = null;
