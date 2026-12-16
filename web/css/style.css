@@ -237,6 +237,8 @@ footer svg { width: 15px; height: 15px }
   #exportMotion span, #importMotion span { display: inline }
 }
 @media (max-width: 600px) {
+  /* A portrait stage: most of the screen, at most 9:16 of the width. */
+  .workspace { grid-template-rows: clamp(420px,min(80dvh,178vw),900px) auto auto }
   header { padding: 7px 8px }
   h1 { font-size: 19px; gap: 6px }
   h1 svg { width: 29px }

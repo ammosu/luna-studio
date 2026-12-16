@@ -362,7 +362,8 @@ export class Animator {
     // Cross from the chest to a raised hand over the elbow, as Greet does.
     if (poses.armR_chest && raisedWeight(poses)) this.upperArc = !poses['armsOpen@R'];
     if (!arms) return;
-    const k = 1-Math.exp(-dt/.06);
+    // Ease and cap the speed, so a landmark jump becomes a quick swing.
+    const k = 1-Math.exp(-dt/.09), cap = 300*dt;
     for (const side of ['L','R']) {
       const a = arms[side], free = a.state==='rest';
       const wave = side==='R' && a.state==='raised' && !targets[this.gestures.Cheer+'@R'];
@@ -370,7 +371,7 @@ export class Animator {
         wrist: wave ? -waveTilt.wrist*a.tilt : 0 };
       const angles = this.armAngles[side] ??= {...target};
       for (const key in target) {
-        angles[key] += (target[key]-angles[key])*k;
+        angles[key] += clamp((target[key]-angles[key])*k,-cap,cap);
         const channel = key+side;
         p[channel] = key==='wrist' ? p[channel]+angles[key]*arms.weight : mix(p[channel],angles[key],arms.weight);
       }

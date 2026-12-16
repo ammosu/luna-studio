@@ -9,7 +9,13 @@
     return v.captureStream();
   };
   addEventListener('load', async () => {
-    const [{ Camera }, { FaceFilter }] = await Promise.all([import('/js/camera.js'), import('/js/tracking.js')]);
+    const [{ Camera }, { FaceFilter }, { ArmFilter }] = await Promise.all([import('/js/camera.js'), import('/js/tracking.js'), import('/js/arm-tracking.js')]);
+    ft.arms = [];
+    const acceptArms = ArmFilter.prototype.accept;
+    ArmFilter.prototype.accept = function (arms, now) {
+      if (ft.t0 !== undefined) ft.arms.push({ t: ft.src.currentTime, now, arms });
+      return acceptArms.call(this, arms, now);
+    };
     const accept = FaceFilter.prototype.accept;
     FaceFilter.prototype.accept = function (face, now) {
       if (ft.t0 !== undefined) ft.raw.push({ t: ft.src.currentTime, now, face });

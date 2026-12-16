@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { ArmFilter, armHold, armLost, readArms } from '../js/arm-tracking.js';
+import { ArmFilter, armAngles, armHold, armLost, readArms } from '../js/arm-tracking.js';
 import { Animator } from '../js/motions.js';
 import { Timeline } from '../js/timeline.js';
 
@@ -22,11 +22,13 @@ function body({L = {}, R = {}} = {}) {
 
 // Directions and units.
 let a = readArms(body({L:{elbow:[.5,-.5],wrist:[.6,.6]}}),1);
-assert.ok(a.L.out>.5 && a.L.up>.5,'raised left wrist is out and up');
-assert.ok(a.L.upper>40 && a.L.upper<50,'upper arm angle from straight down');
-assert.ok(a.L.tilt>0 && a.L.tilt<15,'forearm leaning out has positive tilt');
+assert.ok(a.L.wrist[0]>.5 && a.L.wrist[1]>.5,'raised left wrist is out and up');
+const angles = armAngles(a.L.elbow,a.L.wrist);
+assert.ok(angles.upper>40 && angles.upper<50,'upper arm angle from straight down');
+assert.ok(angles.tilt>0 && angles.tilt<15,'forearm leaning out has positive tilt');
 a = readArms(body({R:{elbow:[-.1,-.9],wrist:[-.5,-.7]}}),1);
-assert.ok(a.R.out<-.4,'right wrist crossing the body is negative out');
+assert.ok(a.R.wrist[0]<-.4,'right wrist crossing the body is negative out');
+assert.equal(readArms(body({L:{wrist:[.2,-3]}}),1).L.hand,0,'a wrist below the frame is hidden');
 assert.equal(readArms(null),null);
 
 // Classification waits for a settled change and holds across the band.
@@ -38,7 +40,7 @@ feed(body(),200);
 assert.equal(filter.sample(t).L.state,'rest');
 feed(raised,80);
 assert.equal(filter.sample(t).L.state,'rest','a single frame does not switch');
-feed(raised,160);
+feed(raised,280);
 assert.equal(filter.sample(t).L.state,'raised');
 feed(body({L:{elbow:[.4,-.4],wrist:[.5,-.2]}}),400);
 assert.equal(filter.sample(t).L.state,'raised','hysteresis keeps a hand just below the line');
@@ -48,8 +50,26 @@ assert.equal(filter.sample(t).L.state,'rest');
 feed(body({L:{elbow:[.5,-.8],wrist:[1.3,-.9]},R:{elbow:[.5,-.8],wrist:[1.3,-.9]}}),400);
 assert.deepEqual([filter.sample(t).L.state,filter.sample(t).R.state],['open','open']);
 // A hidden hand goes back to rest instead of guessing.
-feed(body({L:{wrist:[.5,.5],seen:.1}}),400);
+feed(body({L:{wrist:[.5,.5],seen:.1}}),200);
+assert.equal(filter.sample(t).L.state,'open','a brief dropout keeps the pose');
+feed(body({L:{wrist:[.5,.5],seen:.1}}),500);
 assert.equal(filter.sample(t).L.state,'rest');
+// An elbow at the frame edge scores around .5 and flickers. The arm
+// neither drops nor jumps: once shown, it holds until clearly hidden.
+const edge = new ArmFilter();
+let lifts = [];
+for (let i=0;i<60;i++) {
+  edge.accept(readArms(body({R:{elbow:[.25,-.9],wrist:[.3,-1.9],seen:i%2 ? .58 : .7}}),1),i*40);
+  if (i>20) lifts.push(edge.sample(i*40).R.arm);
+}
+assert.ok(Math.max(...lifts)-Math.min(...lifts)<.5,'steady lift through visibility flicker');
+lifts = [];
+const hidden = new ArmFilter();
+for (let i=0;i<60;i++) {
+  hidden.accept(readArms(body({R:{elbow:[.25,-.9],seen:i%2 ? .48 : .58}}),1),i*40);
+  lifts.push(hidden.sample(i*40).R.arm);
+}
+assert.equal(Math.max(...lifts),0,'a borderline elbow never shows');
 // Loss: hold, fade, then let go.
 const last = t-40;
 assert.equal(filter.sample(last+armHold-10).weight,1);

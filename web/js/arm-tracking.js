@@ -7,8 +7,12 @@ const joints = { L: [11,13,15], R: [12,14,16] };
 const deg = 180/Math.PI;
 export const armHold = 400, armLost = 900;
 
-// Measurements in shoulder widths from the shoulder: out is away from the
-// body, up is towards the top of the frame. Angles are in degrees.
+// A point outside the frame is a guess, whatever its visibility says.
+const inFrame = q => q.x > -.02 && q.x < 1.02 && q.y > -.02 && q.y < 1.02;
+const visible = q => inFrame(q) ? q.visibility ?? 1 : 0;
+
+// Positions in shoulder widths from the shoulder: out is away from the
+// body, up is towards the top of the frame.
 export function readArms(result, aspect = 4/3) {
   const pts = result?.landmarks?.[0];
   if (!pts) return null;
@@ -18,58 +22,78 @@ export function readArms(result, aspect = 4/3) {
   for (const [side,[s,e,w]] of Object.entries(joints)) {
     const sign = side === 'L' ? 1 : -1;
     const rel = q => [sign*(q.x-pts[s].x)*aspect/width, (pts[s].y-q.y)/width];
-    const elbow = rel(pts[e]), wrist = rel(pts[w]);
-    const fore = [wrist[0]-elbow[0], wrist[1]-elbow[1]];
     arms[side] = {
-      seen: Math.min(pts[s].visibility ?? 1, pts[e].visibility ?? 1),
-      hand: pts[w].visibility ?? 1,
-      out: wrist[0], up: wrist[1],
-      upper: Math.atan2(elbow[0],-elbow[1])*deg,
-      fore: Math.atan2(fore[0],-fore[1])*deg,
-      tilt: Math.atan2(fore[0],fore[1])*deg
+      // The shoulder is often just outside a close-up, so only the
+      // elbow and the wrist gate their own measurements.
+      seen: visible(pts[e]), hand: visible(pts[w]),
+      elbow: rel(pts[e]), wrist: rel(pts[w])
     };
   }
   return arms;
 }
 
-// Each state must clear the opposite threshold before it is left, and a
-// new state must persist for a short time, so a hand resting on a
-// boundary does not flicker between two drawings.
-const settle = 140;
-function classify(a, side, previous) {
-  if (!a || a.seen < .5 || a.hand < .5) return 'rest';
-  const was = s => previous === s;
-  if (a.up > (was('raised') ? -.35 : -.05)) return 'raised';
-  if (side === 'R' && a.out < (was('chest') ? -.05 : -.25) && a.up > -1.5) return 'chest';
-  if (a.out > (was('open') ? .85 : 1.05) && a.up < -.15) return 'open';
+// Angles in degrees: the upper arm from straight down (outward positive),
+// the forearm from straight down, and the forearm from straight up.
+export function armAngles(elbow, wrist) {
+  const fore = [wrist[0]-elbow[0], wrist[1]-elbow[1]];
+  return {
+    upper: Math.atan2(elbow[0],-elbow[1])*deg,
+    fore: Math.atan2(fore[0],-fore[1])*deg,
+    tilt: Math.atan2(fore[0],fore[1])*deg
+  };
+}
+
+// Visibility near the edge of the frame hovers around 0.5. Switch on above
+// .65 and off below .4, then fade, so a borderline elbow never flickers.
+const show = .6, hide = .35, fade = 250;
+// Wrists drop out for a frame or two even in plain view. Hold the state.
+const handHold = 400;
+// A new state must persist for a short time, and each state must clear
+// the opposite threshold before it is left.
+const settle = 160;
+function classify(s, side, now) {
+  if (!s.hand || !s.wrist) return now-(s.handSeen ?? -Infinity) < handHold ? s.state : 'rest';
+  const [out,up] = s.wrist, was = state => s.state === state;
+  if (up > (was('raised') ? -.35 : -.05)) return 'raised';
+  if (side === 'R' && out < (was('chest') ? -.05 : -.25) && up > -1.5) return 'chest';
+  if (out > (was('open') ? .85 : 1.05) && up < -.15) return 'open';
   return 'rest';
 }
 
 export class ArmFilter {
   constructor() {
     this.lastSeen = -Infinity;
-    this.sides = { L:{state:'rest'}, R:{state:'rest'} };
+    this.sides = { L:{state:'rest',armW:0,handW:0}, R:{state:'rest',armW:0,handW:0} };
   }
   accept(arms, now) {
     if (!arms) return;
     this.lastSeen = now;
     for (const side of ['L','R']) {
       const s = this.sides[side], a = arms[side];
-      const next = classify(a, side, s.state);
+      const dt = s.time === undefined ? 0 : now-s.time;
+      s.time = now;
+      s.arm = a.seen > (s.arm ? hide : show);
+      s.hand = a.hand > (s.hand ? hide : show);
+      if (s.hand) s.handSeen = now;
+      // Average landmark noise over about 120 ms. Hidden joints keep
+      // their last place while their weight fades.
+      const k = s.elbow ? clamp(dt/120) : 1;
+      const ease = (key,on,value) => {
+        if (!on) return;
+        s[key] = s[key] ? s[key].map((v,i) => v+(value[i]-v)*k) : [...value];
+      };
+      ease('elbow',s.arm,a.elbow);
+      ease('wrist',s.hand,a.wrist);
+      const step = dt/fade;
+      s.armW = clamp(s.armW+(s.arm ? step : -step));
+      s.handW = clamp(s.handW+(s.hand ? step : -step));
+      const next = classify(s,side,now);
       if (next === s.state) s.pending = null;
       else if (s.pending?.state !== next) s.pending = {state:next, since:now};
       else if (now-s.pending.since >= settle) {
         s.state = next;
         s.pending = null;
       }
-      const ok = a && a.seen >= .5 && a.hand >= .5;
-      // Fast enough to follow a wave, slow enough to hide landmark jitter.
-      const k = s.time === undefined ? 1 : clamp((now-s.time)/90);
-      s.time = now;
-      const ease = (key,value) => { s[key] = s[key] === undefined ? value : s[key]+(value-s[key])*k; };
-      ease('upper', ok ? a.upper : 0);
-      ease('fore', ok ? a.fore : 0);
-      ease('tilt', ok ? a.tilt : 0);
     }
   }
   sample(now) {
@@ -77,9 +101,11 @@ export class ArmFilter {
     if (age >= armLost) return null;
     const out = { weight: age < armHold ? 1 : 1-(age-armHold)/(armLost-armHold) };
     for (const [side,s] of Object.entries(this.sides)) {
+      const a = s.elbow ? armAngles(s.elbow,s.wrist ?? s.elbow) : {upper:0,fore:0,tilt:0};
       // Only an outward lift reaches the rig. Its forearm adds to the arm.
-      const arm = clamp(s.upper,0,armLimits.arm);
-      out[side] = { state:s.state, arm, elbow:clamp(s.fore-arm,0,armLimits.elbow), tilt:clamp(s.tilt,-45,45) };
+      const arm = clamp(a.upper,0,armLimits.arm);
+      out[side] = { state:s.state, arm:arm*s.armW,
+        elbow:clamp(a.fore-arm,0,armLimits.elbow)*s.armW*s.handW, tilt:clamp(a.tilt,-45,45) };
     }
     return out;
   }

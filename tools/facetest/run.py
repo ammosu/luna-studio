@@ -41,7 +41,7 @@ with sync_playwright() as p:
     page.wait_for_function("window.__ft.ready", polling=100, timeout=60000)
     print("renderer:", page.evaluate("(()=>{const g=document.createElement('canvas').getContext('webgl2');const d=g.getExtension('WEBGL_debug_renderer_info');return d?g.getParameter(d.UNMASKED_RENDERER_WEBGL):'?'})()"))
     b64 = page.evaluate("window.__ft.go()")
-    log = page.evaluate("({raw:__ft.raw,out:__ft.out})")
+    log = page.evaluate("({raw:__ft.raw,out:__ft.out,arms:__ft.arms})")
     browser.close()
 
 Path(str(out) + ".webm").write_bytes(base64.b64decode(b64))
