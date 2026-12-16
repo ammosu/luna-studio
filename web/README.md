@@ -499,6 +499,42 @@ The **Background · 背景** menu switches the stage backdrop; WebM recordings u
 - **Starry sky · 星空**: the drawn sky from `js/backdrop.js` (default).
 - **Observatory · 天文台**: `assets/bg_observatory.jpg`, painted with Nano Banana 3 in the character's style from `src/art_in/BG-01/ref_style.jpg` (raw output kept as `observatory_raw.png`), then softened with a 2.2 px blur so it reads as out of focus.
 - **Green screen · 綠幕**: flat `#00b140` for chroma keying in streaming software. It never moves with the camera.
+- **Transparent · 透明**: no backdrop at all. The canvas has an alpha channel, so an OBS browser source shows only Luna. The studio draws a checkerboard behind it. WebM recordings of it are not transparent.
 - **Upload image… · 上傳圖片**: any local picture, cover-fitted with a soft vignette. It stays in the browser and lasts for this visit only.
 
-The choice of a built-in background is remembered in `localStorage`. Pictures move with the cinematic camera at a fifth of its travel and zoom (`depth` in `js/backdrop.js`), which gives the push-ins some depth.
+The choice of a built-in background is remembered in `localStorage`, except in the OBS view and from a `bg=` URL option. Pictures move with the cinematic camera at a fifth of its travel and zoom (`depth` in `js/backdrop.js`), which gives the push-ins some depth.
+
+## Streaming with OBS
+
+The broadcast icon (or **V**) switches to the OBS view: the whole window is the stage, the interface is hidden, and the backdrop turns transparent. **Esc** or **V** returns to the studio. Nothing about the stage changes, so tracking, lip-sync and every shortcut keep working.
+
+URL options set up a visit without clicks. None of them are remembered.
+
+| Option | Effect |
+| --- | --- |
+| `obs` | Start in the OBS view, with a transparent backdrop |
+| `bg=transparent`, `green`, `sky` or `observatory` | Backdrop for this visit |
+| `camera`, `mic` | Start face tracking or microphone lip-sync |
+| `arms=0` | Track the face only |
+| `zoom=0.5` … `4` | Starting zoom, in steps of 0.25 (0.5 is the full figure) |
+
+Two ways to put Luna on a stream:
+
+1. **Browser source** (transparent, best quality): add a Browser source with `http://127.0.0.1:8003/?obs` or the Pages URL, sized to the output (for example 1920×1080). To give it the camera or microphone, start OBS with `--enable-media-stream` and add `&camera` or `&mic`. A webcam that OBS already uses as a Video Capture source may be busy on Windows. Use **Interact** on the source to press shortcuts.
+2. **Window capture** (simplest with the camera): open `?obs&bg=green&camera` in a normal browser window, capture that window in OBS and add a **Chroma Key** filter. The browser handles the camera permission, and the window keeps shortcuts in focus.
+
+### Shortcuts
+
+Press **?** or the keyboard icon for the list. Keys follow the physical layout, so Shift and the keyboard language do not matter. They are ignored while a slider, menu or text field has focus, and they press the same buttons as the mouse, so they are disabled during a motion replay too.
+
+| Keys | Action |
+| --- | --- |
+| `` ` `` `1`–`9` `0` `-` `=` | Expressions in menu order, from Normal to Sparkle |
+| `Q`–`P` `[` `]` | Motions in menu order, from Wave to Shake head |
+| `V` / `B` | OBS view / next backdrop (transparent, green, sky, observatory) |
+| `A` / `F` | Auto show / effects |
+| `C` / `H` / `N` | Camera / arm tracking / reset neutral |
+| `M` | Microphone |
+| `Z` / `X` | Zoom out / in |
+
+`node tests/broadcast.mjs` covers the URL options and the key map.

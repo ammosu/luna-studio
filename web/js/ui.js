@@ -5,6 +5,7 @@ import { download, record } from './record.js';
 import { connectPad, label, portraitPoses, zh } from './controls.js';
 import { Camera } from './camera.js';
 import { stageView } from './renderer.js';
+import { broadcast, urlOptions } from './broadcast.js';
 
 const $ = selector => document.querySelector(selector);
 const pressed = (el, state) => el.setAttribute('aria-pressed', String(state));
@@ -226,7 +227,7 @@ export function viewport(renderer, animator, director) {
   }
   $('#expand').onclick = () => expand(!document.body.classList.contains('expanded'));
   document.addEventListener('keydown',e => { if (e.key === 'Escape') expand(false); });
-  return fit;
+  return {fit,zoom};
 }
 
 function clock(seconds) {
@@ -459,7 +460,8 @@ export function studio(renderer, animator, springs, audio, timeline, director) {
     el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon));
   }
   const refresh = sliders(base);
-  const resetView = viewport(renderer, animator, director);
+  const {fit:resetView,zoom} = viewport(renderer, animator, director);
+  ui.zoom = zoom;
   ui.camera = cameraControls();
   const syncAudio = media(renderer.canvas,audio);
   for (const button of document.querySelectorAll('[data-auto]')) {
@@ -525,7 +527,7 @@ export function studio(renderer, animator, springs, audio, timeline, director) {
     else animator.select('Normal');
   };
   const syncMotion = motionControls(timeline);
-  backdropControls(renderer);
+  ui.backdrop = backdropControls(renderer);
   ui.sync = () => {
     expressions(animator.expression);
     motions(animator.motion);
@@ -545,6 +547,7 @@ export function studio(renderer, animator, springs, audio, timeline, director) {
     resetView();
     refresh();
   };
+  broadcast(ui);
   return ui;
 }
 
@@ -560,16 +563,18 @@ function backdropControls(renderer) {
     image.onerror = () => reject(new Error('Could not load the background image.'));
     image.src = src;
   });
-  async function choose(kind) {
+  // remember: false for URL options and the OBS view, which are per visit.
+  async function choose(kind, remember = !document.documentElement.classList.contains('obs')) {
     try {
       if (kind === 'custom') {
         if (!custom) return file.click();
         renderer.setBackdrop('custom', custom);
       } else {
         renderer.setBackdrop(kind, backdropFiles[kind] ? await load(backdropFiles[kind]) : null);
-        try { localStorage.setItem('luna.backdrop', kind); } catch {}
+        if (remember) try { localStorage.setItem('luna.backdrop', kind); } catch {}
       }
       current = kind;
+      $('.stage').dataset.backdrop = kind;
     } catch (e) {
       console.error(e);
     }
@@ -593,5 +598,9 @@ function backdropControls(renderer) {
   };
   let saved = 'sky';
   try { saved = localStorage.getItem('luna.backdrop') || 'sky'; } catch {}
-  if (saved !== 'sky' && saved in backdropFiles || saved === 'green') choose(saved);
+  // A bg= URL option wins over the remembered choice without replacing it.
+  const requested = urlOptions().bg;
+  if (requested) choose(requested,false);
+  else if (saved !== 'sky' && saved in backdropFiles || saved === 'green' || saved === 'transparent') choose(saved);
+  return { choose, current: () => current };
 }

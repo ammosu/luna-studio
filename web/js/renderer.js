@@ -510,7 +510,9 @@ export class Renderer {
   constructor(canvas,rig) {
     this.canvas = canvas;
     this.rig = rig;
-    const gl = this.gl = canvas.getContext('webgl2', { alpha:false, antialias:false, depth:false });
+    const gl = this.gl = canvas.getContext('webgl2', { alpha:true, premultipliedAlpha:true, antialias:false, depth:false });
+    // An alpha canvas lets OBS key Luna out without a green screen. Every
+    // painted backdrop is opaque, so the other backdrops look the same.
     if (!gl) throw new Error('WebGL 2 is unavailable. Enable hardware acceleration or try another browser.');
     const prog = program(gl);
     this.u = {};
@@ -616,7 +618,7 @@ export class Renderer {
     const dpr = window.devicePixelRatio || 1;
     const width = Math.max(1,Math.round(canvas.clientWidth*dpr));
     const height = Math.max(1,Math.round(canvas.clientHeight*dpr));
-    if (this.sky && canvas.width === width && canvas.height === height) {
+    if (this.skyKey && canvas.width === width && canvas.height === height) {
       if (this.skyKey !== this.backdrop) this.bakeBackdrop(width,height);
       return;
     }
@@ -632,13 +634,19 @@ export class Renderer {
     }
     this.bakeBackdrop(width,height);
   }
-  // kind: 'sky' (drawn), 'green' (keying), or a painted/uploaded image.
+  // kind: 'sky' (drawn), 'green' (keying), 'transparent' (OBS browser
+  // source), or a painted/uploaded image.
   setBackdrop(kind, image = null) {
     this.backdrop = { kind, image };
   }
   bakeBackdrop(width, height) {
     const {gl} = this, {kind,image} = this.backdrop;
     if (this.sky) gl.deleteTexture(this.sky);
+    if (kind === 'transparent') {
+      this.sky = null;
+      this.skyKey = this.backdrop;
+      return;
+    }
     const art = kind === 'green' ? solid(width,height,'#00b140') :
       image ? picture(image,width,height) : sky(width,height);
     this.sky = texture(gl,art,false);
@@ -737,10 +745,15 @@ export class Renderer {
     const {x,y,s,center,centerY,scale} = stageView(rig,w,h,this.zoom,this.shot,this.handHold);
     this.cssScale = scale/window.devicePixelRatio;
     // The backdrop follows the camera at a fraction of its travel, for depth.
-    gl.uniform4f(u.view,...backdropView(this.backdrop.kind,(x-center)*2*scale/w,(y-centerY)*2*scale/h,s/scale));
-    gl.bindVertexArray(this.background.vao);
-    gl.bindTexture(gl.TEXTURE_2D,this.sky);
-    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+    if (this.sky) {
+      gl.uniform4f(u.view,...backdropView(this.backdrop.kind,(x-center)*2*scale/w,(y-centerY)*2*scale/h,s/scale));
+      gl.bindVertexArray(this.background.vao);
+      gl.bindTexture(gl.TEXTURE_2D,this.sky);
+      gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+    } else {
+      gl.clearColor(0,0,0,0);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+    }
     gl.uniform4f(u.view,x-this.pan[0],y-this.pan[1],2*s/w,-2*s/h);
     this.drawLayers(p,debug);
     this.effects?.draw([x-this.pan[0],y-this.pan[1],2*s/w,-2*s/h],this.faceCenter(),p.angleZ);

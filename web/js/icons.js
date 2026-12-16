@@ -23,6 +23,8 @@ const paths = {
   open: '<path d="M12 15V3m-5 5 5-5 5 5M4 15v5h16v-5"/>',
   pause: '<path d="M8 5v14m8-14v14" stroke-width="4"/>',
   remove: '<path d="m6 6 12 12M18 6 6 18"/>',
+  keyboard: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h0m4 0h0m4 0h0m4 0h0M8 14h8"/>',
+  broadcast: '<circle cx="12" cy="12" r="2"/><path d="M8.5 15.500a5 5 0 0 1 0-7m7 0a5 5 0 0 1 0 7M5.600 18.400a9 9 0 0 1 0-12.800m12.800 0a9 9 0 0 1 0 12.800"/>',
   info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/>',
   Wave: '<path d="M5 14 3 9q0-2 2-1l3 5-3-8q0-2 2-1l4 8-2-9q1-2 2 0l3 8v-7q1-2 2 0l1 10 2-3q3-2 2 1l-3 7q-5 6-11 0ZM2 16l2 4M19 4l2 4"/>',
   Greet: '<circle cx="12" cy="6" r="4"/><path d="M3 21v-2q0-6 6-6m6 0q6 0 6 6v2M12 21l-3.5-3.5c-2.5-3 1.5-5.5 3.5-3 2-2.5 6 0 3.5 3Z"/>',

@@ -7,6 +7,9 @@
   <title>Luna Studio</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="css/style.css">
+  <!-- Before the first paint, so an OBS browser source never flashes the studio. -->
+  <script>{ const obs = new URLSearchParams(location.search).get('obs');
+    if (obs !== null && !['0','false','off'].includes(obs)) document.documentElement.classList.add('obs'); }</script>
   <script type="module" src="js/main.js"></script>
 </head>
 <body>
@@ -37,6 +40,8 @@
         <div id="status" role="status"><span class="dot"></span><span>Live</span></div>
         <div class="tools">
           <button id="debug" data-icon="mesh" title="Debug meshes and pivots · 網格與支點" aria-label="Debug meshes and pivots · 網格與支點" aria-pressed="false"></button>
+          <button id="showKeys" data-icon="keyboard" title="Keyboard shortcuts · 快捷鍵 (?)" aria-label="Keyboard shortcuts · 快捷鍵" aria-pressed="false" aria-controls="keys"></button>
+          <button id="obsView" data-icon="broadcast" title="OBS view: Luna only, transparent background · 直播畫面 (V, Esc to leave)" aria-label="OBS view · 直播畫面" aria-pressed="false"></button>
           <button id="expand" data-icon="expand" title="Expand stage · 展開舞台" aria-label="Expand stage · 展開舞台" aria-pressed="false"></button>
         </div>
         <div class="zoom">
@@ -51,6 +56,12 @@
           <button id="trackArms" aria-pressed="true" title="Follow raised, open and folded arms · 手臂追蹤">Arms <small lang="zh-Hant">手臂</small></button>
           <button id="neutral" disabled title="Face forward and relax · 面向前方並放鬆">Reset neutral <small lang="zh-Hant">校正</small></button>
         </div>
+        <div id="keys" role="dialog" aria-label="Keyboard shortcuts · 快捷鍵" hidden>
+          <h2>Shortcuts <small lang="zh-Hant">快捷鍵</small></h2>
+          <button data-icon="remove" aria-label="Close · 關閉" title="Close · 關閉 (Esc)"></button>
+          <dl></dl>
+        </div>
+        <div id="hint" role="status" hidden>OBS view · Esc to leave <small lang="zh-Hant">按 Esc 離開直播畫面</small></div>
         <div id="loader" role="status"><span>Loading Luna…</span><progress max="43" value="0"></progress></div>
       </div>
       <div class="toggles" role="group" aria-label="Automatic animation and lip-sync">
@@ -65,6 +76,7 @@
             <option value="sky">Starry sky · 星空</option>
             <option value="observatory">Observatory · 天文台</option>
             <option value="green">Green screen · 綠幕</option>
+            <option value="transparent">Transparent · 透明</option>
             <option value="custom">Upload image… · 上傳圖片</option>
           </select>
           <input type="file" id="backdropFile" accept="image/*" hidden>

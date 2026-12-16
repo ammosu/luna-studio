@@ -17,6 +17,7 @@ A Live2D-style web avatar built from a single illustration. WebGL 2, plain ES mo
 - 手臂姿勢組與過渡關鍵格（揮手、比 YA、指、握拳）
 - 麥克風與音檔對嘴、鏡頭臉部與手臂追蹤（MediaPipe，全部在本機執行）
 - 動作錄製與 JSON 匯出匯入、WebM 錄影
+- OBS 直播模式（透明背景、隱藏介面、網址參數）與快捷鍵
 - 中英雙語介面，支援手機版面
 
 ## 線上試玩 Live demo
@@ -36,7 +37,7 @@ python -m http.server 8003 --bind 127.0.0.1
 
 ```bash
 cd web
-for t in rig camera controls director idle lipsync png snap timeline; do node tests/$t.mjs; done
+for t in rig camera arms broadcast controls director effects idle lipsync png snap timeline; do node tests/$t.mjs; done
 ```
 
 `tools/snap.py` 用 Playwright 拍下每個表情、動作與參數的截圖，供目視檢查。

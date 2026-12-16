@@ -268,3 +268,33 @@ footer svg { width: 15px; height: 15px }
   header button, #record { padding-inline: 5px }
 }
 @media (prefers-reduced-motion: reduce) { button { transition: none } }
+
+/* Transparent backdrop: a checkerboard in the studio, nothing in OBS. */
+.stage[data-backdrop=transparent] { background: repeating-conic-gradient(#24253f 0 25%, #1a1b30 0 50%) 0 0/24px 24px }
+#keys {
+  position: absolute; top: 64px; right: 20px; z-index: 1; width: min(330px, calc(100% - 40px)); max-height: calc(100% - 130px); overflow: auto;
+  background: #141526f2; border: 1px solid #d9d4ff42; border-radius: 12px; padding: 12px 14px; font-size: 12px;
+}
+#keys h2 { font-size: 13px; margin-bottom: 8px }
+#keys > button { position: absolute; top: 6px; right: 6px; padding: 5px }
+#keys dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; margin: 0; align-items: center }
+#keys dd { margin: 0 }
+#keys small { margin-left: 4px }
+kbd { font: 600 11px/1 ui-monospace, Consolas, monospace; padding: 3px 6px; border: 1px solid #5b5a80; border-bottom-width: 2px; border-radius: 5px; background: #23243d; white-space: nowrap }
+#hint:not([hidden]) {
+  position: absolute; top: 18px; left: 50%; transform: translateX(-50%); z-index: 1; pointer-events: none;
+  background: #101127d9; border: 1px solid #d9d4ff40; border-radius: 20px; padding: 7px 14px; font-size: 12px; display: flex; gap: 8px; align-items: baseline;
+}
+
+/* No keyboard on a touch-only device, and OBS runs on a desktop. */
+@media (hover: none) and (pointer: coarse) { #showKeys, #obsView { display: none } }
+
+/* OBS view: Luna alone over a transparent page. Shortcuts keep working;
+   the camera preview stays rendered (invisible) so its video keeps playing. */
+html.obs, html.obs body { background: transparent }
+html.obs body { display: block; overflow: hidden }
+html.obs header, html.obs aside, html.obs .toggles, html.obs .presets,
+html.obs #status, html.obs .tools, html.obs .zoom { display: none }
+html.obs .stage { position: fixed; inset: 0; background: transparent }
+html.obs #cameraPanel { opacity: 0; pointer-events: none }
+html.obs #loader:not([hidden]) { background: transparent }

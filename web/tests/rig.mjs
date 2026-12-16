@@ -4797,7 +4797,7 @@ function traceDraw(model,pose) {
       mode:'mode',bangs:'bangs',fringe:'fringe',jawShadow:'jawShadow',noseOffset:'noseOffset',
       earSlide:'earSlide',farLobe:'farLobe',ringCut:'ringCut',jawLeft:'jawLeft',jawRight:'jawRight',
       irisFrame:'irisFrame',irisFit:'irisFit',irisCrop:'irisCrop',irisWidthMix:'irisWidthMix'},
-    background:{},canvas:{width:960,height:1120},resize(){}
+    background:{},sky:'sky',canvas:{width:960,height:1120},resize(){}
   });
   renderer.resetCamera();
   globalThis.window = {devicePixelRatio:1};
