@@ -44,10 +44,6 @@ const nearLid = [3.4,1.2,0,0,.5,1,1.8,2.3,3];
 // opens on a left turn. On right turns the partial keys keep the lash
 // from narrowing too early and then flaring toward the braid.
 const wingArc = [0,3.6,.8,0,5.4,2,0];
-// Only the rightward keys fan out the lock under the ribbon.
-// On a left turn its edge follows the silhouette at the same pitch.
-const braidSide = [0,0,0,0,13,20,30];
-const behindRibbon = [0,0,0,0,29,46,66];
 // Silhouette offsets from the registered hair at the two temples.
 // Each pair is [screen left, screen right], for the two yaw limits.
 // The painted dome counterturns relative to the part, particularly
@@ -99,7 +95,6 @@ const keys = rows.flatMap((y,j)=>columns.map((x,col)=>{
     scale:noseTravel/(x<0 ? 77 : 92+smooth(0,-20,y)),
     partial:2*smooth(0,.375,t)*(1-smooth(.375,1,t))*smooth(.4,1,axes[1]),
     clearance:15*rightTurn*smooth(0,.55,axes[1]),
-    spread:braidSide[col], ribbon:behindRibbon[col],
     lock:parting[j]*rightTurn, arc:earArc[j]*rightTurn, plait:plait[j]*rightTurn,
     gather:(9+9*smooth(0,1,axes[1]))*rightTurn, tuck:smooth(.4,1,axes[1])
   };
@@ -187,7 +182,7 @@ function curtain(x,y,yaw,dx) {
 // Keep the inner strands counterturning. The outside of the same
 // drawing hangs from the skull and tucks in slightly on the far side.
 // Replace the curtain displacement there before applying the spring.
-function rearDrape(layer,x,y,dx,{axes:[yaw,pitch],spread,ribbon}) {
+function rearDrape(layer,x,y,dx,{axes:[yaw,pitch]}) {
   if (y<155 || y>1380) return dx;
   const turn = Math.abs(yaw), dip = smooth(0,1,pitch);
   const held = 1-smooth(1080,1380,y);
@@ -195,14 +190,19 @@ function rearDrape(layer,x,y,dx,{axes:[yaw,pitch],spread,ribbon}) {
     const reach = mix(756,865,smooth(1070,1260,x));
     const fall = smooth(155,489,y)*(1-smooth(yaw>0 ? 567 : 520,reach,y));
     const edge = fall*smooth(976,1132,x);
-    if (yaw<0) {
-      // Retain the front dip's width. Adding the ribbon spread to
-      // the counterturn used to push this edge out 65 px at eye level.
-      const outer = smooth(974,1100,x)*smooth(160,243,y)*held;
-      return mix(dx,33*dip*edge+(2+5*dip)*yaw,outer);
-    }
-    const width = mix(ribbon,spread,smooth(488,726,y));
-    return dx+(width+dip*mix(33,5,smooth(0,.88,turn)))*edge;
+    if (!yaw) return dx+33*dip*edge;
+    // Carry the left turn's shallow slope through center. A steep
+    // first right key pulls this lock backwards on a partial left turn
+    // just before the head crosses zero, even with the springs off.
+    const outer = smooth(974,1100,x)*smooth(160,243,y)*held;
+    const tucked = mix(dx,33*dip*edge+(2+5*dip)*yaw,outer);
+    if (yaw<0) return tucked;
+    // Keep the root under the knot. Open the strand gradually down
+    // to the gold point, then let the shoulder lead the lower bend.
+    const ribbon = mix(44,66,smooth(360,474,y));
+    const width = yaw*mix(ribbon,30,smooth(488,726,y));
+    const open = dx+(width+dip*mix(33,5,smooth(0,.88,turn)))*edge;
+    return mix(open,tucked,(1-turn)**2*(1-smooth(420,575,y)));
   }
   if (layer.name==='hair_back_L') {
     // Gather the loose hair below the loop. Keep the ART-11 overlap
@@ -343,7 +343,7 @@ function bake(layer,pivot) {
         const [yaw,pitch] = axes;
         const dip = smooth(0,1,pitch);
         const lift = smooth(0,-20/12,pitch);
-        const squeeze = (.81+.04*lift-.16*dip)*(1-smooth(440,568,y));
+        const squeeze = (.81+.04*lift-.16*dip)*smooth(333,423,y)*(1-smooth(440,568,y));
         const fold = 33+lift-8*dip+44*(1+yaw)*smooth(340,460,y);
         // Release most of the bend below the seam. Keep the tip at
         // (1193,581) registered without shearing the painted diagonal.
@@ -351,7 +351,10 @@ function bake(layer,pivot) {
         // Open the gold trim but turn its short outer point back in.
         const trim = .15*clamp(x-1170,0,18)-.18*Math.max(0,x-1189);
         const hem = trim*smooth(440,475,y)*(1-smooth(483,520,y));
-        dx += yaw*smooth(266,389,y)*(squeeze*(x-1140)+bend-hem);
+        // Ease the fabric out of the fold before the rear lock
+        // opens. Keep the full fold and the free tip registration.
+        const folded = yaw*(1-.6*(1+yaw)**2);
+        dx += folded*smooth(266,389,y)*(squeeze*(x-1140)+bend-hem);
       }
       // The inner edge of the same short lock occurs on all five
       // crops. Gather it away from the wing without pulling its root.

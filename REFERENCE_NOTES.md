@@ -55,3 +55,14 @@ It does not swap painted head angles. It keeps one front drawing split into part
 - All of it hangs off the live head pivot from the body -> neck -> head chain, and head roll is applied last as a rigid rotation.
 - The measurements came from a hand-rigged model at its +-30 degree keys. Luna now has its own ground truth instead: ART-02 (yaw both ways) and ART-03 (pitch both ways). Measure Luna's fields from those frames. Do not reuse that project's numbers.
 
+
+## 10. AITuber OnAir and Mesh Avatar Studio (MIT, added 2026-12-16 by the lead from their READMEs)
+Sources: https://github.com/shinshin86/aituber-onair and https://github.com/shinshin86/mesh-avatar-studio, both MIT. Unlike the AGPL project above, borrowing code is allowed with attribution, but nothing has been downloaded here and you have no network: use these notes as ideas only. Do not add dependencies.
+
+Mesh Avatar Studio is the closest peer: one illustration -> WebGL2 mesh avatar with head turns, breathing, blinking, gaze, per-strand hair sway, idle and reaction motions, audio lip-sync and emotion expressions, built by a coding agent. What it does that Luna Studio does not:
+- **Fixed-pose review.** Its agent guide makes the agent check coordinate-reading accuracy, place the rig on zoomed grids, and review the avatar in a fixed set of poses before handing over. Luna's equivalent is tools/snap.py; consider adding a short, fixed "turn review" (both sides of the head through a Look around at 60 fps, each frame next to a static render at the same angles) so hair problems like the one in Current priorities item 1 are caught automatically.
+- **Per-strand hair sway** instead of one spring per hair crop. Luna drives hair_back_L / _R / _center from one shared `back` spring profile; separate phases or stiffness per strand group could read more natural, but keep matching crops of the same painted lock in sync (see physics.js comments).
+- **Hand-editable rig.** A local editor lets a person drag mesh points with a live preview. Out of scope this round, but keep rig constants named and grouped so such an editor would be possible later.
+- **Portable avatar file** (`.mavatar`) loaded by other apps. Out of scope this round.
+
+AITuber OnAir adds the "AI character" half: LLM chat and TTS (its demo runs with no server: Chrome's built-in Gemini Nano and an in-browser voice), expressions chosen from the reply's emotion, reactions to YouTube/Twitch comments, and a text-to-vertical-video pipeline. Not for this round (rig polish comes first), but if you touch expression switching, keep a simple API such as "set expression by name with a fade" that an outside emotion signal could call.

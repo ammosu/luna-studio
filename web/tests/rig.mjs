@@ -2597,6 +2597,7 @@ function checkSplitParts() {
   checkRearSilhouette(parts);
   checkVisibleHair(parts);
   checkRibbonTurn(parts);
+  checkRibbonSweep(parts);
   // The upper plait used to restart at a hard horizontal edge under
   // the earring. Only the jewel needs to ride over the braid there.
   for (const [x,y] of [[1060,635],[1060,725],[1090,840]]) {
@@ -2842,6 +2843,58 @@ function checkRibbonTurn({hair_ribbon:ribbon,hair_braid:braid,hair_acc:acc,hair_
   console.log('Gold seam minimum width '+trim.toFixed(2)+' px, maximum reversal '+
     reversal.toFixed(2)+' px, tip angle '+tilt.toFixed(2)+' degrees.');
   console.log('Minimum rear hair beyond the ribbon point at the left stops '+clearance+' px.');
+}
+
+// The gold lock can reverse between the -4 and 0 degree keys, then
+// flash beyond the ribbon on the way to +12. Compare Look around with
+// the same pose held still to separate the grid motion from spring lag.
+function checkRibbonSweep({hair_back_R:rear,hair_ribbon:ribbon,hair_braid:braid}) {
+  const actor=new Animator(rig.armSets,()=>.5), physics=new Springs(rig.layers);
+  actor.select('Surprised');
+  actor.frame(defaults,manual,null,.3);
+  actor.play('Look around');
+  const previous=[{},{}];
+  let peak=0, step=0;
+  // Measure the strip outside the two overlapping drawings from
+  // below the knot to just above the free tip, in source pixels.
+  function edge(layer) {
+    const rows=new Int16Array(210).fill(-1);
+    raster(layer,990,360,290,rows.length,(i,j)=>{
+      if (layer.pixels[j+3]<=127) return;
+      const row=Math.floor(i/290);
+      rows[row]=Math.max(rows[row],i%290);
+    });
+    return rows;
+  }
+  for (let frame=0;frame<=120;frame++) {
+    const dt=frame ? 1/60 : 0;
+    const pose=actor.frame(defaults,manual,null,dt);
+    const swing=physics.frame(pose,actor.time,dt);
+    if (frame<60) continue;
+    for (const [i,offsets] of [swing,{}].entries()) {
+      rig.update(pose,offsets);
+      const last=previous[i], label=[frame,i?'held':'live'];
+      const x=projectedX(rear,1141,478);
+      const gap=x-projectedX(ribbon,1201,478);
+      const speed=gap-last.gap;
+      if (frame>=75 && frame<=102) assert.ok(x>=last.x,'rear lock reversed at '+label);
+      if (frame>=62) assert.ok(Math.abs(speed-last.speed)<3.3,'ribbon snapped at '+label);
+      const hair=edge(rear), panel=edge(ribbon), plait=edge(braid);
+      let area=0;
+      for (let y=0;y<hair.length;y++) {
+        assert.ok(panel[y]>=0 && hair[y]>=0,'missing ribbon or lock at '+[label,y+360]);
+        area+=Math.max(0,hair[y]-Math.max(panel[y],plait[y]));
+      }
+      if (pose.angleX>0) {
+        peak=Math.max(peak,area);
+        step=Math.max(step,area-last.area);
+      }
+      previous[i]={x,gap,speed,area};
+    }
+  }
+  assert.ok(peak>2000 && peak<2800 && step<380,'gold strip flashed or vanished '+[peak,step]);
+  rig.update(neutral,{});
+  console.log('61 paired Look around frames passed. Peak exposed strip '+peak+' px, largest gain '+step+' px.');
 }
 
 // Sample the visible paint between the ear and shoulder every ten rows.
