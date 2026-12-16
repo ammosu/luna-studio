@@ -509,12 +509,19 @@ export function headGrid(pivot,yaw,pitch,lids) {
       [dx,dy] = sample(source,x,y,pivot,indices,blend);
       if (lids && (source.group==='eye' || source.group==='face_expr')) {
         const u = Math.abs(x-835)/196;
-        const {upper,lower,ink} = lids[+(x>835)];
+        const {upper,lower,ink,arch} = lids[+(x>835)];
         // ART-10 lifts the entire lash. ART-12 changes its thickness
         // below the crest. Release both before the moving pupil.
         const lash = ink*smooth(397,405,y)-upper*smooth(350,392,y);
         dy += smooth(.12,.32,u)*(1-smooth(.60,.89,u))*
           (lower*smooth(435,462,y)+lash*smooth(421,407,y))*(1-smooth(465,510,y));
+        if (arch) {
+          // Roll the outer third down, keeping the pupil rows and
+          // the pointed ends anchored to the original socket.
+          const outer = Math.abs(x-835)-98;
+          const wing = 9*smooth(15,60,outer)*(1-smooth(48,88,outer));
+          dy += arch*wing*smooth(348,390,y)*(1-smooth(422,465,y));
+        }
       }
     }
     return [x-pivot[0]+dx,y-pivot[1]+dy];

@@ -252,6 +252,16 @@ For the registered Luna drawings, `js/head-grid.js` interpolates complete poses 
 
 At +12° pitch, move **Gaze** up. The [lids open](./_review/head-0911/dip.webp) toward the ART-10 pose while the chin holds its ART-04 position. The shader projects the iris and catchlight about their moving centers and clips them against the lids. [Closing the eyes](./_review/head-0911/blink.webp) hands control back to the blink mesh.
 
+### Centered downward gaze
+
+Set **Pitch** to +12°, center **Gaze** and alternate [Normal and Sleepy](./_review/dip-2347/compare.webp). In Normal the upper lash should arch over the white reflection and the pale blue at the bottom of the iris should remain visible. Close just **Left eye** and watch the [other eye hold still](./_review/dip-2347/play.webp). The extra curve fades out independently on each side by [half closure](./_review/dip-2347/blink.webp). Try the [full gaze range](./_review/dip-2347/gaze.webp) and the first dip of [Nod](./_review/dip-2347/nod.webp).
+
+In `js/rig.js`, `dippedEyes` lifts the pupil under the lash earlier on [left turns](./_review/dip-2347/turn.webp). At center the lift reaches six source pixels before projection. It eases to zero at both ends of Gaze Y. In `js/head-grid.js` the outer part of the upper lid bends down with the white of the eye. The pose comparison advances in 0.5° steps and changes the left lid in steps of 0.05. The Nod clip advances 20 ms per frame. Both use offscreen ANGLE with automatic motion off.
+
+The [measurements](./_review/dip-2347/sweep.csv) cover 49 yaw positions from −12° to +12° in 0.5° steps at each pitch from +4° to +12° in 0.25° steps. Both eyes look straight ahead. All distances are in source pixels. Opening averages eleven columns across each pupil as in the ART-12 check below. A positive iris gap means the iris falls short of the lash in at least one column. Lash rise compares the inner edge at (740,407) or (933,406) with the wing at (689,415) or (981,415). Lower span runs from the projected pupil center to the lower rim at (730,462) or (943,462). Glint clearance measures from the inner lash edge to the main reflection projected from row 414.
+
+### Pitch landmarks
+
 On the [downward sweep](./_review/dip-0149/pitch.webp), ART-03 adds a 13 px dip at +4° and ART-04 adds a 60 px dip at +12°. The parting rolls forward and the chin approaches the lace. The skin drawings blend over the original ±12° grid. Beyond −12° the top row holds its shading while `js/pitch.js` continues the projection to the measured lift. The interpolation shares slopes through the intermediate drawings and neutral. Bow uses the same crown motion as it brings the head forward.
 
 The [landmark table](./tests/head-landmarks.csv) records ART-02 through ART-05, ART-08 and ART-09 against `src/art_in/ART-02/ref_neutral.jpg`. The source coordinates `x,y` are pixels. The neutral coordinates `u,v` have origin (835,430), positive right and down, with one unit equal to 196 pixels. Each `du,dv` pair is a displacement in that same frame. Multiply by 196 and add to the neutral pixel position to recover the painted position. Blank cells mark uncertain matches.

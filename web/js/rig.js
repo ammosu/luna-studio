@@ -192,24 +192,37 @@ function dippedEyes(eyes,yaw,pitch,gazeY,round) {
   // cuts across the pupil before opening into the turn. Lift the
   // inside of the upper stroke first, then let the rim follow past
   // the ART-04 partial dip at 10.3°.
-  const partial = centered*smooth(4/12,roundIrisPitch,pitch)*(1-smooth(.2,.77,turn));
+  const deep = smooth(4/12,roundIrisPitch,pitch);
+  const partial = centered*deep*(1-smooth(.2,.77,turn));
   const lift = partial*(1.5+smooth(0,.24,turn));
   const depth = Math.max(0,(12*pitch-10.3)/(12-10.3));
-  const rim = 1.4*depth**1.5*partial;
-  // Both ART-12 pupils sit 76–78 px above the nose. Carry the iris
-  // with the inner ink as its vertical projection becomes round.
-  const aim = 2*smooth(0,.55,yaw)*(1-gazeY**2);
+  // At the front stop the outer lash levels out with the inner ink.
+  // Bend it around the open eye, releasing into the turned drawings.
+  const arch = centered*smooth(4/12,1,pitch)*(1-smooth(.1,1,turn));
+  const rim = 1.4*depth**1.5*partial+1.2*depth*arch;
+
+  // The upper arc stays high on left turns. Keep the round iris under
+  // it through center, then meet ART-12 at 76–78 px above the nose.
+  // On the left the cheek narrows earlier, so start tracking the
+  // upper arc with the first few degrees of pitch.
+  const left = .85*smooth(0,.6,pitch);
+  const focus = mix(deep*round,left,smooth(-.45,-1,yaw))*(1-smooth(.3,.95,yaw));
+  // A smoothstep on 6 px would consume all 9 px of gaze travel at
+  // mid-glance. Bound the slope to 1.15 and free both slider ends.
+  const fixation = 6*(1-gazeY**2/(.15+.85*Math.abs(gazeY)));
   // At the right stop, delay part of the lift until the pupil clears
   // the cheek bend. Otherwise the face widens briefly at eye height.
   const follow = mix(round,smooth(.55,roundIrisPitch,pitch),.45*smooth(.67,1,yaw));
+  const aim = 2*follow*smooth(0,.55,yaw)*(1-gazeY**2);
   return eyes.map(eye=>{
     const live = smooth(.5,1,eye.open)*(1-eye.weight);
     const amount = dip*live;
     return {
       upper:amount*front*(eye.index ? 3.6 : 4.4),
-      ink:amount*(right*(eye.index ? 1.5 : 3)-lift),
+      ink:amount*(right*(eye.index ? 1.5 : 3)-lift-1.7*arch),
       lower:amount*(lower+rim+(eye.index ? farRim+.6*partial : 0)),
-      iris:aim*follow+1.3*round*live*lift
+      arch:amount*arch,
+      iris:mix(aim,fixation,live*focus)
     };
   });
 }

@@ -4327,9 +4327,18 @@ function checkViewerTurn() {
     }
   }
   assert.ok(fastest<.6 && reversal<.1,'uneven opening '+[fastest,reversal]);
-  for (let angleY=0;angleY<=8.5;angleY+=.5) for (let angleX=0;angleX<=12;angleX+=2) {
+  // The near eye on a left turn can expose a band of white above
+  // the iris, even when the right-hand ART-12 fit is correct.
+  for (let angleY=0;angleY<=8.5;angleY+=.5) for (let angleX=-12;angleX<=12;angleX+=2) {
     rig.update({...neutral,angleX,angleY},{});
     for (const read of eyes) read(true);
+  }
+  for (const angleY of [8.7,10.3,11.5,12]) for (let angleX=-12;angleX<=0;angleX+=.5) {
+    rig.update({...neutral,angleX,angleY},{});
+    for (const read of eyes) {
+      const {opening} = read();
+      if (!angleX && angleY===12) near(opening,43,.75);
+    }
   }
   assert.ok(gap<.5,'white between pupil and lash '+gap);
   // The fixation bias must ease out without reversing a tracked gaze.
@@ -4356,6 +4365,59 @@ function checkViewerTurn() {
     ' px, opening step '+fastest.toFixed(2)+' px per half degree, reversal '+reversal.toFixed(2)+' px.');
 }
 checkViewerTurn();
+
+// On the centered dip a flat upper arc and a hidden lower reflection
+// made Normal look like the level half-lid. Check the stroke out toward
+// the wing, as well as the space on both sides of the moving pupil.
+function checkOpenDip() {
+  const pose = {...neutral,angleY:12};
+  for (const [side,core,y,wing,rim] of [['L',740,407,689,730],['R',933,406,981,943]]) {
+    rig.update(pose,{});
+    const lash = layers['lash_upper_'+side], iris = layers['iris_'+side];
+    const light = layers['iris_hl_'+side];
+    const upper = projectedY(lash,core,y);
+    const glint = light.irisFrame[1]+(414-light.pupil.y)/1.12;
+    near(projectedY(lash,wing,415)-upper,11.5,2);
+    near(projectedY(iris.mask,rim,462)-iris.irisFrame[1],24,2);
+    assert.ok(glint-upper>7,'reflection crowded the upper lash');
+
+    // A complete unilateral blink must release the adjustment by
+    // Sleepy and leave the other side registered throughout.
+    const other = side==='L' ? 'R' : 'L';
+    const fixed = ['lash_upper_','iris_','iris_hl_','eye_white_'].map(name=>layers[name+other]);
+    const held = fixed.map(l=>l.data.slice());
+    let previous = upper;
+    for (let i=1;i<=20;i++) {
+      rig.update({...pose,['eyeOpen'+side]:1-i/20},{});
+      fixed.forEach((l,j)=>assert.deepEqual(l.data,held[j],l.name+' moved during blink'));
+      if (i<10) {
+        const next = projectedY(lash,core,y);
+        assert.ok(next>=previous && next-previous<3,'lash jumped during blink');
+        previous = next;
+      }
+      if (i===10) {
+        near(iris.gazeY,0);
+        assert.equal(layers.eyes_half.opacity[+(side==='R')],1);
+      }
+      if (i===20) assert.equal(iris.opacity[0],0);
+    }
+  }
+  // Small gaze inputs used to stall near the middle of an upward
+  // glance when the pupil correction and the turned pose overlapped.
+  for (const angleX of [-12,-5,0,3,4.5,6]) {
+    let last;
+    for (let i=-16;i<=16;i++) {
+      rig.update({...pose,angleX,eyeBallX:-1,eyeBallY:i/16},{});
+      const pair = [layers.iris_L,layers.iris_R];
+      const heights = pair.map(l=>l.irisFrame[1]);
+      if (last) heights.forEach((y,j)=>assert.ok(y-last[j]>.05,'gaze stalled '+[angleX,i,j]));
+      if (Math.abs(i)===16) for (const l of pair) near(l.gazeY,9*i/16);
+      last = heights;
+    }
+  }
+  rig.update(neutral,{});
+}
+checkOpenDip();
 
 // A slow reversal can pass a per-frame speed limit. Measure the whole
 // excursion against the running extreme in the direction of travel.
