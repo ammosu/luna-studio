@@ -105,8 +105,16 @@ const tracks = {
     angleX: beats([[0,0],[.08,0],[.47,-12],[.69,-10.8],[1.01,-10.8],[1.72,12],
       [1.94,10.8],[2.18,10.8],[2.6,-.65],[2.77,0]])
   },
-  Bounce: { lift: [[0,0],[.16,-22],[.44,79],[.72,-12],[.97,0]],
-    armL: [[0,0],[.49,7],[.95,0]], armR: [[0,0],[.49,7],[.95,0]] },
+  Bounce: {
+    // Load the knees just before the hips bottom out. On the return,
+    // soften the landing and let the legs settle after the arms.
+    lift: beats([[0,0],[.18,-42],[.44,79],[.71,-32],[.97,0]]),
+    kneeBend: beats([[0,0],[.17,1],[.44,-1],[.72,.74],[.97,0]]),
+    // Carry the weight up through the chest, then the chin.
+    bow: beats([[0,0],[.195,.06],[.465,-.021],[.735,.055],[.97,0]]),
+    angleY: beats([[0,0],[.22,2.6],[.49,-1.8],[.76,1.65],[.97,0]]),
+    // Keep the hands inside the full-figure reserve at either lean limit.
+    armL: [[0,0],[.49,6],[.95,0]], armR: [[0,0],[.49,6],[.95,0]] },
   'Shake head': {
     // A broad sweep, a shorter return and a small recoil. Let the
     // chin trace an arc and the tilt reverse after the horizontal turn.
@@ -462,6 +470,9 @@ export class Animator {
           p.wink *= 1-weight;
           p.grin *= 1-weight;
           if (p.faceWeights) p.faceWeights = p.faceWeights.map(w => w*(1-weight));
+        } else if (key === 'kneeBend') {
+          // A second Bounce can overlap the first dip on a fast retrigger.
+          if (value) p.kneeBend = clamp(value,-1,1);
         } else p[key] += value;
       }
       if (elapsed >= this.duration) this.motion = null;

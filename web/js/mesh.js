@@ -131,12 +131,16 @@ export function mesh(layer) {
   const longCurl = ['hair_front_L','hair_side_L','hair_side_R'].includes(layer.name)
     && layer.file==='assets/'+layer.name+'.png';
   const wisp = layer.name==='hair_front_R' || layer.name==='hair_flyaway';
-  const widths = stations(steps,layer.x,layer.w,longCurl ?
+  // Keep the triangles that expand between the knees in empty space.
+  // Match the two inner edges across the 24 px stocking overlap.
+  const stocking = layer.name==='legs' || layer.name==='lower_body';
+  const widths = stations(steps,layer.x,layer.w,stocking ? [820,832,844] : longCurl ?
     [463,483,505,528,552,576,600,622,648,670,688,710,730] : wisp && [688,710,730]);
   let heights = stations(divisions,layer.y,layer.h,longCurl ?
     [330,355,380,399,416,432,450,475,500,525,550,565,585,610,625,640,680,720,745] : wisp && [500,525,550,565]);
-  // End the stocking overlap exactly at the original cut. Below the
+  // Match the start and end rows of the two stocking crops. Below the
   // ankle station the whole painted shoe, including its bow, is rigid.
+  if (layer.name==='lower_body') heights = stations(divisions,layer.y,layer.h,[2472]);
   if (layer.name==='legs') {
     heights = stations(divisions,layer.y,layer.h,
       [2496,2550,2610,2680,2750,2820,2900,2980,3060,3140,3220,3300,3380,3460,3520,3560]);

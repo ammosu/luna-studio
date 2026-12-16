@@ -12,6 +12,29 @@ const rad = Math.PI / 180;
 const sides = ['L', 'R'];
 const roundIrisPitch = .72; // Fraction of the downward pitch range.
 
+// ART-14 knee highlights sit near y=2710. Positive flexion brings the
+// knees forward and slightly apart, negative extension draws them in.
+// Both stocking crops use the same rest coordinates, even under lean.
+function bendKnees({data,rest},bend) {
+  // Ease into the forward arc with zero extra speed at neutral.
+  const flex = Math.max(0,bend);
+  const depth = flex*flex*(1.65-.65*flex);
+  const travel = 4*bend + 44*depth;
+  for (let i=0;i<rest.length;i+=4) {
+    const x = rest[i]-832, y = rest[i+1];
+    if (y<=2190 || y>=3560) continue;
+    // Share vertical travel between thigh and calf. The ankle bows
+    // and shoes stay planted even at the peak of the rebound.
+    const shin = 1-smooth(2670,3560,y);
+    data[i+1] -= 29*bend*smooth(2190,2700,y)*shin;
+    // Start the outward arc below the rear skirt panel. A closer
+    // kneecap broadens around its own center, leaving the shin slim.
+    const side = Math.sign(x);
+    const cap = smooth(2470,2690,y)*(1-smooth(2750,3040,y));
+    data[i] += side*travel*smooth(2300,2730,y)*shin + .04*depth*(x-side*112)*cap;
+  }
+}
+
 // ART-13 deep, relative to the parting at (840,199). The two arcs
 // are still about 70 px above the part at x +/-200. Carry the sides
 // up with the crest and ease the shape out before the temple.
@@ -738,6 +761,7 @@ export class Rig {
         data[i] = x;
         data[i+1] = y;
       }
+      if (p.kneeBend && this.byName.legs && (name==='legs' || name==='lower_body')) bendKnees(l,p.kneeBend);
       if (l.mask) {
         // Keep the original mesh for exact lid masking. Sample the
         // pigment in the head's frame about the moving pupil instead.

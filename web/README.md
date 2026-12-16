@@ -121,7 +121,8 @@ The aligned brow and upper lash fill gaps where a lock has moved away from a pai
 - **Nod** lasts 1.24 seconds. Luna lifts her chin slightly, dips twice and settles. The shoulders follow each dip by about 50 ms. The second dip is about half as deep as the first.
 - **Shake head** lasts 1.56 seconds. The first wide sweep gives way to shorter turns. The chin traces a shallow arc and the head tilts a little after each change of direction.
 - **Look around** leads each turn with the eyes by 80 ms. The head reaches each side, eases back a little and returns through a small rebound. Watch the braid tie settle after the chin in the [playback comparison](./_review/yaw-2351/look.webp).
-- **Tilt head** and **Bounce** animate the head or body over the current pose.
+- **Tilt head** rocks the head over the current pose.
+- **Bounce** bends the knees, lifts the chest and settles back onto both feet. At 50% zoom, follow the [ankle bows](./_review/bounce-2252/phone.webp) through the dip and landing.
 
 Greet and Welcome each last 2.4 seconds. Their smiles include smiling eyes, a smiling mouth and blush. The selected expression and idle animation resume as the gesture ends.
 
@@ -180,6 +181,14 @@ The [framing comparison](./_review/figure-1529/coverage.csv) samples each motion
 Manual zoom starts at the crown. After a vertical drag, the zoom buttons keep the middle of the inspected area steady, shifting focus toward the crown or feet as either comes into view. When the shoe crop reaches the zoom controls, the view leaves space above them. In the [phone sequence](./_review/portrait-1706/zoom.webp), compare the two 175% views after the drag and after zooming back out. **Reset view** keeps the current expression.
 
 The [framing measurements](./_review/figure-1507/zoom.csv) project the ankle strap at source row 3650 and the bottom of the sole at 4084. Positive bottom gaps give the remaining space in stage pixels. The stages are 390 × 523 (compact), 390 × 844 (phone), 1440 × 900 (desktop) and 320 × 900 (tall). The renders use offscreen ANGLE with the toolbar bounds from the stylesheet.
+
+### Bounce
+
+Compare the [full figure](./_review/bounce-2252/compare.webp) at 180, 440 and 720 ms. The knees open just before the hips reach the bottom of the first dip. On the rise the chest follows the hips by 25 ms and the chin by 50 ms. Watch the [portrait](./_review/bounce-2252/portrait.webp) for that delay. The smaller bend on landing settles by 970 ms.
+
+Try **Body lean** at [−8° and +8°](./_review/bounce-2252/lean.webp) with automatic motion off. Both stocking meshes follow the same [knee movement](./_review/bounce-2252/knees.webp) across their 24 px overlap. The knees move apart below the rear skirt panel and the bend fades to zero at row 3560. Motion JSON can include `pose.kneeBend` from −1 at full extension to +1 at the deepest bend. A missing value gives the original lift alone, including in older takes.
+
+The [slow comparison](./_review/bounce-2252/play.webp) advances 20 ms per frame and plays each for 50 ms between holds. The [measurements](./_review/bounce-2252/sweep.csv) use source pixels with positive lift upward. Knee spacing measures the horizontal distance between (720,2710) and (944,2710) after projection. The two vertical spans run from the stocking lace at (700,2320) to the left knee and from that knee to the ankle strap at (698,3650). The images use offscreen ANGLE with a plain background.
 
 ### Body turns
 

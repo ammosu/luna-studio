@@ -2053,6 +2053,67 @@ function checkLegs() {
 }
 checkLegs();
 
+function checkBounce() {
+  const actor = new Animator(rig.armSets);
+  const {legs,lower_body:base} = layers;
+  let slip = 0;
+  for (const bodyAngleZ of [-8,0,8]) {
+    actor.reset();
+    actor.play('Bounce');
+    const poses = [];
+    for (let ms=0;ms<=980;ms+=10) {
+      const p = actor.frame({...defaults,bodyAngleZ},manual,null,ms ? .01 : 0);
+      rig.update(p,{});
+      checkFooting();
+      for (const l of [base,legs]) checkTriangles(l,'Bounce',[ms,bodyAngleZ]);
+      for (const x of [580,704,808,856,960,1080]) for (const y of [2472,2484,2496]) {
+        const [a,b] = projected(base,x,y), [u,v] = projected(legs,x,y);
+        slip = Math.max(slip,Math.hypot(a-u,b-v));
+      }
+      const [left,knee] = projected(legs,720,2710);
+      const gap = projectedX(legs,944,2710)-left;
+      const thigh = knee-projectedY(base,700,2320);
+      const previous = poses.at(-1);
+      if (previous) {
+        const direction = ms<=170 || (ms>440 && ms<=720) ? 1 : -1;
+        const step = direction*(gap-previous.gap);
+        assert.ok(step>=-.001 && step<12,'knee reversal or snap at '+ms);
+        assert.ok(Math.abs(knee-previous.knee)<5,'vertical knee jump at '+ms);
+      }
+      poses.push({gap,thigh,knee});
+    }
+    const [rest,dip,peak,land] = [0,17,44,72].map(i=>poses[i]);
+    assert.ok(dip.gap-rest.gap>80 && land.gap-rest.gap>45 && land.gap<dip.gap-20);
+    assert.ok(peak.gap<rest.gap && peak.gap>rest.gap-12);
+    assert.ok(rest.thigh-dip.thigh>25 && rest.thigh-land.thigh>15 && land.thigh>dip.thigh);
+    // Share the 79 px rise instead of putting almost all of it in the shin.
+    assert.ok(rest.knee-peak.knee>35 && rest.knee-peak.knee<48);
+    assert.deepEqual(poses.at(-1),rest);
+  }
+  assert.ok(slip<.1,'Bounce stocking seam '+slip);
+
+  // An interruption starts on the same two meshes. A rapid second dip
+  // must stay inside the range that can be saved and replayed.
+  for (const next of ['Wave','Bounce']) {
+    actor.reset();
+    actor.play('Bounce');
+    const frame = dt=>actor.frame(defaults,manual,null,dt);
+    rig.update(frame(.18),{});
+    const before = [base.data.slice(),legs.data.slice()];
+    actor.play(next);
+    rig.update(frame(0),{});
+    assert.deepEqual([base.data,legs.data],before);
+    for (let i=1;i<=20;i++) {
+      const p = frame(.01);
+      assert.ok(Math.abs(p.kneeBend ?? 0)<=1);
+      if (next==='Wave' && i===20) near(p.kneeBend ?? 0,0);
+    }
+  }
+  rig.update(neutral,{});
+  console.log('Bounce knee travel and planted shoes passed. Maximum stocking slip '+slip.toFixed(3)+' px.');
+}
+checkBounce();
+
 function checkHeadBeats() {
   const actor = new Animator(rig.armSets);
   const frame = (dt,base=defaults) => actor.frame(base,manual,null,dt);

@@ -61,6 +61,8 @@ export async function checkTimeline(rig) {
   assert.ok(take.frames.some(f => f.pose.upperArc));
   assert.ok(take.frames.some(f => f.pose.poses.armR_elbowOut===1));
   assert.ok(take.frames.some(f => f.pose.eyeOpenL<.5));
+  assert.ok(take.frames.some(f => f.pose.kneeBend>.95));
+  assert.ok(take.frames.some(f => f.pose.kneeBend<-.95));
   assert.ok(take.frames.some(f => Math.abs(f.offsets.iris_hl_L[0])>.1));
   assert.ok(take.frames.some(f => Math.abs(f.offsets.lash_upper_L[1])>1));
   assert.ok(take.frames.some(f => Math.abs(f.offsets.torso[1])>1));
@@ -134,6 +136,14 @@ export async function checkTimeline(rig) {
   // Replay between samples on a faster display. O to A must never pass
   // through E, U or I, even if a whole source frame was skipped.
   const a = take.frames[0], b = take.frames[1];
+  // Rest and older v1 poses omit the optional bend. Interpolate into
+  // and out of the signed channel even when replay skips a keyframe.
+  assert.equal(a.pose.kneeBend,undefined);
+  const dip = {...a.pose,kneeBend:1}, peak = {...a.pose,kneeBend:-1};
+  assert.equal(take.interpolate(a.pose,dip,.25).kneeBend,.25);
+  assert.equal(take.interpolate(dip,peak,.75).kneeBend,-.5);
+  assert.equal(take.interpolate(peak,b.pose,.75).kneeBend,-.25);
+  for (const kneeBend of [-1.1,1.1,null,'1']) assert.ok(!take.validPose({...a.pose,kneeBend}));
   const start = {...a.pose,angleX:-8,angleY:-20,bodyAngleX:-15,poses:{armR_wave:1},mouthForm:4,vowelWeights:[0,0,0,0,1]};
   const end = {...b.pose,angleX:12,angleY:12,bodyAngleX:15,poses:{armR_wave_out:1},mouthForm:0,vowelWeights:[1,0,0,0,0],
     faceWeights:[0,1,0,0,0,0]};

@@ -13,7 +13,7 @@ const object = x => x !== null && typeof x === 'object' && !Array.isArray(x);
 const within = (x,lo,hi) => Number.isFinite(x) && x >= lo-1e-9 && x <= hi+1e-9;
 const sum = values => values.reduce((a,b) => a+b,0);
 const weight = x => Number.isFinite(x) && x >= 0 && x <= 1+1e-9;
-const poseKeys = new Set([...channels.map(([key]) => key),'poses','upperArc','vowelWeights','formWeights','faceWeights']);
+const poseKeys = new Set([...channels.map(([key]) => key),'poses','upperArc','kneeBend','vowelWeights','formWeights','faceWeights']);
 
 // Record the inputs of Rig.update. Re-running the animator would pick new
 // blink times and lose both the spring history and the mic's vowel mixture.
@@ -101,6 +101,8 @@ export class Timeline {
     }
     // Keep the chosen elbow arc all the way to the ends of the transfer.
     if (a.upperArc || b.upperArc) p.upperArc = true;
+    // The resting stance and older recordings have only the hip lift.
+    if (a.kneeBend || b.kneeBend) p.kneeBend = mix(a.kneeBend ?? 0,b.kneeBend ?? 0,u);
     if (a.faceWeights || b.faceWeights) {
       p.faceWeights = paintedFaces.map((_,i) => mix(a.faceWeights?.[i] ?? 0,b.faceWeights?.[i] ?? 0,u));
     }
@@ -172,6 +174,7 @@ export class Timeline {
       if (!weight(sum(arms.filter(([k]) => this.sides.get(k).includes(side)).map(([,w]) => w)))) return false;
     }
     if ('upperArc' in p && typeof p.upperArc !== 'boolean') return false;
+    if ('kneeBend' in p && !within(p.kneeBend,-1,1)) return false;
     const f = p.faceWeights;
     if (f !== undefined && !(Array.isArray(f) && f.length === paintedFaces.length &&
         f.every(weight) && weight(sum(f)))) return false;

@@ -9,7 +9,9 @@ The user asked for a free two-hour polish run: "wherever you are not satisfied i
 Known issues to consider (ordered by user impact):
 1. [x] **Look around rear hair reversal.** Iteration 1 (22:21 snapshots) corrected the screen-right lock and ribbon through center. In [61 paired poses](web/_review/look-2221/sweep.csv) the backstep at 1.30–1.35 s disappeared and peak [gold exposure](web/_review/look-2221/compare.webp) on the right turn fell from 3,537 to 2,579 source pixels. Spring settings are unchanged.
    - [~] Confirm the user’s report in a Chromium WebM with Surprised at [9:16 and 125%](web/_review/look-2221/stage.webp). Compare [slow playback](web/_review/look-2221/play.webp) from 1–2 s. The offscreen run showed the strip emerging past the ribbon, with no detached curl. Check the free tip and the side crop at normal speed.
-2. **Bow:** the chin grazes the brooch. **Bounce:** the knees barely bend. **Centered +12° downward look** reads as Sleepy. (Noted repeatedly in REVIEW.md.)
+2. [ ] **Bow** still brings the chin against the brooch rim. The **centered +12° downward look** still reads as Sleepy.
+   - [x] **Bounce** gained a deeper dip and a softer landing in iteration 2 (22:52 snapshots). At 180 ms the [stocking above the knee](web/_review/bounce-2252/knees.webp) shortens by 28.1 source px, up from 2.2. The [ankle bows and soles](web/_review/bounce-2252/play.webp) stay planted.
+   - [~] Check [Bounce at 50%](web/_review/bounce-2252/compare.webp) in Chromium at normal speed. Watch the return through 280–320 ms and the rear skirt panel at [both lean limits](web/_review/bounce-2252/lean.webp). The figure sheet samples only the peak at 440 ms.
 3. **Wave cuff:** compressed lace just before 184 ms; Wave's fingers separate abruptly at 202 ms.
 4. Anything else you see in the snapshots that a Live2D rigger would reject: seams, ghosting, popping, hair or cloth tearing, layer order, unnatural timing.
 5. UI polish is allowed if you find real usability problems (check web/README.md Controls), but rig quality comes first. Do not remove features.
