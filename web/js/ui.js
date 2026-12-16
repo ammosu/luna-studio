@@ -115,7 +115,7 @@ export function viewport(renderer, animator, director) {
       // room for it when the shoe crop reaches its screen columns.
       const stage = canvas.getBoundingClientRect();
       const tools = $('.zoom').getBoundingClientRect();
-      const view = stageView(renderer.rig,stage.width,stage.height,renderer.zoom);
+      const view = stageView(renderer.rig,stage.width,stage.height,renderer.zoom,null,renderer.handHold);
       const right = stage.left+stage.width/2+(legs.x+legs.w-view.x+x)*view.s;
       if (right > tools.left) {
         const floor = tools.top-stage.top-stage.height/2;

@@ -49,7 +49,10 @@ async function start() {
     }
     renderer.effects.update(dt,ui.auto.effects && timeline.mode !== 'replay',animator.weights,face);
     rig.update(pose,swing);
-    renderer.shot = director.frame(dt,ui.auto.cinema && timeline.mode !== 'replay',
+    // While the camera is on, hold the framing still, even through a lost face.
+    renderer.steadyArms = !!ui.camera.session && timeline.mode !== 'replay';
+    // Camera tracking holds the shot still: no push-ins, face follow or drift.
+    renderer.shot = director.frame(dt,ui.auto.cinema && timeline.mode !== 'replay' && !ui.camera.session,
       { expression:animator.expression, motion:animator.motion, talking:!!voice && voice.open > .05 },
       renderer.faceCenter());
     renderer.draw(pose,ui.debug);

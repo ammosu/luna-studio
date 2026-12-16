@@ -423,7 +423,8 @@ export function viewCenterY(rig, height, scale, zoom) {
   return middle - .6*follow;
 }
 
-function handBounds(rig,cw) {
+const trackedReach = 80;
+export function handBounds(rig,cw) {
   let left = 0, right = cw;
   for (const sets of Object.values(rig.visibleArms)) {
     let min = 0, max = cw;
@@ -458,15 +459,16 @@ function fitHands(w,cw,heightScale,[left,right],reserve) {
   return [clamp(cw/2,cw+hi-half,half-lo),s];
 }
 
-export function stageView(rig,w,h,zoom,shot) {
+export function stageView(rig,w,h,zoom,shot,hold) {
   const [cw,ch] = rig.canvas, ph = rig.portrait[1];
   const portrait = fit*Math.min(w/cw,h/ph);
   let center = cw/2, scale = portrait*zoom, centerY;
   if (zoom === 1 || (zoom < 1 && rig.byName.legs)) {
-    const hands = handBounds(rig,cw);
+    // Live arm tracking passes the widest reach so far, with the full margin.
+    const hands = hold ?? handBounds(rig,cw);
     // Anticipate the reach through the 240 ms pose fade. The resting
     // fingers swing widest a little over halfway into Wave.
-    const reserve = 80*smooth(0,.54,rig.armPoseWeight || 0);
+    const reserve = hold ? 80 : 80*smooth(0,.54,rig.armPoseWeight || 0);
     [center,scale] = fitHands(w,cw,portrait,hands,reserve);
     centerY = viewCenterY(rig,h,scale,1);
     // When a narrow stage has to pull back, keep the eye line steady.
@@ -722,7 +724,17 @@ export class Renderer {
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D,rig.byName.eye_white_L.texture);
     gl.activeTexture(gl.TEXTURE0);
-    const {x,y,s,center,centerY,scale} = stageView(rig,w,h,this.zoom,this.shot);
+    // Live arms move all the time, so the framing holds still while the
+    // camera tracks: room for the raised and open drawings (about 78 px
+    // past the portrait), not the full free reach, which would shrink Luna
+    // on a phone. Ease in and out of the fixed frame once.
+    const reach = handBounds(rig,rig.canvas[0]);
+    const goal = this.steadyArms ? [trackedReach,trackedReach] : reach;
+    if (this.steadyArms || this.handHold) {
+      this.handHold = (this.handHold ?? reach).map((v,i) => v+(goal[i]-v)*.06);
+      if (!this.steadyArms && this.handHold.every((v,i) => Math.abs(v-reach[i]) < .5)) this.handHold = null;
+    }
+    const {x,y,s,center,centerY,scale} = stageView(rig,w,h,this.zoom,this.shot,this.handHold);
     this.cssScale = scale/window.devicePixelRatio;
     // The backdrop follows the camera at a fraction of its travel, for depth.
     gl.uniform4f(u.view,...backdropView(this.backdrop.kind,(x-center)*2*scale/w,(y-centerY)*2*scale/h,s/scale));

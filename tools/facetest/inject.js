@@ -10,7 +10,17 @@
   };
   addEventListener('load', async () => {
     const [{ Camera }, { FaceFilter }, { ArmFilter }] = await Promise.all([import('/js/camera.js'), import('/js/tracking.js'), import('/js/arm-tracking.js')]);
-    ft.arms = [];
+    ft.arms = []; ft.view = [];
+    const { Renderer, stageView } = await import('/js/renderer.js');
+    const draw = Renderer.prototype.draw;
+    Renderer.prototype.draw = function (...args) {
+      const r = draw.apply(this, args);
+      if (ft.t0 !== undefined) {
+        const v = stageView(this.rig, this.canvas.width, this.canvas.height, this.zoom, this.shot, this.handHold);
+        ft.view.push({ t: ft.src.currentTime, x: v.x, y: v.y, s: v.s });
+      }
+      return r;
+    };
     const acceptArms = ArmFilter.prototype.accept;
     ArmFilter.prototype.accept = function (arms, now) {
       if (ft.t0 !== undefined) ft.arms.push({ t: ft.src.currentTime, now, arms });
