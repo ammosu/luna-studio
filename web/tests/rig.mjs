@@ -2212,7 +2212,7 @@ function checkBow() {
   const sim = new Springs(rig.layers);
   actor.play('Bow');
   let peak = 0, lag = 0, bend = 0, tip = 0, gap = 0, lastNose = 509;
-  let clearance = Infinity, ribbonScale = 1;
+  let clearance = Infinity, rimClearance = Infinity, ribbonScale = 1;
   const frames = [];
   for (let i=0;i<=288;i++) {
     const dt = i ? 1/120 : 0;
@@ -2231,10 +2231,11 @@ function checkBow() {
     assert.ok(Math.abs(nose-lastNose)<38,'Bow rushes through the fold at '+i/120);
     lastNose = nose;
     peak = Math.max(peak,dip);
-    // The jaw can overlap the gold setting, but the blue starts at
-    // (843,797). Follow the crystal and both tails through spring lag.
+    // The gold point (first opaque row 781) must clear the chin too.
+    // Follow the crystal and both tails through spring lag.
     const chin = projectedY(layers.face,839,642);
     clearance = Math.min(clearance,projectedY(gem,843,797)-chin);
+    rimClearance = Math.min(rimClearance,projectedY(gem,843,781)-chin);
     for (const x of [732,843,950]) for (let y=880;y<=990;y+=10) {
       const height = projectedY(gem,x,y+20)-projectedY(gem,x,y);
       ribbonScale = Math.min(ribbonScale,height/20);
@@ -2265,7 +2266,10 @@ function checkBow() {
       const neckDrop = rig.debugPoints[1][1]-700;
       assert.ok(neckDrop>190 && neckDrop<215);
       const noseDrop = projectedY(layers.face,840,500)-500;
-      near(noseDrop-neckDrop,183,6);
+      // The skull advances 96 px past the neck, with a further 62 px
+      // from the dipped face. Preserve that pitch independently of tuck.
+      near(noseDrop-neckDrop,158,2);
+      near(noseDrop-neckDrop-torsoBend(p).tuck,62,1);
       assert.equal(p.angleY,12);
       const lace = projectedY(layers.choker,842,690);
       assert.ok(chin>lace+40 && chin<835+dip,'chin must cover the lace and clear the gem center');
@@ -2330,8 +2334,9 @@ function checkBow() {
   }
   assert.ok(tip-bend>=5 && tip-bend<=12 && lag>20 && lag<30 && gap<1);
   assert.ok(clearance>4,'chin covers the stone');
+  assert.ok(rimClearance>12 && rimClearance<17,'Bow gold rim gap '+rimClearance);
   assert.ok(ribbonScale>.54,'pinched chest ribbon');
-  console.log('Bow stone clearance '+clearance.toFixed(2)+' px, minimum ribbon height '+
+  console.log('Bow stone clearance '+clearance.toFixed(2)+' px, gold point '+rimClearance.toFixed(2)+' px, minimum ribbon height '+
     (100*ribbonScale).toFixed(1)+'%.');
   console.log('Bow chest drop '+peak.toFixed(1)+' px, braid lag '+lag.toFixed(1)+
     ' px, tip peak '+Math.round((tip-bend)*1000/120)+' ms after bend, tie gap '+gap.toFixed(2)+' px.');
@@ -2379,6 +2384,47 @@ function checkBow() {
   rig.update(neutral,{});
 }
 checkBow();
+
+function checkBowSetting() {
+  const {face,choker,chest_bow:gem} = layers;
+  const actor = new Animator(rig.armSets);
+  actor.play('Bow');
+  const hold = actor.frame(defaults,manual,null,.76);
+  const paint = pixels(gem);
+  const top = paint.findIndex((v,i)=>i%4===3 && v>127);
+  assert.equal(gem.y+Math.floor(top/(4*gem.w)),781);
+  assert.ok(paint[4*((781-gem.y)*gem.w+843-gem.x)+3]>127);
+  rig.update(hold,{});
+  // Keep the lower arc behind the chin, even when Bow starts over
+  // a raised gaze. The clasp and moon should still be distinct.
+  const moon = projectedY(choker,842,765);
+  near(moon-projectedY(choker,842,710),34,1);
+  for (const angleY of [2,12]) {
+    rig.update({...hold,angleY},{});
+    assert.ok(projectedY(choker,842,765)<projectedY(face,839,642)-2,'exposed crescent');
+  }
+
+  let closest = Infinity;
+  for (const angleX of [-12,-6,0,5,12]) for (const angleZ of [-12,0,12]) {
+    for (const bodyAngleX of [-15,0,15]) for (const bodyAngleZ of [-8,8]) {
+      const pose = {...hold,angleX,angleZ,bodyAngleX,bodyAngleZ};
+      rig.update(pose,{choker:2*bodyAngleZ});
+      checkTriangles(choker,'Bow pendant',[angleX,angleZ,bodyAngleX,bodyAngleZ]);
+      // Measure along the torso axis. Screen y alone can reverse the
+      // order of points on opposite sides of a tilted collar.
+      const [x,y] = projected(gem,843,781);
+      const lean = bodyAngleZ*Math.PI/180;
+      for (const [u,v] of [[807,629],[823,637],[839,644],[855,637],[871,629]]) {
+        const [a,b] = projected(face,u,v);
+        const gap = (y-b)*Math.cos(lean)-(x-a)*Math.sin(lean);
+        closest = Math.min(closest,gap);
+      }
+    }
+  }
+  assert.ok(closest>4,'rolled jaw reaches the gold point '+closest);
+  rig.update(neutral,{});
+}
+checkBowSetting();
 
 // The clipped copy of the neck on the face advances with the chin.
 // Undo just that translation to measure mesh registration in the neck

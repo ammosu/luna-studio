@@ -46,7 +46,10 @@ export function torsoBend(p) {
   // starts to cross the lace. The hanging hair follows the same pivot.
   const jawCut = smooth(0,.09,drape);
   const travel = Math.max(0,drape-.09);
-  const tuck = 140*travel*travel/(travel+.08);
+  // The top point of the gold setting sits 16 px above the blue stone.
+  // Limit the head's advance as a unit, including the hanging hair and
+  // its spring roots. At full depth this leaves 14 px above the point.
+  const tuck = 115*travel*travel/(travel+.08);
   return {depth,approach:.065*depth,drop,tuck,jawCut,drape,stretch};
 }
 

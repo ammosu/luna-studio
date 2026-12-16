@@ -653,11 +653,13 @@ export class Rig {
           if (name==='choker') {
             const [px,py] = pendant(l,x,y,offset);
             const [cx] = l.anchor_top_center;
-            // Follow the ends closely but carry the lace pattern from
-            // its centerline, keeping the rings and the moon round.
+            // Follow the ends closely but carry the lace from its center.
             const edge = smooth(18,70,Math.abs(x-cx));
             const u = mix(cx,x,edge), v = mix(685,Math.min(y,704),edge);
-            const [bx,by] = body(x+px,y+py,'pendant'), [ax,ay] = body(u,v);
+            // Project the drop from the lace as the collar tips forward.
+            // Otherwise the crescent traces a second line under the jaw.
+            const moonY = y+py - .30*depth*Math.max(0,y+py-v);
+            const [bx,by] = body(x+px,moonY,'pendant'), [ax,ay] = body(u,v);
             lace = [bx-ax,by-ay];
             x = u;
             y = v;
