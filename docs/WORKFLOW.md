@@ -8,7 +8,8 @@
 
 | 角色 | 工具 | 負責什麼 |
 | --- | --- | --- |
-| 美術 | 影像模型（Nano Banana 3，在 Google AI Studio 操作） | 角色原圖、表情、手勢、轉頭與俯仰的整張造型圖 |
+| 原圖 | Codex CLI 內建產圖 | 角色原圖：先生成 `char_a`，再改髮色得到 gold1（`gen_char.sh`、`edit_char.sh`） |
+| 美術 | 影像模型（Nano Banana 3，在 Google AI Studio 操作） | 分層、表情、手勢、轉頭與俯仰的整張造型圖 |
 | 綁定 | coding agent（Codex CLI，GPT-6.3 Astra） | `web/` 內所有程式：網格、變形、物理、動作、測試 |
 | 主導 | 另一個 agent（Claude Code） | 重現問題、寫優先事項、產圖交付、在真的瀏覽器裡驗收、決定能不能推送 |
 
@@ -98,7 +99,7 @@ bash tools/astra_loop.sh 90 > logs/my_loop.log 2>&1
 
 **從一張新插畫重新開始。** 最前段的切圖流程（`tools/compose.py`、`split_arm.py`、`patch.py` 等）依賴 `src/` 和 `parts/` 裡的原始素材與中間檔，這些沒有放進 repo，腳本裡也有針對這個角色的座標。它們可以當作做法的參考，但換一個角色需要重新調整，不是換張圖就能跑。
 
-**自動操作影像模型。** 產圖是由主導 agent 透過瀏覽器操作 AI Studio 完成的，repo 裡沒有這一段的腳本。`gen_char.sh` 和 `edit_char.sh` 是早期用 Codex 內建產圖工具的版本，後來沒有再用。
+**自動操作影像模型。** 原圖之後的產圖是由主導 agent 透過瀏覽器操作 AI Studio 完成的，repo 裡沒有這一段的腳本。`gen_char.sh` 和 `edit_char.sh` 用 Codex 內建產圖工具，只用在最初的角色原圖。
 
 **主導 agent 的判斷。** 重現問題、寫優先事項、看圖驗收這些步驟沒有腳本，上面的心法就是它的工作方式。
 

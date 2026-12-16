@@ -13,7 +13,7 @@ A Live2D-style web avatar built from a single illustration. WebGL 2, plain ES mo
 ## 功能 Features
 
 - 網格變形、彈簧物理（頭髮、裙子、飾品）、3×3 手繪頭部角度
-- 12 種表情（6 種為手繪整臉表情）、12 個動作、自動表演
+- 13 種表情（6 種為手繪整臉表情）、12 個動作、自動表演
 - 手臂姿勢組與過渡關鍵格（揮手、比 YA、指、握拳）
 - 麥克風與音檔對嘴、鏡頭臉部與手臂追蹤（MediaPipe，全部在本機執行）
 - 動作錄製與 JSON 匯出匯入、WebM 錄影
