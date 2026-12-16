@@ -93,6 +93,7 @@
           <button data-icon="remove" aria-label="Close · 關閉" title="Close · 關閉 (Esc)"></button>
           <dl></dl>
         </div>
+        <div id="frameGuide" aria-hidden="true" hidden><span></span></div>
         <div id="hint" role="status" hidden>OBS view · Esc to leave <small lang="zh-Hant">按 Esc 離開直播畫面</small></div>
         <div id="loader" role="status"><span>Loading Luna…</span><progress max="43" value="0"></progress></div>
       </div>
@@ -113,12 +114,17 @@
           <button id="capture" aria-pressed="false" title="Record avatar motion without sound · 錄製動作，不含聲音"><span class="keyframe"></span><span>Record motion</span></button>
           <span id="motionTime">0:00.0</span>
           <button id="replay" data-icon="play" disabled><span>Replay</span></button>
-          <button id="exportMotion" data-icon="save" title="Export motion JSON · 匯出動作"><span>Export<small lang="zh-Hant">匯出 JSON</small></span></button>
-          <button id="importMotion" data-icon="open" title="Import motion JSON · 匯入動作"><span>Import<small lang="zh-Hant">匯入 JSON</small></span></button>
+          <button id="exportMotion" data-icon="save" title="Export motion JSON · 匯出動作" aria-label="Export motion JSON · 匯出動作"><span>Export<small lang="zh-Hant">匯出 JSON</small></span></button>
+          <button id="importMotion" data-icon="open" title="Import motion JSON · 匯入動作" aria-label="Import motion JSON · 匯入動作"><span>Import<small lang="zh-Hant">匯入 JSON</small></span></button>
           <input id="motionFile" type="file" accept=".json,application/json" hidden>
         </div>
         <div class="group" data-modes="record" role="group" aria-label="Video · 影片">
           <span class="label">Video<small lang="zh-Hant">影片</small></span>
+          <div id="frame" class="segmented" role="radiogroup" aria-label="Video frame · 影片比例">
+            <button role="radio" data-frame="stage" aria-checked="true" title="The whole stage · 整個舞台">Stage<small lang="zh-Hant">舞台</small></button>
+            <button role="radio" data-frame="16:9" aria-checked="false" title="Landscape 16:9 · 橫式">16:9<small lang="zh-Hant">橫式</small></button>
+            <button role="radio" data-frame="9:16" aria-checked="false" title="Portrait 9:16 for Shorts, Reels and Threads · 直式短影音">9:16<small lang="zh-Hant">直式</small></button>
+          </div>
           <button id="record" aria-pressed="false"><span class="dot"></span><span>Record WebM<small lang="zh-Hant">錄影</small></span></button>
         </div>
         <div class="group" data-modes="preview record stream" role="group" aria-label="Scene · 場景">

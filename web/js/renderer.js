@@ -4,6 +4,7 @@ import { shots } from './director.js';
 import { fitFace } from './face-fit.js';
 import { separateParts } from './split.js';
 import { Effects } from './effects.js';
+import { cropRect } from './framing.js';
 import {
   clearDuplicateBow, isFacePatch, maskFacePatch, matchLashTip, openHalfLids, separateCatchlight,
   skinCoordinates
@@ -615,7 +616,8 @@ export class Renderer {
   }
   resize() {
     const {canvas,gl} = this;
-    const dpr = window.devicePixelRatio || 1;
+    // supersample: a cropped recording renders more pixels than the screen shows.
+    const dpr = (window.devicePixelRatio || 1)*(this.supersample || 1);
     const width = Math.max(1,Math.round(canvas.clientWidth*dpr));
     const height = Math.max(1,Math.round(canvas.clientHeight*dpr));
     if (this.skyKey && canvas.width === width && canvas.height === height) {
@@ -742,8 +744,11 @@ export class Renderer {
       this.handHold = (this.handHold ?? reach).map((v,i) => v+(goal[i]-v)*.06);
       if (!this.steadyArms && this.handHold.every((v,i) => Math.abs(v-reach[i]) < .5)) this.handHold = null;
     }
-    const {x,y,s,center,centerY,scale} = stageView(rig,w,h,this.zoom,this.shot,this.handHold);
-    this.cssScale = scale/window.devicePixelRatio;
+    // A chosen video frame is framed like a stage of its own; it is centered,
+    // so only the fit changes.
+    const frame = cropRect(w,h,this.frameAspect);
+    const {x,y,s,center,centerY,scale} = stageView(rig,frame.w,frame.h,this.zoom,this.shot,this.handHold);
+    this.cssScale = scale/(window.devicePixelRatio*(this.supersample || 1));
     // The backdrop follows the camera at a fraction of its travel, for depth.
     if (this.sky) {
       gl.uniform4f(u.view,...backdropView(this.backdrop.kind,(x-center)*2*scale/w,(y-centerY)*2*scale/h,s/scale));

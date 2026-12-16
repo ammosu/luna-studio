@@ -170,10 +170,20 @@ html[data-mode=stream] [data-modes]:not([data-modes~=stream]) { display: none }
 #record[aria-pressed=true] { color: #ffd4db; border-color: #d1607c; background: #512a40; font-variant-numeric: tabular-nums }
 #record[aria-pressed=true] .dot { border-radius: 2px }
 
+/* Video frame: a segmented control, and a guide that dims the rest. */
+.segmented { display: flex; padding: 2px; gap: 2px; border: 1px solid #34354f; border-radius: 10px; background: #0f1020 }
+.group .segmented button { height: 32px; padding: 0 9px; border: 0; flex-direction: column; gap: 0; font-variant-numeric: tabular-nums }
+.segmented [aria-checked=true] { color: #241c40; background: #bca9ff }
+.segmented [aria-checked=true] small { color: #3a2f63 }
+#frameGuide:not([hidden]) { position: absolute; pointer-events: none; border: 1.5px dashed #ffdda0cc; border-radius: 4px; box-shadow: 0 0 0 100vmax #0b0c1a80 }
+#frameGuide span { position: absolute; top: 8px; left: 8px; font: 600 11px/1 ui-monospace,Consolas,monospace; color: #241c40; background: var(--gold); border-radius: 5px; padding: 4px 6px }
+
 /* Record mode keeps its bar on one line on a laptop. */
 @media (max-width: 1700px) {
   html[data-mode=record] #timeline .label, html[data-mode=record] .group[data-modes=record] .label { display: none }
   html[data-mode=record] .group { padding-left: 6px }
+  #exportMotion span, #importMotion span { display: none }
+  #exportMotion, #importMotion { width: 38px; padding: 0 }
 }
 
 /* Expressions and motions. A key badge sits in the corner (CSS only, so
@@ -423,7 +433,7 @@ footer svg { width: 15px; height: 15px }
 html.obs, html.obs body { background: transparent }
 html.obs body { display: block; overflow: hidden }
 html.obs header, html.obs #inspector, html.obs .bar, html.obs .presets,
-html.obs #status, html.obs .tools, html.obs .zoom { display: none }
+html.obs #status, html.obs .tools, html.obs .zoom, html.obs #frameGuide { display: none }
 html.obs #inputs { position: fixed; left: 0; top: 0; width: 200px; opacity: 0; pointer-events: none }
 html.obs .stage { position: fixed; inset: 0; background: transparent }
 html.obs #loader:not([hidden]) { background: transparent }

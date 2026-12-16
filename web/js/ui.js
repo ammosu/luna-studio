@@ -7,6 +7,7 @@ import { Camera } from './camera.js';
 import { stageView } from './renderer.js';
 import { broadcast, urlOptions } from './broadcast.js';
 import { layout } from './layout.js';
+import { frames, cropper, placeGuide, supersample } from './framing.js';
 
 const $ = selector => document.querySelector(selector);
 const pressed = (el, state) => el.setAttribute('aria-pressed', String(state));
@@ -339,12 +340,37 @@ export function cameraControls() {
   return camera;
 }
 
-function media(canvas, audio) {
+function media(renderer, audio) {
+  const canvas = renderer.canvas;
   const micButton = $('#mic'), recordButton = $('#record');
   const choose = $('#chooseAudio'), input = $('#audioFile'), remove = $('#removeAudio');
   const player = $('#player'), play = $('#play'), seek = $('#seek'), elapsed = $('#elapsed');
   const meter = $('#level'), filename = $('#filename');
-  let stopRecording, timer;
+  let stopRecording, timer, crop = null;
+  // Video frame: shown as a guide in Record mode, applied to the WebM.
+  const stage = $('.stage'), guide = $('#frameGuide');
+  let frame = 'stage';
+  try { if (localStorage.getItem('luna.frame') in frames) frame = localStorage.getItem('luna.frame'); } catch {}
+  const frameButtons = [...document.querySelectorAll('#frame [data-frame]')];
+  const showGuide = () => {
+    const aspect = document.documentElement.dataset.mode === 'record' ? frames[frame] : null;
+    // Luna is framed inside the guide, so the stage shows what gets recorded.
+    renderer.frameAspect = aspect;
+    placeGuide(guide, stage, aspect);
+    guide.lastElementChild.textContent = frame;
+  };
+  const chooseFrame = value => {
+    frame = value;
+    for (const b of frameButtons) b.setAttribute('aria-checked', String(b.dataset.frame === frame));
+    try { localStorage.setItem('luna.frame', frame); } catch {}
+    showGuide();
+  };
+  frameButtons.forEach(b => {
+    b.onclick = () => { if (!stopRecording) chooseFrame(b.dataset.frame); };
+  });
+  chooseFrame(frame);
+  new ResizeObserver(showGuide).observe(stage);
+  new MutationObserver(showGuide).observe(document.documentElement, {attributeFilter:['data-mode']});
   function sources(pending = false) {
     const locked = pending || !!stopRecording;
     micButton.disabled = choose.disabled = input.disabled = remove.disabled = locked;
@@ -394,6 +420,9 @@ function media(canvas, audio) {
     clearInterval(timer);
     label.innerHTML = 'Record WebM<small lang="zh-Hant">錄影</small>';
     stopRecording = null;
+    crop = null;
+    renderer.supersample = 1;
+    for (const b of frameButtons) b.disabled = false;
     sources();
     pressed(recordButton,false);
   }
@@ -404,7 +433,11 @@ function media(canvas, audio) {
       return;
     }
     try {
-      stopRecording = record(canvas,audio.stream,finish,error);
+      const aspect = document.documentElement.dataset.mode === 'record' ? frames[frame] : null;
+      renderer.supersample = supersample(canvas.clientWidth, canvas.clientHeight, devicePixelRatio || 1, aspect);
+      crop = aspect ? cropper(canvas, aspect) : null;
+      stopRecording = record(crop ? crop.canvas : canvas,audio.stream,finish,error);
+      for (const b of frameButtons) b.disabled = true;
       sources();
       pressed(recordButton,true);
       const start = Date.now();
@@ -418,6 +451,7 @@ function media(canvas, audio) {
   window.addEventListener('pagehide',() => disconnect());
   let lastDb, lastAction, lastTime, lastDuration;
   return () => {
+    crop?.copy();
     if (!audio.stream) return;
     const db = Math.round(audio.level*60)-60;
     if (db !== lastDb) {
@@ -465,7 +499,7 @@ export function studio(renderer, animator, springs, audio, timeline, director) {
   const {fit:resetView,zoom} = viewport(renderer, animator, director);
   ui.zoom = zoom;
   ui.camera = cameraControls();
-  const syncAudio = media(renderer.canvas,audio);
+  const syncAudio = media(renderer,audio);
   for (const button of document.querySelectorAll('[data-auto]')) {
     const key = button.dataset.auto;
     pressed(button,auto[key]);

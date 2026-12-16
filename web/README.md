@@ -19,6 +19,7 @@ From this folder, run `python -m http.server 8003` and open [localhost:8003](htt
 - **Grin / 露齒笑** shows a closed-jaw grin with both rows of teeth.
 - **Effects / 特效** (on by default) adds comic marks drawn into the stage, so recordings include them: hearts for Smile, Grin, Wink, Happy talk and Shy, a rising Zzz for Sleepy, a pulsing anger vein for Angry, a sliding sweat drop for Troubled and Sad, and a "!" for Surprised. With the camera on, holding a big smile, closing both eyes for 1.4 s, frowning or a surprised face raise the same marks.
 - **Record WebM** captures the canvas, including any debug overlay. **Stop** downloads a WebM. The browser must support canvas capture and WebM recording.
+- In Record mode, choose the video frame beside **Record WebM**: **Stage** (the canvas as shown), **16:9** (1920×1080) or **9:16** (1080×1920, for Shorts, Reels and Threads). A dashed guide shows the frame, and Luna is framed inside it, so the stage shows exactly what gets recorded. While a cropped clip records, the canvas renders up to four times finer (about 12 megapixels at most) so the crop has the full output resolution. `js/framing.js` holds the crop math; `tests/broadcast.mjs` checks it.
 
 ## Camera face tracking
 

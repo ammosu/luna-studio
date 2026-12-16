@@ -65,3 +65,16 @@ off({code:'Digit1', target:null, preventDefault:() => { prevented = true; }});
 assert.equal(prevented, false);
 
 console.log('broadcast tests passed');
+
+// Recording frames.
+const { cropRect, frames } = await import('../js/framing.js');
+assert.deepEqual(cropRect(1920,1080,null), {x:0,y:0,w:1920,h:1080});
+assert.deepEqual(cropRect(1920,1080,frames['16:9']), {x:0,y:0,w:1920,h:1080});
+assert.deepEqual(cropRect(1920,1080,frames['9:16']), {x:656,y:0,w:608,h:1080});
+assert.deepEqual(cropRect(780,1100,frames['16:9']), {x:0,y:331,w:780,h:438});
+for (const [w,h] of [[1001,777],[333,999],[1440,701]]) for (const aspect of [frames['16:9'],frames['9:16']]) {
+  const r = cropRect(w,h,aspect);
+  assert.ok(r.w % 2 === 0 && r.h % 2 === 0 && r.x >= 0 && r.y >= 0 && r.x+r.w <= w && r.y+r.h <= h, 'even and inside');
+  assert.ok(Math.abs(r.w/r.h - aspect[0]/aspect[1]) < .01, 'keeps the aspect');
+}
+console.log('framing tests passed');
