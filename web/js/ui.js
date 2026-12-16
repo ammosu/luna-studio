@@ -327,6 +327,11 @@ export function cameraControls() {
     clearTimeout(feedback);
     feedback = setTimeout(() => { status.textContent = labels.tracking; },1000);
   };
+  const arms = $('#trackArms');
+  arms.onclick = () => {
+    camera.arms = !camera.arms;
+    pressed(arms,camera.arms);
+  };
   window.addEventListener('pagehide',() => camera.stop());
   return camera;
 }

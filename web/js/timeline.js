@@ -19,7 +19,14 @@ const poseKeys = new Set([...channels.map(([key]) => key),'poses','upperArc','vo
 // blink times and lose both the spring history and the mic's vowel mixture.
 export class Timeline {
   constructor(armSets, springs) {
-    this.poses = new Set(armSets.map(s => s.pose).filter(Boolean));
+    // Live arm tracking can also hold one side of a pose, as name@L.
+    this.sides = new Map();
+    for (const {pose,side} of armSets) {
+      if (!pose) continue;
+      this.sides.set(pose,[...(this.sides.get(pose) ?? []),side]);
+      this.sides.set(pose+'@'+side,[side]);
+    }
+    this.poses = new Set(this.sides.keys());
     this.strands = springs.strands;
     this.frames = [];
     this.mode = 'live';
@@ -159,8 +166,11 @@ export class Timeline {
     if (!object(p) || !Object.keys(p).every(key => poseKeys.has(key)) ||
         !channels.every(([key,min,max]) => within(p[key],min,max))) return false;
     if (!object(p.poses) || !Object.keys(p.poses).every(k => this.poses.has(k))) return false;
-    const arms = Object.values(p.poses);
-    if (!arms.every(weight) || !weight(sum(arms))) return false;
+    const arms = Object.entries(p.poses);
+    if (!arms.every(([,w]) => weight(w))) return false;
+    for (const side of ['L','R']) {
+      if (!weight(sum(arms.filter(([k]) => this.sides.get(k).includes(side)).map(([,w]) => w)))) return false;
+    }
     if ('upperArc' in p && typeof p.upperArc !== 'boolean') return false;
     const f = p.faceWeights;
     if (f !== undefined && !(Array.isArray(f) && f.length === paintedFaces.length &&

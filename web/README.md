@@ -24,9 +24,19 @@ From this folder, run `python -m http.server 8003` and open [localhost:8003](htt
 
 Head angles, gaze, brows and mouth pass through an adaptive filter in the spirit of the One Euro filter: holding still averages landmark noise over a long window, while a real turn raises the cutoff and arrives in about 0.1 s. Head angles ignore the first degree from neutral and gaze ignores small blendshape flicker. Lids stay fast so single blinks read, and close fully at a blink score of 0.5, since many real blinks score only 0.5–0.7. Eye-look scores also drift about 0.03 per degree of head turn; most of that is removed, so looking at the camera with a turned head keeps eye contact instead of pinning the irises in the corner. A wink scores lower than a blink, about 0.47 on the closed eye, so a clear difference between the eyes (more than about 0.2, natural blinks stay within 0.17) closes that eye fully and keeps the other open. Lips drawn back off closed teeth (`mouthUpperUp` with a smile and a nearly closed jaw) switch to the grin drawing. Speech parts the lips more than it drops the jaw, so the lower lip counts toward the opening, and spread lips pick I when nearly closed and E as the jaw drops, alongside A, U and O. These values were checked by feeding stock face videos through the real camera path (see `tools/facetest/`).
 
+### Arms
+
+With **Arms / 手臂** on (the toggle under the preview, on by default), a second worker runs the MediaPipe Pose Landmarker (lite) beside the face worker, on its own core, so the face keeps its detection rate. Each side's shoulder, elbow and wrist pick one of the existing drawings, which fades in like the matching gesture:
+
+- Hand above the shoulder: the raised right hand is the Wave hand, and leaning the forearm out or in sways it. A raised left hand, or both hands, use the Cheer fists.
+- Right hand across the body: the Greet hand on the chest. Hands far out to the side, below the shoulder: Welcome's open palms, per side.
+- Otherwise the arm hangs free: the upper arm's outward lift drives **Left/Right arm** (up to 35°) and the forearm drives the elbow (up to 42°).
+
+A state must hold for 140 ms, and each one has a margin before it is left, so a hand resting on a boundary does not flicker. Arms out of frame or not visible go back to rest. Motion buttons still take over and tracking resumes when they end. There are no finger drawings, so hand shapes (peace, pointing, fists) are not tracked. Recorded motion keeps per-side poses as `name@L` or `name@R`.
+
 The worker loads the model and WebAssembly from `vendor/mediapipe/` on demand and processes one video frame at a time locally. WebM captures the stage canvas, excluding the preview. Motion JSON stores resolved rig values. Replay keeps the camera preview live while the saved pose drives Luna.
 
-Run `node tests/camera.mjs` from this folder for the mock landmarker and camera checks. To check the live mapping, turn toward the right side of the mirrored preview and watch Luna turn right. Close one eye, hold a rounded mouth, play Greet, then try a spoken clip with a silent pause. Step out of frame for a second and return to check the transition to idle and back.
+Run `node tests/camera.mjs` and `node tests/arms.mjs` from this folder for the mock landmarker, camera and arm checks. To check the live mapping, turn toward the right side of the mirrored preview and watch Luna turn right. Close one eye, hold a rounded mouth, play Greet, then try a spoken clip with a silent pause. Step out of frame for a second and return to check the transition to idle and back.
 
 ## Motion recorder
 

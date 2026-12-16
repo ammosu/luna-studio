@@ -82,6 +82,8 @@ canvas.zoomed:active { cursor: grabbing }
 #cameraStatus[data-state=tracking] { color: #98ffdf }
 #neutral { padding: 0 4px; gap: 4px; background: var(--active); width: calc(100% - 10px); height: 30px; margin-bottom: 5px }
 #neutral:hover:enabled { background: #4b4178 }
+#trackArms { padding: 0 4px; gap: 4px; width: calc(100% - 10px); height: 26px; margin-bottom: 4px; color: var(--dim); border-color: #3b3d55 }
+#trackArms[aria-pressed=true] { color: #98ffdf; border-color: #98ffdf66 }
 #loader:not([hidden]) { position: absolute; inset: 0; background: #191a30; display: grid; gap: 16px; place-content: center; justify-items: center; padding: 20px }
 progress { width: min(250px,75vw); height: 8px; accent-color: var(--fill) }
 #notice { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: #432940; color: #ffdae6; border: 1px solid #a56478; border-radius: 10px; padding: 14px; max-width: 90%; z-index: 3 }

@@ -296,6 +296,10 @@ export function fitArm(set, torso, hint) {
   return true;
 }
 
+// Live arm tracking can hold one side of a paired pose, as name@L.
+export const poseWeight = (p,set) => set.pose ?
+  (p.poses?.[set.pose] || 0) + (p.poses?.[set.pose+'@'+set.side] || 0) : 0;
+
 // Raise the collarbone with the gesture, including the original arm on
 // the way up. Keyform dissolves share a single lift on each side.
 export function shoulderRise(sets,p) {
@@ -305,7 +309,7 @@ export function shoulderRise(sets,p) {
     if (!pose) rise[side] += 18*clamp((p['arm'+side] || 0)/armLimits.arm);
     else if (set.sleeve || set.raised) {
       const height = pose==='armsOpen' ? 7 : pose==='armR_chest' ? 10 : 18;
-      rise[side] += height*(p.poses?.[pose] || 0);
+      rise[side] += height*poseWeight(p,set);
     }
   }
   return rise;
@@ -512,7 +516,7 @@ export function moveArms(sets, p, body, lean, debug, depth = 0) {
     set.handoff = null;
     set.turn?.opacity.fill(0);
     set.turning = false;
-    const weight = set.pose ? p.poses?.[set.pose] || 0 : 0;
+    const weight = poseWeight(p,set);
     set.weight = weight;
     if (!weight) continue;
     // Keep a raised elbow up during a change of hand shape.

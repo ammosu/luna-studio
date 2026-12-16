@@ -17,7 +17,8 @@
     };
     // SLOW_MS simulates a slower PC: at most one detection per SLOW_MS.
     const send = Camera.prototype.send;
-    Camera.prototype.send = function (session, now) {
+    Camera.prototype.send = function (session, now, lane = session) {
+      if (lane !== session) return send.call(this, session, now, lane);
       if (window.__slowMs && now - (ft.lastSend ?? -1e9) < window.__slowMs) return;
       ft.lastSend = now;
       return send.call(this, session, now);
@@ -56,10 +57,12 @@
       g.save(); g.beginPath(); g.rect(640, 0, 640, H); g.clip();
       g.drawImage(stage, 640 + (640 - cw * k) / 2, (H - ch * k) / 2, cw * k, ch * k); g.restore();
       const f = ft.last || {};
-      g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(0, H - 54, W, 54);
+      g.fillStyle = 'rgba(0,0,0,.6)'; g.fillRect(0, H - 76, W, 76);
       g.fillStyle = '#fff'; g.font = '17px monospace';
-      g.fillText(`t ${src.currentTime.toFixed(2)}s  ` + [fmt('yawX', f.angleX), fmt('pitchY', f.angleY), fmt('rollZ', f.angleZ), fmt('w', f.weight)].join('  '), 12, H - 32);
-      g.fillText([fmt('eyeL', f.eyeOpenL), fmt('eyeR', f.eyeOpenR), fmt('gazeX', f.eyeBallX), fmt('gazeY', f.eyeBallY), fmt('brow', f.browY), fmt('mouth', f.mouthOpen), fmt('smile', f.smile)].join('  '), 12, H - 10);
+      g.fillText(`t ${src.currentTime.toFixed(2)}s  ` + [fmt('yawX', f.angleX), fmt('pitchY', f.angleY), fmt('rollZ', f.angleZ), fmt('w', f.weight)].join('  '), 12, H - 54);
+      g.fillText([fmt('eyeL', f.eyeOpenL), fmt('eyeR', f.eyeOpenR), fmt('gazeX', f.eyeBallX), fmt('gazeY', f.eyeBallY), fmt('brow', f.browY), fmt('mouth', f.mouthOpen), fmt('smile', f.smile)].join('  '), 12, H - 32);
+      const arm = a => a ? `${a.state.padEnd(6)} arm ${a.arm.toFixed(0)} elbow ${a.elbow.toFixed(0)} tilt ${a.tilt.toFixed(0)}` : '-';
+      g.fillText(`armL ${arm(f.arms?.L)}   armR ${arm(f.arms?.R)}`, 12, H - 10);
       requestAnimationFrame(draw);
     };
     ft.t0 = performance.now();

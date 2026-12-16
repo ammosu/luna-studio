@@ -159,7 +159,13 @@ function fitTurn(base,delta,[negative,positive]) {
 
 const raisedHands = ['armR_elbowOut','armR_peaceOut','armR_ideaOut','armsCheerOut',
   'armR_wave','armR_wave_in','armR_wave_out','armR_peace','armR_point','armsCheer'];
-const raisedWeight = poses => raisedHands.reduce((sum,key)=>sum+(poses[key] || 0),0);
+// Live arm tracking can hold one side of a paired pose, as name@L or name@R.
+// Only the right arm crosses between the chest and a raised hand.
+const raisedWeight = poses => Object.entries(poses).reduce((sum,[key,w]) =>
+  sum+(!key.endsWith('@L') && raisedHands.includes(key.split('@')[0]) ? w : 0),0);
+const armFade = .28;
+// Raised right forearm tilt in degrees to the Wave keyform channels.
+const waveTilt = { elbow:.28, wrist:.12 };
 export const expressionNames = Object.keys(expressions);
 export const motionNames = Object.keys(tracks);
 
@@ -275,6 +281,7 @@ export class Animator {
     this.poses = {};
     this.upperArc = false;
     this.followAngle = {};
+    this.armAngles = {};
     this.pointer = [0, 0];
     this.follow = [0, 0];
     this.idle = new IdleMotion(this.random);
@@ -327,6 +334,47 @@ export class Animator {
     this.duration = Math.max(...Object.values(this.track).map(keys => keys.at(-1)[0]));
     this.start = this.time;
     this.motion = name;
+  }
+  // Choose one painted pose per side, then fade into it like a gesture.
+  // Angles only drive the free arm and the raised hand's wave.
+  armPose(side,state,both) {
+    const cheer = this.gestures.Cheer, wave = this.gestures.Wave;
+    const name = state==='raised' ? (side==='L' || both ? cheer+'@'+side : Array.isArray(wave) ? wave[0][1] : wave) :
+      state==='chest' ? 'armR_chest' : state==='open' ? 'armsOpen@'+side : null;
+    return name && this.available.has(name.split('@')[0]) ? name : null;
+  }
+  trackArms(p,arms,dt) {
+    const targets = {};
+    if (arms) {
+      const both = arms.L.state==='raised' && arms.R.state==='raised';
+      for (const side of ['L','R']) {
+        const name = this.armPose(side,arms[side].state,both);
+        if (name) targets[name] = arms.weight;
+      }
+    }
+    const poses = {};
+    for (const key of new Set([...Object.keys(this.poses),...Object.keys(targets)])) {
+      const from = this.poses[key] || 0, to = targets[key] || 0;
+      const w = from<to ? Math.min(to,from+dt/armFade) : Math.max(to,from-dt/armFade);
+      if (w > 1e-4) poses[key] = w;
+    }
+    this.poses = poses;
+    // Cross from the chest to a raised hand over the elbow, as Greet does.
+    if (poses.armR_chest && raisedWeight(poses)) this.upperArc = !poses['armsOpen@R'];
+    if (!arms) return;
+    const k = 1-Math.exp(-dt/.06);
+    for (const side of ['L','R']) {
+      const a = arms[side], free = a.state==='rest';
+      const wave = side==='R' && a.state==='raised' && !targets[this.gestures.Cheer+'@R'];
+      const target = { arm: free ? a.arm : 0, elbow: free ? a.elbow : wave ? 8-waveTilt.elbow*a.tilt : 0,
+        wrist: wave ? -waveTilt.wrist*a.tilt : 0 };
+      const angles = this.armAngles[side] ??= {...target};
+      for (const key in target) {
+        angles[key] += (target[key]-angles[key])*k;
+        const channel = key+side;
+        p[channel] = key==='wrist' ? p[channel]+angles[key]*arms.weight : mix(p[channel],angles[key],arms.weight);
+      }
+    }
   }
   frame(base, auto, audio, dt, face = null) {
     this.time += dt;
@@ -417,6 +465,7 @@ export class Animator {
       }
       if (elapsed >= this.duration) this.motion = null;
     }
+    if (!this.motion) this.trackArms(p,face?.arms,dt);
     // The rig blends the live brow with the painted curves. Express the
     // lift within the live share, or Surprised and tracking fade twice
     // and the brow dips on its way to Sparkle.

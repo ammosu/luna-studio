@@ -1,4 +1,5 @@
 import { FaceFilter, faceHold } from './tracking.js';
+import { ArmFilter } from './arm-tracking.js';
 
 function release(stream) {
   for (const track of stream.getTracks()) {
@@ -12,6 +13,7 @@ export class Camera {
     this.video = video;
     this.onState = onState;
     this.report = report;
+    this.arms = true;
   }
   state(value) {
     if (this.status === value) return;
@@ -23,6 +25,7 @@ export class Camera {
     if (!session) return;
     this.session = null;
     session.worker?.terminate();
+    session.body?.worker?.terminate();
     if (session.stream) release(session.stream);
     this.video.srcObject = null;
     this.state('off');
@@ -38,7 +41,7 @@ export class Camera {
       this.report('Camera needs localhost or HTTPS and a supported browser · 請使用本機或 HTTPS 及支援的瀏覽器');
       return;
     }
-    const session = this.session = {filter:new FaceFilter(),last:-Infinity};
+    const session = this.session = {filter:new FaceFilter(),arms:new ArmFilter(),last:-Infinity};
     this.state('starting');
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
@@ -74,28 +77,53 @@ export class Camera {
   calibrate() {
     if (this.status === 'tracking') this.session.filter.calibrate();
   }
-  async send(session,now) {
-    session.busy = true;
-    session.last = now;
-    session.time = this.video.currentTime;
+  // The pose model is optional and loads on first use. If it is missing
+  // or fails, the face keeps tracking and the arms stay with the rig.
+  body(session) {
+    const body = session.body = {last:-Infinity};
+    try {
+      body.worker = new Worker(new URL('./arm-worker.js',import.meta.url),{type:'module'});
+    } catch {
+      return;
+    }
+    body.worker.onerror = () => { body.failed = true; };
+    body.worker.onmessage = ({data}) => {
+      if (this.session !== session) return;
+      if (data.failed) body.failed = true;
+      else if (data.ready) body.ready = true;
+      else {
+        body.busy = false;
+        session.arms.accept(data.arms,data.now);
+      }
+    };
+  }
+  async send(session,now,lane = session) {
+    lane.busy = true;
+    lane.last = now;
+    lane.time = this.video.currentTime;
     let frame;
     try {
       frame = await createImageBitmap(this.video);
       if (this.session !== session) return frame.close();
-      session.worker.postMessage({frame,now},[frame]);
+      lane.worker.postMessage({frame,now},[frame]);
     } catch {
       frame?.close();
-      this.fail(session,'Could not read camera frame · 無法讀取鏡頭畫面');
+      if (lane === session) this.fail(session,'Could not read camera frame · 無法讀取鏡頭畫面');
+      else lane.failed = true;
     }
   }
   sample(now,dt) {
     const s = this.session;
     if (!s?.ready) return null;
     // Never queue work behind an inference. Skip duplicated video frames.
-    if (!s.busy && now-s.last >= 32 && this.video.readyState >= 2 && this.video.currentTime !== s.time) {
-      this.send(s,now);
-    }
+    const fresh = lane => !lane.busy && now-lane.last >= 32 && this.video.readyState >= 2 &&
+      this.video.currentTime !== lane.time;
+    if (fresh(s)) this.send(s,now);
+    if (this.arms && !s.body) this.body(s);
+    if (this.arms && s.body.ready && !s.body.failed && fresh(s.body)) this.send(s,now,s.body);
     this.state(now-s.filter.lastSeen < faceHold ? 'tracking' : 'searching');
-    return s.filter.sample(now,dt);
+    const face = s.filter.sample(now,dt);
+    const arms = this.arms && face && s.arms.sample(now);
+    return arms ? {...face,arms} : face;
   }
 }
