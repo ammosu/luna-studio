@@ -13,7 +13,7 @@ if [[ $arg == @* ]]; then END=${arg#@}; else END=$(( $(date +%s) + arg*60 )); fi
 echo "loop ends at $(date -d @$END +%H:%M) (@$END)"
 mkdir -p logs
 i=0; fails=0
-tests() { (cd web && for t in rig camera controls director idle lipsync png snap timeline; do node tests/$t.mjs >/dev/null 2>&1 || { echo "FAIL $t"; return 1; }; done); }
+tests() { (cd web && for t in rig camera arms broadcast controls director effects idle lipsync png snap timeline; do node tests/$t.mjs >/dev/null 2>&1 || { echo "FAIL $t"; return 1; }; done); }
 while :; do
   left=$(( END - $(date +%s) ))
   [ -f STOP ] && { echo "STOP file found, ending"; break; }
@@ -30,7 +30,7 @@ Read ROADMAP.md (the backlog, current priorities and rules), the last entries of
 Attached are fresh headless snapshots of the current build: contact sheets of expressions, motions over time and parameter extremes, plus the neutral pose. The snapshot log is logs/snap_$ts.log. You may run tools/snap.py yourself or write your own close-up renders with the same Playwright setup to inspect transitions frame by frame.
 1) Look at the snapshots critically, as an expert Live2D rigger would. List concrete visual problems.
 2) If ART_REQUESTS.md has a delivered request that is not integrated yet, integrate it first. Otherwise pick the single most valuable thing to do now from the current priorities in ROADMAP.md, or fix the worst visual problem you saw.
-3) Implement it well in web/. Keep every test passing: run all nine files in web/tests (rig, camera, controls, director, idle, lipsync, png, snap, timeline) with node, and node --check on changed files. Add tests.
+3) Implement it well in web/. Keep every test passing: run all twelve files in web/tests (rig, camera, arms, broadcast, controls, director, effects, idle, lipsync, png, snap, timeline) with node, and node --check on changed files. Add tests.
 4) If the best improvement needs artwork that code cannot make, do not fake it: append a request to ART_REQUESTS.md following its format, then continue with other work. Never wait for art.
 5) Update ROADMAP.md statuses and notes, and append a REVIEW.md entry for this iteration: what you saw, what you changed, what still looks off, and what you recommend next.
 Do not modify existing files in web/assets/ or existing manifest.json entries (appending new manifest entries is allowed). Do not run git commands; the loop commits for you."

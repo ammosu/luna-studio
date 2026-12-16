@@ -3,9 +3,19 @@
 Goal: a web Live2D-style avatar from one illustration that feels as alive and polished as a hand-rigged Live2D model, comparable to the NoLang "Nemu Studio" demo.
 Status marks: `[ ]` todo, `[~]` in progress or partial, `[x]` done, `[art]` blocked on new artwork (made by the human-side pipeline with Nano Banana 3; do not fake it).
 
-## Current priorities (set by the project lead 2026-12-15 21:00, user feedback)
-The shoulder-seam and portrait-framing round (16:45 to 18:14, 00b76d1..b9cac12) is done and pushed. Keep it all.
-One item this round.
+## Current priorities (set by the project lead 2026-12-16 20:30, user request)
+The user asked for a free two-hour polish run: "wherever you are not satisfied in this project, keep updating and adjusting it". Choose the work yourself, one focused improvement per iteration, and always fix the worst thing you can see first. Keep everything from earlier rounds, including the new UI (modes, inspector, phone tabs, OBS mode, recording frame).
+
+Known issues to consider (ordered by user impact):
+1. **Look around: back hair on the right "runs out" (user report).** In a 9:16 recording at 125% zoom with Surprised, the user saw the right-side back hair leave its place around 1.0–2.0 s into Look around (the head sweeps from -10.8° to +12° in about 0.7 s). The lead could not pin it down yet: held yaw angles from -11° to +11° look correct after the springs settle, and halving the back-hair spring drive (head speed coupling 2.2 → 1.1 px/deg) did not visibly change the frames. Render Look around frame by frame at 60 fps (close-ups of both sides of the head, hair_back_R / hair_back_L / hair_back_center / braid / ribbon) and compare each frame with a static render at the same angleX/angleY. Find any layer that separates, overshoots the shoulder line, shows sky between strands, or lags in a way a real hanging lock would not. Fix the cause and add a test.
+2. **Bow:** the chin grazes the brooch. **Bounce:** the knees barely bend. **Centered +12° downward look** reads as Sleepy. (Noted repeatedly in REVIEW.md.)
+3. **Wave cuff:** compressed lace just before 184 ms; Wave's fingers separate abruptly at 202 ms.
+4. Anything else you see in the snapshots that a Live2D rigger would reject: seams, ghosting, popping, hair or cloth tearing, layer order, unnatural timing.
+5. UI polish is allowed if you find real usability problems (check web/README.md Controls), but rig quality comes first. Do not remove features.
+
+Constraints for this round: never modify existing files in web/assets/ or existing manifest entries; keep all twelve test files in web/tests passing; do not touch src/ or parts/.
+
+### Previous round (done 2026-12-15)
 
 ### 1. Wave: the raised upper arm reads wrong (user: "when waving, the upper arm position looks strange")
 - [x] Iteration 1 (20:53 snapshots) integrated ART-15. Compare the [five crops](web/_review/elbow-2053/compare.webp), [slow playback](web/_review/elbow-2053/paired.webp), [interruptions](web/_review/elbow-2053/switch.webp) and [390 × 844 stage](web/_review/elbow-2053/phone.webp). The fingertip sweeps 248.1 source px around a stationary elbow. Confirm the quick cuff change at 183–184 ms in Chromium.
