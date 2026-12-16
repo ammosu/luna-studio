@@ -9,7 +9,12 @@
   <link rel="stylesheet" href="css/style.css">
   <!-- Before the first paint, so an OBS browser source never flashes the studio. -->
   <script>{ const obs = new URLSearchParams(location.search).get('obs');
-    if (obs !== null && !['0','false','off'].includes(obs)) document.documentElement.classList.add('obs'); }</script>
+    if (obs !== null && !['0','false','off'].includes(obs)) document.documentElement.classList.add('obs');
+    // Parameters start folded on laptops, so the stage keeps its width.
+    let mode = 'preview', inspector = innerWidth >= 1500 || innerWidth <= 940 ? 'open' : 'closed';
+    try { mode = localStorage.getItem('luna.mode') || mode; inspector = localStorage.getItem('luna.inspector') || inspector; } catch {}
+    document.documentElement.dataset.mode = ['preview','record','stream'].includes(mode) ? mode : 'preview';
+    document.documentElement.dataset.inspector = inspector === 'closed' ? 'closed' : 'open'; }</script>
   <script type="module" src="js/main.js"></script>
 </head>
 <body>
@@ -22,18 +27,44 @@
       </svg>
       Luna Studio
     </h1>
-    <div id="timeline" role="group" aria-label="Motion recorder · 動作錄製" inert>
-      <button id="capture" aria-pressed="false" title="Record avatar motion without sound · 錄製動作，不含聲音"><span class="keyframe"></span><span>Record motion</span></button>
-      <span id="motionTime">0:00.0</span>
-      <button id="replay" data-icon="play" disabled><span>Replay</span></button>
-      <button id="exportMotion" data-icon="save" title="Export motion JSON · 匯出動作" aria-label="Export motion JSON · 匯出動作" disabled><span>Export JSON<small lang="zh-Hant">匯出動作</small></span></button>
-      <button id="importMotion" data-icon="open" title="Import motion JSON · 匯入動作" aria-label="Import motion JSON · 匯入動作"><span>Import JSON<small lang="zh-Hant">匯入動作</small></span></button>
-      <input id="motionFile" type="file" accept=".json,application/json" hidden>
+    <div id="modes" role="radiogroup" aria-label="Mode · 模式">
+      <button data-mode="preview" data-icon="play" role="radio" aria-checked="true" title="Try expressions, motions and inputs · 試玩表情、動作與輸入"><span>Preview<small lang="zh-Hant">預覽</small></span></button>
+      <button data-mode="record" data-icon="record" role="radio" aria-checked="false" title="Record motion and WebM clips · 錄製動作與影片"><span>Record<small lang="zh-Hant">錄製</small></span></button>
+      <button data-mode="stream" data-icon="broadcast" role="radio" aria-checked="false" title="Control deck for a live stream · 直播控制台"><span>Stream<small lang="zh-Hant">直播</small></span></button>
     </div>
     <button id="reset" data-icon="reset"><span>Reset<small lang="zh-Hant">重設</small></span></button>
-    <button id="record" aria-pressed="false"><span class="dot"></span><span>Record WebM<small lang="zh-Hant">錄影</small></span></button>
   </header>
   <main inert>
+    <aside id="inputs" aria-label="Inputs · 輸入來源">
+      <h2>Inputs <small lang="zh-Hant">輸入來源</small></h2>
+      <section class="source" id="cameraCard">
+        <button data-icon="camera" id="camera" aria-pressed="false" aria-controls="cameraPanel" title="Local face tracking · 本機臉部追蹤"><span>Camera<small lang="zh-Hant">鏡頭</small></span><i class="light" aria-hidden="true"></i></button>
+        <div id="cameraPanel" hidden>
+          <video id="preview" muted playsinline aria-label="Mirrored camera preview · 鏡像預覽"></video>
+          <button id="cameraOff" data-icon="remove" aria-label="Turn camera off · 關閉鏡頭" title="Turn camera off · 關閉鏡頭"></button>
+          <span id="cameraStatus" role="status"></span>
+          <div class="row">
+            <button id="trackArms" aria-pressed="true" title="Follow raised, open and folded arms · 手臂追蹤">Arms <small lang="zh-Hant">手臂</small></button>
+            <button id="neutral" disabled title="Face forward and relax · 面向前方並放鬆">Reset neutral <small lang="zh-Hant">校正</small></button>
+          </div>
+        </div>
+      </section>
+      <section class="source">
+        <button data-icon="mic" id="mic" aria-pressed="false" title="Microphone lip-sync · 麥克風對嘴"><span>Mic<small lang="zh-Hant">麥克風</small></span><i class="light" aria-hidden="true"></i></button>
+        <div id="level" role="meter" aria-label="Audio level in dBFS" aria-valuemin="-60" aria-valuemax="0" aria-valuenow="-60" hidden></div>
+      </section>
+      <section class="source">
+        <button data-icon="audio" id="chooseAudio" title="Choose a local file for lip-sync · 選擇音檔對嘴" aria-controls="player"><span>Audio file<small lang="zh-Hant">音檔</small></span></button>
+        <input type="file" id="audioFile" accept="audio/*" hidden>
+        <div id="player" role="group" aria-label="Audio playback" hidden>
+          <span id="filename" role="status"></span>
+          <button id="play" data-icon="play" aria-label="Play · 播放" title="Play · 播放"></button>
+          <input type="range" id="seek" aria-label="Playback position · 播放位置" min="0" max="1" step="0.01" value="0">
+          <button id="removeAudio" data-icon="remove" aria-label="Remove audio file · 移除音檔" title="Remove audio file · 移除音檔"></button>
+          <span id="elapsed"></span>
+        </div>
+      </section>
+    </aside>
     <section class="workspace" aria-label="Avatar studio">
       <div class="stage">
         <canvas id="stage" aria-label="Luna avatar preview"></canvas>
@@ -49,13 +80,6 @@
           <button id="zoom" title="Reset to portrait · 重設為半身取景">100%</button>
           <button id="in" data-icon="plus" aria-label="Zoom in · 放大"></button>
         </div>
-        <div id="cameraPanel" hidden>
-          <video id="preview" muted playsinline aria-label="Mirrored camera preview · 鏡像預覽"></video>
-          <button id="cameraOff" data-icon="remove" aria-label="Turn camera off · 關閉鏡頭" title="Turn camera off · 關閉鏡頭"></button>
-          <span id="cameraStatus" role="status"></span>
-          <button id="trackArms" aria-pressed="true" title="Follow raised, open and folded arms · 手臂追蹤">Arms <small lang="zh-Hant">手臂</small></button>
-          <button id="neutral" disabled title="Face forward and relax · 面向前方並放鬆">Reset neutral <small lang="zh-Hant">校正</small></button>
-        </div>
         <div id="keys" role="dialog" aria-label="Keyboard shortcuts · 快捷鍵" hidden>
           <h2>Shortcuts <small lang="zh-Hant">快捷鍵</small></h2>
           <button data-icon="remove" aria-label="Close · 關閉" title="Close · 關閉 (Esc)"></button>
@@ -64,41 +88,49 @@
         <div id="hint" role="status" hidden>OBS view · Esc to leave <small lang="zh-Hant">按 Esc 離開直播畫面</small></div>
         <div id="loader" role="status"><span>Loading Luna…</span><progress max="43" value="0"></progress></div>
       </div>
-      <div class="toggles" role="group" aria-label="Automatic animation and lip-sync">
-        <button data-icon="blink" data-auto="blink"><span>Auto-blink<small lang="zh-Hant">自動眨眼</small></span></button>
-        <button data-icon="breath" data-auto="breath"><span>Breathing<small lang="zh-Hant">呼吸</small></span></button>
-        <button data-icon="idle" data-auto="idle"><span>Idle sway<small lang="zh-Hant">自然擺動</small></span></button>
-        <button data-icon="follow" data-auto="follow"><span>Mouse follow<small lang="zh-Hant">跟隨滑鼠</small></span></button>
-        <button data-icon="film" data-auto="cinema" title="Push in on expressions and frame motions · 表情特寫與動作取景"><span>Cinematic<small lang="zh-Hant">運鏡</small></span></button>
-        <button data-icon="heart" data-auto="effects" title="Hearts, Zzz and other marks for expressions · 表情特效（愛心、zzz、生氣符號）"><span>Effects<small lang="zh-Hant">特效</small></span></button>
-        <label class="backdrop" data-icon="image" title="Background · 背景">
-          <select id="backdrop" aria-label="Background · 背景">
-            <option value="sky">Starry sky · 星空</option>
-            <option value="library">Library · 月光圖書館</option>
-            <option value="observatory">Observatory · 天文台</option>
-            <option value="garden">Garden · 星光花園</option>
-            <option value="room">Room · 直播房間</option>
-            <option value="rooftop">Rooftop · 夜空屋頂</option>
-            <option value="green">Green screen · 綠幕</option>
-            <option value="transparent">Transparent · 透明</option>
-            <option value="custom">Upload image… · 上傳圖片</option>
-          </select>
-          <input type="file" id="backdropFile" accept="image/*" hidden>
-        </label>
-        <button data-icon="show" id="autoShow" aria-pressed="false" title="Play random motions and expressions · 自動隨機表演"><span>Auto show<small lang="zh-Hant">自動表演</small></span></button>
-        <button data-icon="camera" id="camera" aria-pressed="false" aria-controls="cameraPanel" title="Local face tracking · 本機臉部追蹤"><span>Camera<small lang="zh-Hant">鏡頭</small></span></button>
-        <div class="sources">
-          <button data-icon="mic" id="mic" aria-pressed="false" title="Microphone lip-sync · 麥克風對嘴"><span>Mic<small lang="zh-Hant">麥克風</small></span></button>
-          <button data-icon="audio" id="chooseAudio" title="Choose a local file for lip-sync · 選擇音檔對嘴" aria-controls="player"><span>Audio file<small lang="zh-Hant">音檔</small></span></button>
-          <input type="file" id="audioFile" accept="audio/*" hidden>
-          <div id="level" role="meter" aria-label="Audio level in dBFS" aria-valuemin="-60" aria-valuemax="0" aria-valuenow="-60" hidden></div>
+      <div class="bar">
+        <details class="menu" id="animation" data-modes="preview record stream">
+          <summary data-icon="idle"><span>Animation<small lang="zh-Hant">動畫</small></span><b id="animationCount"></b></summary>
+          <div class="group" role="group" aria-label="Animation · 動畫">
+          <button data-icon="blink" data-auto="blink" title="Auto-blink · 自動眨眼"><span>Blink<small lang="zh-Hant">眨眼</small></span></button>
+          <button data-icon="breath" data-auto="breath" title="Breathing · 呼吸"><span>Breath<small lang="zh-Hant">呼吸</small></span></button>
+          <button data-icon="idle" data-auto="idle" title="Idle sway · 自然擺動"><span>Sway<small lang="zh-Hant">擺動</small></span></button>
+          <button data-icon="follow" data-auto="follow" title="Mouse follow · 跟隨滑鼠"><span>Follow<small lang="zh-Hant">跟隨滑鼠</small></span></button>
+          <button data-icon="film" data-auto="cinema" title="Push in on expressions and frame motions · 表情特寫與動作取景"><span>Cinematic<small lang="zh-Hant">運鏡</small></span></button>
+          <button data-icon="heart" data-auto="effects" title="Hearts, Zzz and other marks for expressions · 表情特效（愛心、zzz、生氣符號）"><span>Effects<small lang="zh-Hant">特效</small></span></button>
+          </div>
+        </details>
+        <div id="timeline" class="group" data-modes="record" role="group" aria-label="Motion recorder · 動作錄製" inert>
+          <span class="label">Motion<small lang="zh-Hant">動作錄製</small></span>
+          <button id="capture" aria-pressed="false" title="Record avatar motion without sound · 錄製動作，不含聲音"><span class="keyframe"></span><span>Record motion</span></button>
+          <span id="motionTime">0:00.0</span>
+          <button id="replay" data-icon="play" disabled><span>Replay</span></button>
+          <button id="exportMotion" data-icon="save" title="Export motion JSON · 匯出動作"><span>Export<small lang="zh-Hant">匯出 JSON</small></span></button>
+          <button id="importMotion" data-icon="open" title="Import motion JSON · 匯入動作"><span>Import<small lang="zh-Hant">匯入 JSON</small></span></button>
+          <input id="motionFile" type="file" accept=".json,application/json" hidden>
         </div>
-        <div id="player" role="group" aria-label="Audio playback" hidden>
-          <button id="play" data-icon="play" aria-label="Play · 播放" title="Play · 播放"></button>
-          <span id="filename" role="status"></span>
-          <input type="range" id="seek" aria-label="Playback position · 播放位置" min="0" max="1" step="0.01" value="0">
-          <span id="elapsed"></span>
-          <button id="removeAudio" data-icon="remove" aria-label="Remove audio file · 移除音檔" title="Remove audio file · 移除音檔"></button>
+        <div class="group" data-modes="record" role="group" aria-label="Video · 影片">
+          <span class="label">Video<small lang="zh-Hant">影片</small></span>
+          <button id="record" aria-pressed="false"><span class="dot"></span><span>Record WebM<small lang="zh-Hant">錄影</small></span></button>
+        </div>
+        <div class="group" data-modes="preview record stream" role="group" aria-label="Scene · 場景">
+          <span class="label">Scene<small lang="zh-Hant">場景</small></span>
+          <label class="backdrop" data-icon="image" title="Background · 背景">
+            <select id="backdrop" aria-label="Background · 背景">
+              <option value="sky">Starry sky · 星空</option>
+              <option value="library">Library · 月光圖書館</option>
+              <option value="observatory">Observatory · 天文台</option>
+              <option value="garden">Garden · 星光花園</option>
+              <option value="room">Room · 直播房間</option>
+              <option value="rooftop">Rooftop · 夜空屋頂</option>
+              <option value="green">Green screen · 綠幕</option>
+              <option value="transparent">Transparent · 透明</option>
+              <option value="custom">Upload image… · 上傳圖片</option>
+            </select>
+            <input type="file" id="backdropFile" accept="image/*" hidden>
+          </label>
+          <button data-icon="show" id="autoShow" aria-pressed="false" title="Play random motions and expressions · 自動隨機表演 (A)"><span>Auto show<small lang="zh-Hant">自動表演</small></span></button>
+          <button data-icon="broadcast" id="goLive" data-modes="stream" title="OBS view: Luna only, transparent background · 直播畫面 (V)"><span>OBS view<small lang="zh-Hant">直播畫面</small></span></button>
         </div>
       </div>
       <div class="presets">
@@ -106,8 +138,10 @@
         <section id="motions"><h2>Motions <small lang="zh-Hant">動作</small></h2></section>
       </div>
     </section>
-    <aside aria-label="Parameters">
-      <h2 data-icon="parameters">Parameters <small lang="zh-Hant">參數</small></h2>
+    <aside id="inspector" aria-label="Parameters">
+      <h2 data-icon="parameters">Parameters <small lang="zh-Hant">參數</small>
+        <button id="collapse" data-icon="sideClose" aria-expanded="true" aria-controls="inspector" aria-label="Hide parameters · 收合參數" title="Hide parameters · 收合參數"></button>
+      </h2>
       <nav role="tablist" aria-label="Parameter groups"></nav>
       <div id="sliders" role="tabpanel"></div>
       <footer data-icon="info"><span>Double-click a pad or slider to reset<small lang="zh-Hant">按兩下控制板或滑桿即可重設</small></span></footer>

@@ -18,7 +18,7 @@ A Live2D-style web avatar built from a single illustration. WebGL 2, plain ES mo
 - 麥克風與音檔對嘴、鏡頭臉部與手臂追蹤（MediaPipe，全部在本機執行）
 - 動作錄製與 JSON 匯出匯入、WebM 錄影
 - OBS 直播模式（透明背景、隱藏介面、網址參數）與快捷鍵
-- 中英雙語介面，支援手機版面
+- 預覽／錄製／直播三種模式的介面，中英雙語，支援手機版面
 
 ## 線上試玩 Live demo
 

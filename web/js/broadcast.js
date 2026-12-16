@@ -95,6 +95,8 @@ export function broadcast(ui, options = urlOptions()) {
       if (!keys[i]) return;
       button.title = `${button.getAttribute('aria-label')} (${keyText(keys[i])})`;
       button.setAttribute('aria-keyshortcuts',keyText(keys[i]));
+      // Drawn by CSS, so the button text stays the preset name for snap.py.
+      button.dataset.key = keyText(keys[i]);
     });
   }
   const panel = $('#keys');
@@ -120,6 +122,7 @@ export function broadcast(ui, options = urlOptions()) {
     if (!hint.hidden) hintTimer = setTimeout(() => { hint.hidden = true; },2500);
   };
   $('#obsView').onclick = () => view();
+  $('#goLive').onclick = () => view(true);
   const onKey = hotkeys({
     expression: i => nth('#expressions button',i),
     motion: i => nth('#motions button',i),

@@ -4,6 +4,10 @@ From this folder, run `python -m http.server 8003` and open [localhost:8003](htt
 
 ## Controls
 
+- The header switches between three modes, remembered between visits. **Preview / 預覽** shows the expressions, motions and the animation menu. **Record / 錄製** adds the motion recorder and **Record WebM**. **Stream / 直播** turns the presets into a control deck beside the stage and adds **OBS view**. Arrow keys move between modes.
+- The left rail holds the inputs: **Camera**, **Mic** and **Audio file**, each with a status light (green on, amber while the camera looks for a face). The camera card shows the mirrored preview, **Arms** and **Reset neutral**.
+- **Animation / 動畫** opens a menu of the six automatic switches; its badge counts the ones that are on. **Parameters / 參數** folds to a thin tab (the button beside its title, or click the tab). It starts folded on screens narrower than 1500 px.
+- Each expression and motion shows its shortcut key in the corner. See [Shortcuts](#shortcuts).
 - Choose an expression to hold it. **Normal / 自然** returns to the manual pose. Motions play once over that pose. The thirteen portraits render once at startup with automatic animation off. A gold waveform marks **Happy talk / 開心說話**.
 - **Angry / 生氣**, **Shy / 害羞**, **Sad / 難過**, **Troubled / 困擾**, **Smug / 得意** and **Sparkle / 閃亮** use painted eyes and brows. Their gaze and brow height are fixed within the drawing. Head turns, individual lid controls and auto-blink still work. During speech, the live mouth replaces the painted lips, including a closed mouth during rests. Pausing restores the expression. Greet and Welcome temporarily blend to their own smiles.
 - In **Face & gaze / 臉部與視線**, drag **Face direction / 臉部朝向** to turn and tilt the head or **Gaze / 視線** to aim the eyes. Right and down are positive. The pads and sliders show the same manual values before animation. Double-click a pad to center both axes or a slider to reset just that value.
@@ -507,7 +511,7 @@ The choice of a built-in background is remembered in `localStorage`, except in t
 
 ## Streaming with OBS
 
-The broadcast icon (or **V**) switches to the OBS view: the whole window is the stage, the interface is hidden, and the backdrop turns transparent. **Esc** or **V** returns to the studio. Nothing about the stage changes, so tracking, lip-sync and every shortcut keep working.
+The broadcast icon, **OBS view** in Stream mode, or **V** switches to the OBS view: the whole window is the stage, the interface is hidden, and the backdrop turns transparent. **Esc** or **V** returns to the studio. Nothing about the stage changes, so tracking, lip-sync and every shortcut keep working.
 
 URL options set up a visit without clicks. None of them are remembered.
 

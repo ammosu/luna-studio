@@ -6,6 +6,7 @@ import { connectPad, label, portraitPoses, zh } from './controls.js';
 import { Camera } from './camera.js';
 import { stageView } from './renderer.js';
 import { broadcast, urlOptions } from './broadcast.js';
+import { layout } from './layout.js';
 
 const $ = selector => document.querySelector(selector);
 const pressed = (el, state) => el.setAttribute('aria-pressed', String(state));
@@ -223,7 +224,7 @@ export function viewport(renderer, animator, director) {
     pressed(expandButton,on);
     expandButton.innerHTML = icon(on ? 'collapse' : 'expand');
     expandButton.ariaLabel = expandButton.title = on ? 'Exit expanded stage · 收合舞台' : 'Expand stage · 展開舞台';
-    for (const el of document.querySelectorAll('header,aside,.toggles,.presets')) el.inert = on;
+    for (const el of document.querySelectorAll('header,aside,.bar,.presets')) el.inert = on;
   }
   $('#expand').onclick = () => expand(!document.body.classList.contains('expanded'));
   document.addEventListener('keydown',e => { if (e.key === 'Escape') expand(false); });
@@ -267,7 +268,7 @@ export function motionControls(timeline) {
     load.disabled = file.disabled = loading || mode !== 'live';
     status.dataset.mode = mode;
     status.lastElementChild.textContent = playing ? 'Replay · 重播' : recording ? 'Recording motion · 錄製中' : 'Live · 即時';
-    for (const el of document.querySelectorAll('[data-auto], .presets button, aside button, aside input')) {
+    for (const el of document.querySelectorAll('[data-auto], .presets button, #inspector nav button, #sliders button, #sliders input')) {
       el.disabled = playing;
     }
   }
@@ -315,6 +316,7 @@ export function cameraControls() {
     panel.hidden = state === 'off';
     status.textContent = labels[state] || '';
     status.dataset.state = state;
+    $('#cameraCard').dataset.state = state;
     neutral.disabled = state !== 'tracking';
   },error);
   button.onclick = () => camera.session ? camera.stop() : camera.start();
@@ -547,6 +549,7 @@ export function studio(renderer, animator, springs, audio, timeline, director) {
     resetView();
     refresh();
   };
+  layout();
   broadcast(ui);
   return ui;
 }
