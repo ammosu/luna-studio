@@ -1087,25 +1087,25 @@ function checkArt16() {
 }
 checkArt16();
 
-// ART-17 crosses from the resting sleeve to the raised one. Check the
-// actual hand in the compositor, including the reverse cut on release.
+// ART-17 crosses from the resting sleeve to the raised one. Only Wave
+// continues into ART-18. Check the compositor on entry and release.
 function checkRaisedHandTurns() {
   const turns = rig.layers.filter(l=>l.turnFor);
-  assert.equal(turns.length,3);
+  assert.equal(turns.length,4);
   let worst = 1, least = Infinity;
   for (const name of ['Wave','Peace','Idea','Cheer']) {
     const actor = new Animator(rig.armSets);
     actor.play(name);
     const end = Math.round(actor.duration*1000);
     const start = name==='Cheer' ? 137 : 145;
-    const times = [start-1,start,150,165,180,183,184,190,201,202,240];
+    const times = [start-1,start,150,165,180,183,184,188,189,190,201,202,207,208,240];
     const last = {};
     for (const ms of [...times,...times.map(t=>end-t).reverse()]) {
       const p = actor.frame(defaults,manual,null,ms/1000-actor.time);
       rig.update(p,{});
       const draws = traceDraw(rig,p);
       const dt = Math.min(ms,end-ms);
-      const active = dt>=start && dt<202;
+      const active = dt>=start && dt<(name==='Wave' ? 208 : 202);
       const sides = name==='Cheer' ? ['L','R'] : ['R'];
       assert.equal(turns.filter(l=>l.opacity[0]).length,active ? sides.length : 0);
       for (const side of sides) {
@@ -1115,7 +1115,9 @@ function checkRaisedHandTurns() {
         assert.equal(Boolean(hand.turnFor),active);
         assert.equal(draws.filter(l=>l===hand).length,1);
         if (!active) continue;
-        assert.equal(hand.name,name==='Cheer' ? 'arm'+side+'_looseFist' : 'armR_palmTurn');
+        const expected = name==='Cheer' ? 'arm'+side+'_looseFist' :
+          name==='Wave' && dt>=189 ? 'armR_preSpread' : 'armR_palmTurn';
+        assert.equal(hand.name,expected);
         assert.equal(set.handVertices,hand.handVertices);
         assert.ok(hand.handVertices.length>0);
         checkTriangles(hand,name,ms);
@@ -1160,9 +1162,60 @@ function checkRaisedHandTurns() {
     assert.ok(sets.every(s=>!s.layers[2].turnFor));
   }
   rig.update(neutral,{});
-  console.log('ART-17 minimum shared wrist pixels '+least+', cuff switch IoU '+worst.toFixed(3));
+  console.log('ART-17/18 minimum shared wrist pixels '+least+', cuff switch IoU '+worst.toFixed(3));
 }
 checkRaisedHandTurns();
+
+// Seek out of order, as replay and a change of tracked arm can both
+// skip the first turn. A hidden hand must not survive either switch.
+function checkPreSpread() {
+  const wave = 'armR_elbowOut';
+  const hand = layers.armR_preSpread;
+  const saved = {...neutral,poses:{[wave]:.92},armR:35,elbowR:42,wristR:-18};
+  rig.update(saved,{});
+  const mesh = hand.data.slice();
+  for (const wristR of [-18,18]) {
+    for (const w of [.95,.94999,.92,.88,.87999,.84,1]) {
+      const p = {...saved,wristR,poses:{[wave+'@R']:w}};
+      rig.update(p,{});
+      const active = w>=.88 && w<.95;
+      assert.equal(!!hand.opacity[0],active);
+      const {layers:[,fore,palm]} = rig.visibleArms.R.at(-1);
+      assert.equal(palm===hand,active);
+      checkTriangles(palm,wave,w);
+      if (active) {
+        for (const y of [656,672,680]) for (const x of [1456,1488,1504]) {
+          const [u,v] = projected(fore,x,y), [a,b] = projected(palm,x,y);
+          assert.ok(Math.hypot(u-a,v-b)<.1,'ART-18 wrist seam');
+        }
+      }
+    }
+  }
+  rig.update({...neutral,poses:{[wave]:.42,armR_peaceOut:.5}},{});
+  assert.equal(hand.opacity[0],0);
+  assert.equal(rig.visibleArms.R.at(-1).layers[2],layers.armR_palmTurn);
+  rig.update(JSON.parse(JSON.stringify(saved)),{});
+  assert.deepEqual(hand.data,mesh);
+
+  // ART-18 alone cannot replace ART-17. Conversely, without ART-18,
+  // the thumb-side hand should still give way to the fan at 93%.
+  for (const missing of ['armR_palmTurn','armR_preSpread']) {
+    const model = new Rig(manifest);
+    for (const l of model.layers) {
+      if (l.name!==missing && (l.group==='arm' || l.name==='torso')) l.pixels = pixels(l);
+    }
+    model.fitArms();
+    for (const w of [.92,.94]) {
+      model.update({...saved,poses:{[wave]:w}},{});
+      const palm = model.visibleArms.R.at(-1).layers[2];
+      const turn = missing==='armR_preSpread' && w<.93;
+      assert.equal(palm.name,turn ? 'armR_palmTurn' : 'armR_elbowOut_hand');
+      assert.ok(!model.byName.armR_preSpread.opacity[0]);
+    }
+  }
+  rig.update(neutral,{});
+}
+checkPreSpread();
 
 // Measure the two cuts before blending. Registering the stone alone
 // still lets a sheared flounce pop out beside it on the next frame.
@@ -1186,7 +1239,8 @@ function checkWaveCuff() {
     actor.play(name);
     const end = Math.round(actor.duration*1000);
     const times = [178,180,183,184,187,190];
-    if (name==='Wave') times.push(201,202,210,220,230,240);
+    if (name==='Wave') times.push(188,189,201,202,207,208,210,220,230,240);
+    times.sort((a,b)=>a-b);
     let last;
     for (const ms of [...times,...times.map(t=>end-t).reverse()]) {
       const dt = Math.min(ms,end-ms);
@@ -1213,9 +1267,9 @@ function checkWaveCuff() {
         near(base.sleeveWeight+raised.sleeveWeight,1);
         assert.ok(raised.weight>.1 && raised.weight<.9);
         if (dt===178 || dt===190) assert.equal(raised.sleeveWeight,Number(dt===190));
-        continue;
+        if (dt!==188 && dt!==189) continue;
       }
-      const hand = sets[0].layers[2];
+      const hand = sets.find(s=>!s.handoff || s.handoff[3]).layers[2];
       checkTriangles(hand,name,ms);
       const w=540, mask=silhouette(hand,1120,245,w,w);
       let x=0,y=0,n=0,left=w,right=0;
@@ -1224,10 +1278,15 @@ function checkWaveCuff() {
         x+=col; y+=Math.floor(i/w); n++;
         left=Math.min(left,col); right=Math.max(right,col);
       }
-      if (dt===201 || dt===202) {
+      if ([188,189,201,202,207,208].includes(dt)) {
         if (last) {
-          palm = Math.min(palm,overlap(mask,last.mask));
-          assert.ok(Math.hypot(x/n-last.x,y/n-last.y)<4,'Wave palm jump '+ms);
+          const match = overlap(mask,last.mask);
+          palm = Math.min(palm,match);
+          // The old cut at 202 ms now lies inside a continuous turn.
+          if (dt===201 || dt===202) assert.ok(match>.98);
+          const tips = overlap(mask.subarray(0,300*w),last.mask.subarray(0,300*w));
+          assert.ok(tips>.83,'Wave fingertip jump '+[ms,tips]);
+          assert.ok(Math.hypot(x/n-last.x,y/n-last.y)<2,'Wave palm jump '+ms);
           last = null;
         } else last = {mask,x:x/n,y:y/n};
       }
@@ -1238,7 +1297,23 @@ function checkWaveCuff() {
       if (dt===240) assert.ok(right-left>250);
     }
   }
-  assert.ok(lace>.89 && palm>.81,'Wave lace and hand overlap '+[lace,palm]);
+  assert.ok(lace>.89 && palm>.90,'Wave lace and hand overlap '+[lace,palm]);
+  // Checking the cuts alone can hide a rushed spread in the last
+  // two display frames. Sample both directions on the 60 Hz clock.
+  for (const start of [11,152]) {
+    const actor = new Animator(rig.armSets);
+    actor.play('Wave');
+    let previous, seen = false;
+    for (let i=start;i<start+5;i++) {
+      rig.update(actor.frame(defaults,manual,null,i/60-actor.time),{});
+      const hand = rig.visibleArms.R.find(s=>!s.handoff || s.handoff[3]).layers[2];
+      seen ||= hand===layers.armR_preSpread;
+      const mask = silhouette(hand,1120,245,540,540);
+      if (previous) assert.ok(overlap(previous,mask)>.59,'Wave spread at frame '+i);
+      previous = mask;
+    }
+    assert.ok(seen,'missed the palm at 60 Hz');
+  }
   console.log('Minimum raised lace overlap '+lace.toFixed(3)+', Wave palm overlap '+palm.toFixed(3));
   rig.update(neutral,{});
 }

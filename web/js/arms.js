@@ -40,7 +40,12 @@ export function fitHandTurns(sets,layers) {
     if (!set.raised) continue;
     const hands = turns.filter(l=>l.turnFor.includes(set.pose) && l.handVertices.length);
     if (set.pose==='armsCheerOut' && new Set(hands.map(l=>l.side)).size!==2) continue;
-    set.turn = hands.find(l=>l.side===set.side);
+    set.turn = hands.find(l=>l.side===set.side && !l.preSpread);
+    // ART-18 continues the thumb-side drawing. On its own it cannot
+    // take over the resting cuff or serve as a turn for the two signs.
+    if (set.turn && set.pose==='armR_elbowOut') {
+      set.preSpread = hands.find(l=>l.side===set.side && l.preSpread);
+    }
   }
 }
 
@@ -516,7 +521,8 @@ export function moveArms(sets, p, body, lean, debug, depth = 0) {
     set.handoff = null;
     set.sleeveWeight = undefined;
     set.turn?.opacity.fill(0);
-    set.turning = false;
+    set.preSpread?.opacity.fill(0);
+    set.turnLayer = null;
     const weight = poseWeight(p,set);
     set.weight = weight;
     if (!weight) continue;
@@ -548,7 +554,7 @@ export function moveArms(sets, p, body, lean, debug, depth = 0) {
     const first = group.sets[0];
     group.paint = first.raised
       ? smooth(.835,.885,group.weight) : smooth(.72,1,group.weight);
-    if (first.turning && first.pose!=='armsCheerOut') {
+    if (first.turnLayer && first.pose!=='armsCheerOut') {
       // The ART-15 cuff fits before the puff and slim sleeve coincide.
       // Keep the short elbow dissolve inside the longer lace dissolve.
       first.sleeveWeight = group.paint;
@@ -601,7 +607,7 @@ export function moveArms(sets, p, body, lean, debug, depth = 0) {
   }
   const visible = [];
   const raisedArm = groups.get('raised')?.sets[0];
-  const turn = raisedArm?.turning && raisedArm.turn;
+  const turn = raisedArm?.turnLayer;
   const owner = raisedArm?.handoff?.[3]===0 ? rest : raisedArm;
   for (const set of sets) {
     for (const layer of set.layers) layer.opacity.fill(set.weight);

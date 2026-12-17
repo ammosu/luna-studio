@@ -461,7 +461,13 @@ The [joint table](./_review/art16-2129/joints.csv) gives rig pivots in source pi
 
 ### Half-turned hands
 
-The three ART-17 drawings follow the resting wrist into the raised pose. Cheer starts closing both fists at 137 ms. Wave, [Peace and Idea](./_review/cuff-0820/signs.webp) show the thumb edge of the same palm at 145 ms. At 184 ms the palm changes sleeves. At 202 ms the [final fingers](./_review/cuff-0820/fingers.webp) take over. Wave gathers them at the knuckles and spreads them through 240 ms. Lowering the arm reverses the sequence. The [slow comparison](./_review/cuff-0820/play.webp) advances 4 ms every 60 ms with a pause at each end.
+The three ART-17 drawings follow the resting wrist into the raised pose. Cheer starts closing both fists at 137 ms. Wave, [Peace and Idea](./_review/cuff-0820/signs.webp) show the thumb edge of the same palm at 145 ms. At 184 ms the palm changes sleeves. Peace, Idea and Cheer show their final hand shapes at 202 ms.
+
+In [Wave](./_review/art18-1242/lift.webp), the fingers curl together before the viewer sees more of the palm at 189 ms. The open fingers take over at 208 ms and spread through 240 ms. [Lowering the arm](./_review/art18-1242/release.webp) reverses the sequence. The [slow comparison](./_review/art18-1242/play.webp) advances 4 ms every 62 ms between holds.
+
+The optional ART-18 layer has `preSpread: true` and lists only `armR_elbowOut` in `turnFor`. It needs the ART-17 palm. Without ART-18, Wave keeps the earlier 202 ms switch. Tracking and replay use the same 88% to 95% lift interval. In `js/elbow-wave.js`, `palmRows` gives the horizontal offset and width scale at each end of the interval for mesh rows 368 through 640. From row 656 the hand and sleeve share the same wrist transform.
+
+The [hand measurements](./_review/art18-1242/sweep.csv) compare consecutive 1 ms samples before and after ART-18. The [frame rate check](./_review/art18-1242/rates.csv) runs twelve times per rate, shifting the first sample by one twelfth of a frame each time. The windows span 170–280 ms and 2500–2610 ms. A 30 fps recording can skip the middle drawing. The [phone views](./_review/art18-1242/phone.webp) start from rest and from 1.6 seconds of Smile. The [margins](./_review/art18-1242/clearance.csv) use the same stage sizes as the earlier gestures.
 
 In `js/elbow-wave.js`, `waveCuff` fits the two sides of the resting lace independently around the [jewel](./_review/cuff-0820/cuff.webp). The lace blends from 81% to 91% lift. The upper sleeve keeps its shorter 83.5–88.5% blend. During this interval the compositor uses the first opacity value for the cuff and the second for the upper sleeve. A negative second value selects the original blend for other poses. The wrist mask reaches a single hand 371 source pixels along the forearm from the elbow.
 

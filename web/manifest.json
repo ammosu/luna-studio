@@ -1679,6 +1679,19 @@
    "group": "arm",
    "variant": true,
    "turnFor": ["armsCheerOut"]
+  },
+  {
+   "name": "armR_preSpread",
+   "file": "assets/armR_preSpread.png",
+   "x": 1360,
+   "y": 352,
+   "w": 208,
+   "h": 352,
+   "z": 61,
+   "group": "arm",
+   "variant": true,
+   "turnFor": ["armR_elbowOut"],
+   "preSpread": true
   }
  ],
  "pivots": {

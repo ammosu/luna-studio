@@ -220,4 +220,5 @@ Delivered files are raw. Cropping, masking, registering and adding manifest entr
     - `src/art_in/ART-18/wave_pre_spread.png`: most of the palm visible, still turned slightly toward the head; four fingers up together with the tips bending toward screen left, index partly over the middle finger, little finger against the ring finger; narrow gap between thumb and index. Cuff, ribbon and jewel unchanged.
     - `src/art_in/ART-18/compare_curled_new_open.jpg`: ART-17 curled, this frame, ART-15 open, same crop.
     - Registration: the body matches ART-15 at zero offset. Measure the wrist, jewel and fingertip yourself before cutting; only the hand changed.
+  - Integrated 2026-12-17, 12:42 snapshots. The [new palm](web/assets/armR_preSpread.png) uses a 208 × 352 crop at (1360,352). The top fingertip is near (1435,369) and the painted jewel near (1505,809). Fitted the heel of the palm to the ART-15 wrist at (1485,676) and kept the original lace, ribbon and jewel. [Wave](web/_review/art18-1242/compare.webp) uses it between ART-17 and ART-15 in both directions.
 

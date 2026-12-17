@@ -3,6 +3,19 @@ import { clamp, mix, smooth, armLimits } from './params.js';
 const rad = Math.PI/180;
 const turnStart = fist => fist ? .60 : .65;
 const turnEnd = .93;
+const palmStart = .88, palmEnd = .95;
+
+// ART-18 on its 16 px mesh, starting at y=368. Each row gives the
+// horizontal offset from the wrist and width scale at the two cuts.
+// The curled tips straighten first, then the palm opens at the web.
+const palmRows = [
+  [43,.94,61,1], [42,.93,49,1.05], [36,.98,41,1.02],
+  [32,.98,33,.97], [26,.98,23,.91], [20,1.03,19,.86],
+  [17,1.05,17,.88], [16,1,19,.98], [15,.92,18,1.01],
+  [16,.82,18,1.02], [17,.77,17,1], [16,.76,16,.95],
+  [12,.76,15,.89], [10,.82,13,.84], [9,.84,11,.84],
+  [8,.85,8,.86], [6,.87,5,.90], [3,.93,2,.96]
+];
 
 // The chiffon overlap is above the point of the elbow. The two signs
 // share ART-15's sleeve, while ART-16 Cheer has a lower, rounder puff.
@@ -46,7 +59,13 @@ export function poseRaisedArm(group,p,body,lean) {
   const wrist = -sign*rad*clamp(p['wrist'+side] || 0,-armLimits.wrist,armLimits.wrist);
   // Give the palm time to rotate before spreading the fingers. Both
   // directions use the recorded pose weight, even after an interruption.
-  set.turning = !!set.turn && set.weight>=turnStart(fist) && set.weight<turnEnd;
+  const end = set.preSpread ? palmEnd : turnEnd;
+  if (set.turn && set.weight>=turnStart(fist) && set.weight<end) {
+    set.turnLayer = set.preSpread && set.weight>=palmStart ? set.preSpread : set.turn;
+  }
+  const uncurl = smooth(palmStart,palmEnd,set.weight);
+  const tuckTips = set.preSpread ? smooth(.73,palmStart,set.weight) : 0;
+  const together = set.preSpread ? smooth(.99,palmEnd,set.weight) : 0;
   const open = smooth(set.turn ? turnEnd : .86,1,set.weight);
   const gather = (fist ? .23 : .41)*(1-open*smooth(.5,.92,share));
   const finish = smooth(.78,turnEnd,set.weight);
@@ -54,7 +73,10 @@ export function poseRaisedArm(group,p,body,lean) {
   const fan = set.turn && set.pose==='armR_elbowOut';
   // The last part of the lift already slows to a stop. Undo that
   // quadratic ease so the fan uses the whole remaining wrist turn.
-  const closed = fan ? smooth(0,1,Math.sqrt(clamp((1-set.weight)/(1-turnEnd)))) : 0;
+  const remaining = fan ? Math.sqrt(clamp((1-set.weight)/(1-end))) : 0;
+  // With ART-18 the palm is already opening at the cut. Carry that
+  // speed into the spread and round off only the last few milliseconds.
+  const closed = set.preSpread ? remaining*(1-(1-remaining)**8) : smooth(0,1,remaining);
   const close = (fist ? 0 : 42)+53*travel;
   const curl = fist ? 0 : smooth(0,.5,cheer);
   const lower = 85*travel;
@@ -71,7 +93,17 @@ export function poseRaisedArm(group,p,body,lean) {
     const spread = turning ? (fist ? .16+.17*finish : .10) : gather;
     let u = (x-wx)*(1-spread*smooth(wy-3,wy-176,y));
     let v = y-wy+.5*curl*Math.max(0,wy-y-96);
-    if (turning) {
+    if (layer && layer===set.preSpread && y<656) {
+      // The thumb swings out separately from the four overlapping
+      // fingers. From y=656 use the forearm transform for both crops.
+      const row = clamp(Math.round((y-368)/16),0,palmRows.length-1);
+      const [startX,startScale,endX,endScale] = palmRows[row];
+      const across = x-wx;
+      const thumb = smooth(-44,-76,across)*smooth(438,474,y)*smooth(594,540,y);
+      const thumbX = mix(21+.98*across+9*smooth(535,472,y),14+.86*across,uncurl);
+      u = mix(mix(startX,endX,uncurl)+across*mix(startScale,endScale,uncurl),thumbX,thumb);
+      v += 12*smooth(516,392,y)+thumb*mix(-4,5,uncurl)*smooth(566,483,y);
+    } else if (turning) {
       const tip = finish*smooth(wy-80,wy-(fist ? 180 : 290),y);
       if (fist) {
         v += 18*tip;
@@ -84,18 +116,25 @@ export function poseRaisedArm(group,p,body,lean) {
       } else {
         const knuckles = smooth(32,125,wy-y)*smooth(240,180,wy-y);
         u += finish*(.42*Math.max(0,wy-y-160)+knuckles*mix(-4,19,smooth(-30,31,u)));
+        if (tuckTips) {
+          const tuck = tuckTips*smooth(485,455,y)*smooth(-27,-68,x-wx);
+          u += tuck*mix(-5,6,smooth(384,450,y));
+          v -= tuck*5*smooth(382,415,y);
+        }
       }
     } else if (fan && closed && y<wy-3) {
       // Close the gaps between index and middle, and ring and little
       // finger, keeping the painted fingers wider than the gaps.
       const across = x-wx, reach = wy-y;
-      const index = clamp(across+21,0,clamp(.40*(reach-132),0,44));
+      // Follow the slant of the index as it comes out of ART-18.
+      const edge = -21+6*together*smooth(193,268,reach);
+      const index = clamp(across-edge,0,clamp(.40*(reach-132),0,44));
       const little = clamp(across-39-.43*(reach-150),0,clamp(.46*(reach-75),0,60));
       const fold = smooth(58,153,reach);
       const palm = across*(1-.34*smooth(3,103,reach));
       const fingers = 8+.12*clamp(across,-12,76)-.68*index-.59*little
         +5*smooth(-97,-133,across)-5*smooth(211,271,reach);
-      u = mix(u,palm+fold*fingers,closed);
+      u = mix(u,palm+fold*fingers,closed)-5*together*smooth(240,291,reach);
       v += closed*fold*(-13*smooth(-62,-102,across)
         +6*smooth(180,273,reach)*smooth(16,-19,across));
     }
@@ -119,7 +158,7 @@ export function poseRaisedArm(group,p,body,lean) {
     out[i+1] = py+Math.sin(tilt)*X+Math.cos(tilt)*Y;
     return out;
   }
-  for (const layer of set.turning ? [...set.layers,set.turn] : set.layers) {
+  for (const layer of set.turnLayer ? [...set.layers,set.turnLayer] : set.layers) {
     const {rest,data} = layer;
     for (let i=0;i<data.length;i+=4) project(rest[i],rest[i+1],data,i,layer);
   }
@@ -234,7 +273,7 @@ export function enterRaisedArm(rest,set,chest) {
   // The half-turned palm spans both cuffs. Blend up to the bare wrist
   // while the same hand changes owner. Keep one silhouette above it.
   const palm = Number(w>=.86);
-  if (set.turning && !palm) followRestingWrist(rest,set,fist,sign);
+  if (set.turnLayer && !palm) followRestingWrist(rest,set,fist,sign);
   const plane = [nx,ny,-nx*bx-ny*by-56];
   rest.handoff = [...plane,1-palm];
   set.handoff = [...plane,palm];
@@ -252,7 +291,7 @@ function followRestingWrist(rest,set,fist,sign) {
   const ca = Math.cos(a), sa = Math.sin(a);
   const ride = 1-smooth(.75,.84,set.weight);
   const px = mix(wx,x,ride), py = mix(wy,y,ride);
-  const {data} = set.turn;
+  const {data} = set.turnLayer;
   for (let i=0;i<data.length;i+=4) {
     const u = data[i]-wx, v = data[i+1]-wy;
     const across = (c*u+s*v)*(1-.23*edge);
