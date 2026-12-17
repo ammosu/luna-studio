@@ -146,7 +146,11 @@ const raisedWave = {
   elbowR: singleWave.elbowR.map(([t,a]) => [t,a*.6]),
   wristR: singleWave.wristR.map(([t,a]) => [t,a*.6])
 };
-const poseFade = .24;
+// Enter and leave a painted pose in step with the body's first accent,
+// so the swing reads as motion rather than a cut. A painted keyform
+// sequence is timed against the original short entry.
+export const poseFade = .48;
+const keyedFade = .24;
 const keyformFade = .1;
 const counterTurns = {
   Nod: { angle:'angleY', gaze:'eyeBallY', gain:.032 },
@@ -324,6 +328,7 @@ export class Animator {
     this.poseKeys = keys;
     if (!first || !this.available.has(first)) this.poseKeys = [];
     else if (keys.some(([,key]) => !this.available.has(key))) this.poseKeys = keys.slice(0,1);
+    this.poseFade = this.poseKeys.length>1 ? keyedFade : poseFade;
     // If a third motion drops the arm mid-crossing, finish on the
     // nearer side before lowering it. Otherwise even a tiny remnant
     // of Greet can send the hand around the elbow again near rest.
@@ -412,7 +417,7 @@ export class Animator {
     if (face) trackFace(p,face,this.weights.Normal);
     if (this.motion) {
       const elapsed = t - this.start;
-      const fade = smooth(0,poseFade,elapsed);
+      const fade = smooth(0,this.poseFade,elapsed);
       this.poses = {};
       if (fade < 1) {
         for (const [pose, weight] of Object.entries(this.prevPoses)) {
@@ -426,7 +431,7 @@ export class Animator {
           if (share) this.poses[pose] = share*(1-fade);
         }
       }
-      samplePoses(this.poseKeys, elapsed, fade*smooth(0,poseFade,this.duration-elapsed), this.poses);
+      samplePoses(this.poseKeys, elapsed, fade*smooth(0,this.poseFade,this.duration-elapsed), this.poses);
       this.offset = {};
       for (const [key, value] of Object.entries(this.prevMotion)) {
         const release = key==='bow' || key==='angleY' ? this.recovery : .2;

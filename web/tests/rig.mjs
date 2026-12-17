@@ -15,7 +15,12 @@ import { Rig } from '../js/rig.js';
 import { fitFace } from '../js/face-fit.js';
 import { Renderer, stageView, viewCenterY } from '../js/renderer.js';
 import { Director } from '../js/director.js';
-import { Animator, motionNames, expressionNames } from '../js/motions.js';
+import { Animator, motionNames, expressionNames, poseFade } from '../js/motions.js';
+// Painted pose handoffs were tuned at a 240 ms fade. Weights follow
+// smooth(0,poseFade,t), so those thresholds scale with the fade.
+const fadeMs = ms => Math.round(ms*poseFade/.24);
+// A painted keyform sequence keeps its own shorter fade.
+const actorMs = (actor, ms) => Math.round(ms*actor.poseFade/.24);
 import { icon } from '../js/icons.js';
 import { defaults, paintedFaces, smooth, torsoBend, vowels } from '../js/params.js';
 import { Springs } from '../js/physics.js';
@@ -574,7 +579,7 @@ function checkGreetBow() {
   // the foreground copy covers them even though the base draw order is right.
   const actor = new Animator(rig.armSets);
   actor.play('Greet');
-  for (const t of [.25,.6,1,1.5,2.1]) {
+  for (const t of [.25+poseFade-.24,.6,1,1.5,2.1-poseFade+.24]) {
     const pose = actor.frame(defaults,manual,null,t-actor.time);
     rig.update(pose,{chest_bow:8,hair_braid:-12});
     assert.equal(hand.opacity[0],1);
@@ -889,7 +894,7 @@ function checkShoulders() {
     const actor = new Animator(name==='Wave' || name.startsWith('Old ') ? foldedSets(model) : model.armSets);
     actor.play(name==='Elbow out' ? 'Wave' : name.replace(/^Old /,''));
     const end = Math.round(actor.duration*1000);
-    for (const ms of [160,185,250,500,600,620,640,760,1000,end-185].sort((a,b)=>a-b)) {
+    for (const ms of [...[160,185,250].map(fadeMs),500,600,620,640,760,1000,end-fadeMs(185)].sort((a,b)=>a-b)) {
       const p = actor.frame(defaults,manual,null,ms/1000-actor.time);
       model.update(p,{});
       for (const side of ['L','R']) inspect(side,p,name,ms);
@@ -966,8 +971,10 @@ function checkElbowWave() {
   const actor = new Animator(rig.armSets);
   actor.play('Wave');
   const tips = [];
-  const samples = [180,183,184,185,240,300,480,600,760,1000,1320,1500,1880,2100,2540,
-    2595,2596,2597,2600];
+  const edge = [180,183,184,185,240].map(fadeMs);
+  const samples = [...edge,300,480,600,760,1000,1320,1500,1880,2100,...edge.map(t=>2780-t).reverse()]
+    .filter(t=>Math.min(t,2780-t)>=edge[0])
+    .sort((a,b)=>a-b);
   for (const ms of samples) {
     const pose = actor.frame(defaults,manual,null,ms/1000-actor.time);
     rig.update(pose,{});
@@ -977,10 +984,10 @@ function checkElbowWave() {
     assert.equal(raised.pose,'armR_elbowOut');
     const [upper,fore,hand] = raised.layers;
     const dt = Math.min(ms,2780-ms);
-    if (dt<240) {
+    if (dt<fadeMs(240)) {
       assert.equal(sets.length,2);
       const [base] = sets;
-      const open = Number(dt>=184);
+      const open = Number(dt>=fadeMs(184));
       assert.equal(raised.handoff[3],open);
       assert.equal(base.handoff[3],1-open);
       const [x,y] = projected(fore,1505,810);
@@ -1027,8 +1034,8 @@ function checkArt16() {
     const actor = new Animator(rig.armSets);
     actor.play(name);
     const end = Math.round(actor.duration*1000);
-    const times = [179,180,183,184,185,189];
-    for (const ms of [...times,240,500,620,900,1000,...times.map(t=>end-t).reverse()]) {
+    const times = [179,180,183,184,185,189].map(fadeMs);
+    for (const ms of [...times,fadeMs(240),500,620,900,1000,...times.map(t=>end-t).reverse()]) {
       const pose = actor.frame(defaults,manual,null,ms/1000-actor.time);
       rig.update(pose,{});
       traceDraw(rig,pose);
@@ -1048,14 +1055,14 @@ function checkArt16() {
         assert.ok(Math.hypot(u-j,v-k)<.1,key+' seam at '+ms);
       }
       const dt = Math.min(ms,end-ms);
-      if (dt>=240) {
+      if (dt>=fadeMs(240)) {
         assert.equal(sets.length,1);
         assert.deepEqual(pose.poses,{[key]:1});
         continue;
       }
       assert.equal(sets.length,2);
-      assert.equal(raised.handoff[3],Number(dt>=184));
-      assert.equal(sets[0].handoff[3],Number(dt<184));
+      assert.equal(raised.handoff[3],Number(dt>=fadeMs(184)));
+      assert.equal(sets[0].handoff[3],Number(dt<fadeMs(184)));
       const [x,y] = fist ? projected(fore,left ? 278 : 1380,869) : projected(fore,1505,810);
       const [u,v] = projected(sets[0].layers[1],left ? 254 : 1410,1673);
       worst = Math.max(worst,Math.hypot(x-u,y-v));
@@ -1097,15 +1104,15 @@ function checkRaisedHandTurns() {
     const actor = new Animator(rig.armSets);
     actor.play(name);
     const end = Math.round(actor.duration*1000);
-    const start = name==='Cheer' ? 137 : 145;
-    const times = [start-1,start,150,165,180,183,184,188,189,190,201,202,207,208,240];
+    const first = name==='Cheer' ? 137 : 145, start = fadeMs(first);
+    const times = [fadeMs(first-1),start,...[150,165,180,183,184,188,189,190,201,202,207,208,240].map(fadeMs)];
     const last = {};
     for (const ms of [...times,...times.map(t=>end-t).reverse()]) {
       const p = actor.frame(defaults,manual,null,ms/1000-actor.time);
       rig.update(p,{});
       const draws = traceDraw(rig,p);
       const dt = Math.min(ms,end-ms);
-      const active = dt>=start && dt<(name==='Wave' ? 208 : 202);
+      const active = dt>=start && dt<fadeMs(name==='Wave' ? 208 : 202);
       const sides = name==='Cheer' ? ['L','R'] : ['R'];
       assert.equal(turns.filter(l=>l.opacity[0]).length,active ? sides.length : 0);
       for (const side of sides) {
@@ -1116,7 +1123,7 @@ function checkRaisedHandTurns() {
         assert.equal(draws.filter(l=>l===hand).length,1);
         if (!active) continue;
         const expected = name==='Cheer' ? 'arm'+side+'_looseFist' :
-          name==='Wave' && dt>=189 ? 'armR_preSpread' : 'armR_palmTurn';
+          name==='Wave' && dt>=fadeMs(189) ? 'armR_preSpread' : 'armR_palmTurn';
         assert.equal(hand.name,expected);
         assert.equal(set.handVertices,hand.handVertices);
         assert.ok(hand.handVertices.length>0);
@@ -1131,7 +1138,7 @@ function checkRaisedHandTurns() {
           if (fore.pixels[i+3]>=128 && mask.has(j)) shared++;
         });
         least = Math.min(least,shared);
-        if (dt===183 || dt===184) {
+        if (dt===fadeMs(183) || dt===fadeMs(184)) {
           const prev = last[side];
           if (prev) {
             let same = 0;
@@ -1156,7 +1163,7 @@ function checkRaisedHandTurns() {
   assert.ok(partial.armSets.every(s=>!s.turn));
   const actor = new Animator(partial.armSets);
   actor.play('Cheer');
-  partial.update(actor.frame(defaults,manual,null,.185),{});
+  partial.update(actor.frame(defaults,manual,null,fadeMs(185)/1000),{});
   for (const sets of Object.values(partial.visibleArms)) {
     assert.equal(sets.at(-1).pose,'armsCheerOut');
     assert.ok(sets.every(s=>!s.layers[2].turnFor));
@@ -1238,8 +1245,10 @@ function checkWaveCuff() {
     const actor = new Animator(rig.armSets);
     actor.play(name);
     const end = Math.round(actor.duration*1000);
-    const times = [178,180,183,184,187,190];
-    if (name==='Wave') times.push(188,189,201,202,207,208,210,220,230,240);
+    const times = [178,180,183,184,187,190].map(fadeMs);
+    // Keep the old 202 ms cut's pair one millisecond apart at any fade.
+    const cut = [fadeMs(202)-1,fadeMs(202)];
+    if (name==='Wave') times.push(...[188,189].map(fadeMs),...cut,...[207,208,210,220,230,240].map(fadeMs));
     times.sort((a,b)=>a-b);
     let last;
     for (const ms of [...times,...times.map(t=>end-t).reverse()]) {
@@ -1248,7 +1257,7 @@ function checkWaveCuff() {
       rig.update(pose,{});
       traceDraw(rig,pose);
       const sets = rig.visibleArms.R;
-      if (dt<=190) {
+      if (dt<=fadeMs(190)) {
         assert.equal(sets.length,2);
         const [base,raised] = sets;
         const [x,y] = projected(raised.layers[1],1505,810);
@@ -1266,8 +1275,8 @@ function checkWaveCuff() {
         lace = Math.min(lace,overlap(...masks));
         near(base.sleeveWeight+raised.sleeveWeight,1);
         assert.ok(raised.weight>.1 && raised.weight<.9);
-        if (dt===178 || dt===190) assert.equal(raised.sleeveWeight,Number(dt===190));
-        if (dt!==188 && dt!==189) continue;
+        if (dt===fadeMs(178) || dt===fadeMs(190)) assert.equal(raised.sleeveWeight,Number(dt===fadeMs(190)));
+        if (dt!==fadeMs(188) && dt!==fadeMs(189)) continue;
       }
       const hand = sets.find(s=>!s.handoff || s.handoff[3]).layers[2];
       checkTriangles(hand,name,ms);
@@ -1278,12 +1287,12 @@ function checkWaveCuff() {
         x+=col; y+=Math.floor(i/w); n++;
         left=Math.min(left,col); right=Math.max(right,col);
       }
-      if ([188,189,201,202,207,208].includes(dt)) {
+      if ([...[188,189].map(fadeMs),...cut,...[207,208].map(fadeMs)].includes(dt)) {
         if (last) {
           const match = overlap(mask,last.mask);
           palm = Math.min(palm,match);
           // The old cut at 202 ms now lies inside a continuous turn.
-          if (dt===201 || dt===202) assert.ok(match>.98);
+          if (cut.includes(dt)) assert.ok(match>.98);
           const tips = overlap(mask.subarray(0,300*w),last.mask.subarray(0,300*w));
           assert.ok(tips>.83,'Wave fingertip jump '+[ms,tips]);
           assert.ok(Math.hypot(x/n-last.x,y/n-last.y)<2,'Wave palm jump '+ms);
@@ -1291,20 +1300,22 @@ function checkWaveCuff() {
         } else last = {mask,x:x/n,y:y/n};
       }
       // Leave room to open through the final two frames at 60 Hz.
-      if (dt===210) assert.ok(right-left<165);
-      if (dt===220) assert.ok(right-left>165 && right-left<205);
-      if (dt===230) assert.ok(right-left>215 && right-left<250);
-      if (dt===240) assert.ok(right-left>250);
+      if (dt===fadeMs(210)) assert.ok(right-left<165);
+      if (dt===fadeMs(220)) assert.ok(right-left>165 && right-left<205);
+      if (dt===fadeMs(230)) assert.ok(right-left>215 && right-left<250);
+      if (dt===fadeMs(240)) assert.ok(right-left>250);
     }
   }
   assert.ok(lace>.89 && palm>.90,'Wave lace and hand overlap '+[lace,palm]);
   // Checking the cuts alone can hide a rushed spread in the last
   // two display frames. Sample both directions on the 60 Hz clock.
-  for (const start of [11,152]) {
+  // Both the window and its frame count stretch with the pose fade.
+  const frames = Math.round(5*poseFade/.24);
+  for (const start of [Math.round(.06*fadeMs(183)),Math.round(.06*(2780-fadeMs(247)))]) {
     const actor = new Animator(rig.armSets);
     actor.play('Wave');
     let previous, seen = false;
-    for (let i=start;i<start+5;i++) {
+    for (let i=start;i<start+frames;i++) {
       rig.update(actor.frame(defaults,manual,null,i/60-actor.time),{});
       const hand = rig.visibleArms.R.find(s=>!s.handoff || s.handoff[3]).layers[2];
       seen ||= hand===layers.armR_preSpread;
@@ -1498,7 +1509,8 @@ function checkHandFraming() {
     const actor = new Animator(rig.armSets);
     actor.play('Wave');
     const base = {...defaults,bodyAngleX,bodyAngleZ};
-    for (const ms of [120,125,130,135,140,2640,2645,2650,2655]) {
+    const entry = [120,125,130,135,140].map(fadeMs);
+    for (const ms of [...entry,...entry.slice(1).map(t=>2780-t).reverse()]) {
       while (ms/1000-actor.time>.01) actor.frame(base,manual,null,.01);
       rig.update(actor.frame(base,manual,null,ms/1000-actor.time),{});
       checkFooting();
@@ -1514,10 +1526,10 @@ function checkHandFraming() {
   // the actual hand silhouette through the former 140 ms pullback.
   const actor = new Animator(rig.armSets);
   actor.play('Greet');
-  for (let i=0;i<9;i++) actor.frame(defaults,manual,null,.02);
+  for (let i=0;i<fadeMs(180)/20;i++) actor.frame(defaults,manual,null,.02);
   actor.play('Wave');
-  let previous, travel = 0;
-  for (let ms=0;ms<=240;ms+=10) {
+  let first, previous, travel = 0;
+  for (let ms=0;ms<=fadeMs(240);ms+=10) {
     rig.update(actor.frame(defaults,manual,null,ms ? .01 : 0),{});
     checkFooting();
     assert.ok(clearance(.5)>4 && clearance()>2,'Greet to Wave cropped at '+ms);
@@ -1527,9 +1539,13 @@ function checkHandFraming() {
     },[0,0]);
     assert.ok(palm[1]<1100,'hand dropped below chest at '+ms);
     if (previous) travel += Math.hypot(palm[0]-previous[0],palm[1]-previous[1]);
+    first ??= palm;
     previous = palm;
   }
-  assert.ok(travel>450 && travel<700,'unexpected palm travel '+travel);
+  // A longer fade also catches more of Wave's own lift, so bound the
+  // detour rather than the distance (1.142 at the 240 ms fade).
+  const chord = Math.hypot(previous[0]-first[0],previous[1]-first[1]);
+  assert.ok(travel>450 && travel<1.16*chord,'unexpected palm travel '+[travel,chord]);
   // Manual reach still pulls back far enough for the full side margin.
   for (const arms of [{armL:35},{armR:35},{armL:35,armR:35,elbowL:42,elbowR:42}]) {
     rig.update({...neutral,...arms},{});
@@ -1557,7 +1573,7 @@ function checkGestureSwitches() {
     }
     let previous = center();
     actor.play(to);
-    for (let ms=0;ms<=240;ms+=5) {
+    for (let ms=0;ms<=fadeMs(240);ms+=5) {
       const pose = actor.frame(defaults,manual,null,ms ? .005 : 0);
       rig.update(pose,{});
       checkFooting();
@@ -1565,7 +1581,7 @@ function checkGestureSwitches() {
       const delta = Math.hypot(x-previous[0],y-previous[1]);
       assert.ok(delta<(ms ? 185 : .001),sequence+' to '+to+' jump at '+ms+' ms');
       const [[from,start]] = sequence;
-      if (sequence.length===1 && ms===120 && start>=120 &&
+      if (sequence.length===1 && ms===fadeMs(120) && start>=fadeMs(120) &&
           [from,to].includes('Greet') && ![from,to].includes('Welcome')) {
         assert.ok(pose.upperArc,sequence+' to '+to+' lost the raised path');
         assert.ok(y<1100,sequence+' to '+to+' went under the elbow');
@@ -1578,12 +1594,13 @@ function checkGestureSwitches() {
   }
   for (const from of gestures) for (const to of gestures) {
     if (from===to) continue;
-    for (const ms of [100,120,180,640]) check([[from,ms]],to);
+    for (const ms of [...[100,120,180].map(fadeMs),640]) check([[from,ms]],to);
   }
-  check([['Greet',180],['Wave',110]],'Bow');
-  check([['Greet',180],['Wave',130]],'Welcome');
-  check([['Welcome',180],['Greet',120]],'Wave');
-  check([['Greet',180],['Wave',110],['Nod',180]],'Peace');
+  const at = (name,ms) => [name,fadeMs(ms)];
+  check([at('Greet',180),at('Wave',110)],'Bow');
+  check([at('Greet',180),at('Wave',130)],'Welcome');
+  check([at('Welcome',180),at('Greet',120)],'Wave');
+  check([at('Greet',180),at('Wave',110),at('Nod',180)],'Peace');
   rig.update(neutral,{});
 }
 checkGestureSwitches();
@@ -1877,7 +1894,8 @@ for (const name of ['Wave','Greet','Welcome']) {
   const actor = new Animator(foldedSets(rig));
   actor.play(name);
   const end = Math.round(actor.duration*1000);
-  const times = [0,60,80,100,120,140,160,170,180,190,200,220,240];
+  const f = ms => actorMs(actor,ms);
+  const times = [0,60,80,100,120,140,160,170,180,190,200,220,240].map(f);
   for (const ms of [...times,...times.map(t=>end-t).reverse()]) {
     const pose = actor.frame(defaults,manual,null,ms/1000-actor.time);
     rig.update(pose,{});
@@ -1886,12 +1904,12 @@ for (const name of ['Wave','Greet','Welcome']) {
       const sets = rig.visibleArms[side];
       near(sets.reduce((n,s)=>n+s.layers[2].opacity[0],0),1);
       const dt = Math.min(ms,end-ms);
-      if (dt<=140) assert.equal(sets.length,1,name+' ghost at '+ms);
-      if (dt===180) assert.equal(sets.length,2,name+' missing handoff');
+      if (dt<=f(140)) assert.equal(sets.length,1,name+' ghost at '+ms);
+      if (dt===f(180)) assert.equal(sets.length,2,name+' missing handoff');
       const [[x,y],other] = sets.map(s=>handCenter(s.layers[2]));
-      if (other) assert.ok(Math.hypot(x-other[0],y-other[1]) < (dt===160 ? 65 : 25),
+      if (other) assert.ok(Math.hypot(x-other[0],y-other[1]) < (dt===f(160) ? 65 : 25),
         name+' '+side+' split palms at '+ms);
-      if (dt===100) assert.ok(y<1900 && y>1200,name+' missing travel');
+      if (dt===f(100)) assert.ok(y<1900 && y>1200,name+' missing travel');
       if (dt===0) assert.equal(sets[0].pose,'');
     }
   }
@@ -1910,10 +1928,10 @@ for (const [from,to,start] of [
   const actor = new Animator(rig.armSets);
   const base = {...defaults,elbowR:15,bodyAngleZ:-6};
   actor.play(from);
-  actor.frame(base,manual,null,start);
+  actor.frame(base,manual,null,start===.64 ? start : actorMs(actor,1000*start)/1000);
   actor.play(to);
   let last;
-  for (let ms=0;ms<=240;ms+=5) {
+  for (let ms=0;ms<=actorMs(actor,240);ms+=5) {
     rig.update(actor.frame(base,manual,null,ms ? .005 : 0),{});
     let x = 0, y = 0;
     for (const set of rig.visibleArms.R) {
@@ -1921,7 +1939,7 @@ for (const [from,to,start] of [
       y += set.center[1]*set.layers[2].opacity[0];
     }
     if (last) assert.ok(Math.hypot(x-last[0],y-last[1])<185,from+' to '+to+' flip at '+ms);
-    if (ms===120 && start===.64 && from!=='Welcome' && to!=='Welcome') assert.ok(y<1200);
+    if (ms===actorMs(actor,120) && start===.64 && from!=='Welcome' && to!=='Welcome') assert.ok(y<1200);
     last = [x,y];
   }
 }
@@ -1938,7 +1956,8 @@ function checkHandTurns() {
   for (const name of ['Wave','Greet','Welcome']) {
     const actor = new Animator(foldedSets(rig));
     actor.play(name);
-    for (const t of [.18,.185,actor.duration-.185,actor.duration-.18]) {
+    const [a,b] = [.18,.185].map(t=>actorMs(actor,1000*t)/1000);
+    for (const t of [a,b,actor.duration-b,actor.duration-a]) {
       while (t-actor.time>.02) actor.frame(defaults,manual,null,.02);
       const p = actor.frame(defaults,manual,null,t-actor.time);
       rig.update(p,{});
@@ -1949,7 +1968,7 @@ function checkHandTurns() {
         samples++;
         const [ax,ay,b] = sets[0].handoff;
         near(Math.hypot(ax,ay),1);
-        const palm = Math.min(t,actor.duration-t)>.182;
+        const palm = Math.min(t,actor.duration-t)>actorMs(actor,182)/1000;
         const [first,second] = sets.map(set=>{
           assert.deepEqual(set.handoff.slice(0,3),[ax,ay,b]);
           near(set.handoff[3],Number(Boolean(set.pose)===palm));
@@ -2018,14 +2037,14 @@ function checkFoldedHands() {
     const actor = new Animator(foldedSets(rig));
     actor.play(name);
     const end = Math.round(actor.duration*1000);
-    const times = [165,170,175,178,180,182,183,184,185,190,198,205,215];
+    const times = [165,170,175,178,180,182,183,184,185,190,198,205,215].map(t=>actorMs(actor,t));
     for (const ms of [...times,...times.map(t=>end-t).reverse()]) {
       const p = actor.frame(defaults,manual,null,ms/1000-actor.time);
       rig.update(p,{});
       traceDraw(rig,p);
       const sets = rig.visibleArms[side];
       assert.equal(sets.length,2);
-      const raised = Math.min(ms,end-ms)>=184;
+      const raised = Math.min(ms,end-ms)>=actorMs(actor,184);
       const points = sets.map(set=>{
         const [ax,ay,b,visible] = set.handoff;
         assert.deepEqual(set.handoff.slice(0,3),sets[0].handoff.slice(0,3));
@@ -5749,29 +5768,31 @@ function advance(dt) {
   return p;
 }
 player.play('Wave');
-assert.equal(advance(.12).poses.armR_wave,.5);
+const at = t => actorMs(player,1000*t)/1000;
+assert.equal(advance(at(.12)).poses.armR_wave,.5);
 assert.equal(raised.layers[1].opacity[0],0);
 assert.equal(swap.byName.armR_fore.opacity[0],1);
 assert.equal(swap.byName.armL_hand.opacity[0],1);
 assert.equal(swap.debugPoints.length,8);
 const midLift = swap.byName.armR_hand.data.slice();
 assert.notDeepEqual(midLift,swap.byName.armR_hand.rest);
-advance(.06);
+advance(at(.06));
 near(raised.layers[1].opacity[0]+swap.byName.armR_fore.opacity[0],1);
 assert.ok(swap.visibleArms.R.every(set=>!set.handoff),'calibration applied to replacement art');
 assert.equal(swap.debugPoints.length,11);
 near(rotation(raised.layers[0]),0,1e-4);
-const raisedPose = advance(.63);
+// Sample the same point of the wave as before, after the entry.
+const raisedPose = advance(.81-player.time+player.start);
 assert.equal(raisedPose.armR,0);
 assert.ok(raisedPose.wristR>0 && raisedPose.elbowR>0);
 assert.equal(raised.layers[2].opacity[0],1);
 assert.equal(swap.byName.armR_hand.opacity[0],0);
 assert.notDeepEqual(raised.layers[2].data,raised.layers[2].rest);
 player.play('Nod','armsOpen');
-advance(.12);
+advance(at(.12));
 assert.deepEqual(swap.visibleArms.R.map(s=>s.pose),['']);
 assert.notDeepEqual(swap.byName.armL_hand.data,swap.byName.armL_hand.rest);
-advance(.13);
+advance(at(.13));
 assert.equal(swap.byName.armL_upper.opacity[0],0);
 assert.equal(swap.byName.armR_upper.opacity[0],0);
 advance(1);
@@ -5780,11 +5801,13 @@ player.play('Wave','broken');
 assert.ok(advance(.75).armR>0);
 player.reset();
 player.play('Wave');
-near(advance(2.66).poses.armR_wave,.5);
+near(advance(player.duration-at(.12)).poses.armR_wave,.5);
 assert.equal(raised.layers[1].opacity[0],0);
 // Wave's elbow/wrist tracks are already active on the way up.
-assert.ok(swap.byName.armR_hand.data.every((v,i)=>Math.abs(v-midLift[i])<12));
-advance(.2);
+// At the longer fade the two half-weight points sit further into the
+// asymmetric elbow track (about 2.4 vs 1.1 degrees), hence 16 px, not 12.
+assert.ok(swap.byName.armR_hand.data.every((v,i)=>Math.abs(v-midLift[i])<16));
+advance(at(.2));
 assert.equal(raised.layers[1].opacity[0],0);
 assert.equal(swap.byName.armR_fore.opacity[0],1);
 assert.deepEqual(swap.byName.armR_upper.data,swap.byName.armR_upper.rest);
@@ -5941,7 +5964,7 @@ interrupted.play('Wave');
 const middle = interrupted.frame(defaults,manual,null,.64);
 interrupted.play('Welcome');
 assert.deepEqual(interrupted.frame(defaults,manual,null,0),middle);
-const overlap = interrupted.frame(defaults,manual,null,.12);
+const overlap = interrupted.frame(defaults,manual,null,actorMs(interrupted,120)/1000);
 near(overlap.poses.armR_wave_out,.25);
 near(overlap.poses.armR_wave_in,.25);
 near(overlap.poses.armsOpen,.5);
