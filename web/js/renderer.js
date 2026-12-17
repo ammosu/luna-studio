@@ -879,7 +879,17 @@ export class Renderer {
     // in front of the braid. Separate them at the thin chain link.
     const stud = rig.byName.earring_R;
     const collar = rig.jawCut===1 && rig.byName.choker;
+    const overBraid = rig.handOverBraid>0 &&
+      rig.layers[rig.layers.indexOf(rig.byName.hair_acc)+1];
     for (const l of rig.layers) {
+      // Redraw the right hand over the braid while it leaves or enters Greet.
+      if (l===overBraid) {
+        for (const set of rig.visibleArms.R) {
+          const hand = set.layers[2];
+          const o = hand.opacity[0]*rig.handOverBraid;
+          if (o>0) drawLayer(hand,[o,o]);
+        }
+      }
       // Change order while the lace is clear of the chin. Draw once,
       // underneath the entire head blend, including a four-way turn.
       if (collar && l===rig.visibleHead[0]) drawLayer(collar);

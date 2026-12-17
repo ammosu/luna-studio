@@ -618,6 +618,10 @@ export class Rig {
       const sets = this.armSets.filter(set => set.side === side);
       this.visibleArms[side] = moveArms(sets,p,body,lean,this.debugPoints,depth);
     }
+    // Greet tucks the wrist under the braid. Leaving or entering it, the
+    // hand crosses the plait, so bring it over the braid while in flight.
+    const chest = p.poses?.armR_chest || 0;
+    this.handOverBraid = smooth(1,.85,chest)*smooth(0,.05,chest);
 
     for (const l of this.layers) {
       const { data, name, group } = l;

@@ -5250,7 +5250,8 @@ function traceDraw(model,pose) {
         assert.equal(target,'sum');
         assert.ok(additive);
         sum += opacity;
-      } else if (bound.group==='arm' && model.visibleArms[bound.side].length>1) {
+      } else if (bound.group==='arm' && model.visibleArms[bound.side].length>1 &&
+          !(target===null && model.handOverBraid>0 && model.visibleArms.R.some(s=>s.layers[2]===bound))) {
         assert.equal(target,'arm');
         assert.ok(!additive);
         assert.equal(opacity,1);
