@@ -12,6 +12,10 @@
     max-width: min(1680px, max(720px, 80vh - 120px)); margin-inline: auto }
   main.strip { max-width: min(1680px, 140vh); grid-template-columns: repeat(2,1fr) }
   main.ribbon { max-width: 1680px }
+  main.shake { max-width: min(1126px, 150vh); grid-template-columns: repeat(2,1fr) }
+  #playback:not([hidden]) { display: flex; align-items: center; gap: 12px; margin-top: 12px }
+  #frame { flex: 1; min-width: 60px; max-width: 640px }
+  #play { min-width: 78px }
   figure { margin: 0; min-width: 0 }
   figure canvas { width: 100%; display: block }
   #stage { position: absolute; left: -10000px; width: 560px; height: 700px }
@@ -22,10 +26,17 @@
   <button disabled id="grid">Face grid</button>
   <button disabled id="strip">Eye sweep</button>
   <button disabled id="ribbon">Left turn · Ribbon</button>
+  <button disabled id="shake">Hair shake</button>
   <label><input type="checkbox" id="up" disabled> Look up</label>
   <label><input type="checkbox" id="guides" disabled> 70 px guides</label>
   <output>Loading…</output>
 </header>
+<div id="playback" hidden>
+  <button id="play">Play</button>
+  <input id="frame" type="range" min="0" value="0" aria-label="Shake frame">
+  <label><input type="checkbox" id="slow"> ¼ speed</label>
+  <label><input type="checkbox" id="wide"> Full hair</label>
+</div>
 <canvas id="stage"></canvas>
 <main></main>
 <script type="module" src="tests/turn.js"></script>

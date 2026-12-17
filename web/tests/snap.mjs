@@ -4,6 +4,7 @@ import { runInNewContext } from 'node:vm';
 import { Animator } from '../js/motions.js';
 import { defaults, panels } from '../js/params.js';
 import { ribbonPoses } from './ribbon-poses.js';
+import { hairShake, shakeRate, shakeStop } from './hair-shake.js';
 
 // Exercise the injected clock and tab lookup without launching Chromium.
 const animator = new Animator();
@@ -101,3 +102,18 @@ for (const [index,time,yaw,offset] of [[10,480,-11.992,6.91],[13,200,-10,19.24]]
   assert.ok(Math.abs(p.angleX-yaw)<.01 && Math.abs(s.hair_ribbon.x-offset)<.1);
 }
 console.log('Passed ribbon review poses, motion times and repeatability.');
+
+const shake = [...hairShake(reviewRig)];
+assert.deepEqual(shake,[...hairShake(reviewRig)]);
+assert.equal(shakeRate,60);
+assert.equal(shakeStop,122);
+assert.equal(shake.length,183);
+for (const [i,x,y,z] of [[0,0,0,0],[12,-12,0,0],[30,12,0,0],[48,-12,0,0],
+  [68,0,12,0],[92,0,0,12],[110,0,0,-12]]) {
+  const {frame,pose} = shake[i];
+  assert.deepEqual([frame,pose.angleX,pose.angleY,pose.angleZ],[i,x,y,z]);
+}
+for (const {pose} of shake.slice(shakeStop)) assert.deepEqual(pose,shake[0].pose);
+assert.ok(Math.abs(shake[shakeStop].offsets.hair_ribbon.x)>25);
+assert.ok(Math.abs(shake.at(-1).offsets.hair_ribbon.x)<.1);
+console.log('Passed repeatable 60 Hz hair shake, angle stops and one-second hold.');

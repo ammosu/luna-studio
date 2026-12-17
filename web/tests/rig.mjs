@@ -19,6 +19,7 @@ import { Animator, motionNames, expressionNames } from '../js/motions.js';
 import { icon } from '../js/icons.js';
 import { defaults, paintedFaces, smooth, torsoBend, vowels } from '../js/params.js';
 import { Springs } from '../js/physics.js';
+import { hairShake, shakeRate, shakeStop } from './hair-shake.js';
 import { LipSync, vowel } from '../js/lipsync.js';
 
 const manifest = JSON.parse(readFileSync(new URL('../manifest.json',import.meta.url)));
@@ -2705,6 +2706,7 @@ function checkSplitParts() {
   checkVisibleHair(parts);
   checkRibbonTurn(parts);
   checkRibbonSweep(parts);
+  checkHairShake(parts);
   // The upper plait used to restart at a hard horizontal edge under
   // the earring. Only the jewel needs to ride over the braid there.
   for (const [x,y] of [[1060,635],[1060,725],[1090,840]]) {
@@ -2952,27 +2954,41 @@ function checkRibbonTurn({hair_ribbon:ribbon,hair_braid:braid,hair_acc:acc,hair_
   console.log('Minimum rear hair beyond the ribbon point at the left stops '+clearance+' px.');
 }
 
+// Gold visible beyond both the ribbon and the braid. Scan in stage
+// rows, excluding the free end where the two silhouettes separate.
+function exposedGold({hair_back_R:rear,hair_ribbon:ribbon,hair_braid:braid},top,bottom,label) {
+  const width=420, height=bottom-top;
+  assert.ok(height>=150 && height<250,'ribbon collapsed at '+label);
+  function edge(layer) {
+    const rows=new Int16Array(height).fill(-1);
+    raster(layer,920,top,width,height,(i,j)=>{
+      if (layer.pixels[j+3]<=127) return;
+      const row=Math.floor(i/width);
+      rows[row]=Math.max(rows[row],i%width);
+    });
+    return rows;
+  }
+  const hair=edge(rear), panel=edge(ribbon), plait=edge(braid);
+  let area=0;
+  for (let y=0;y<height;y++) {
+    assert.ok(panel[y]>=0 && hair[y]>=0 && Math.max(panel[y],hair[y],plait[y])<width-1,
+      'missing or clipped ribbon or lock at '+[label,y+top]);
+    area+=Math.max(0,hair[y]-Math.max(panel[y],plait[y]));
+  }
+  return area;
+}
+
 // The gold lock can reverse between the -4 and 0 degree keys, then
 // flash beyond the ribbon on the way to +12. Compare Look around with
 // the same pose held still to separate the grid motion from spring lag.
-function checkRibbonSweep({hair_back_R:rear,hair_ribbon:ribbon,hair_braid:braid}) {
+function checkRibbonSweep(parts) {
+  const {hair_back_R:rear,hair_ribbon:ribbon}=parts;
   const actor=new Animator(rig.armSets,()=>.5), physics=new Springs(rig.layers);
   actor.select('Surprised');
   actor.frame(defaults,manual,null,.3);
   actor.play('Look around');
   const previous=[{},{}];
   let peak=0, step=0;
-  // Measure the strip outside the two overlapping drawings from
-  // below the knot to just above the free tip, in source pixels.
-  function edge(layer) {
-    const rows=new Int16Array(210).fill(-1);
-    raster(layer,990,360,290,rows.length,(i,j)=>{
-      if (layer.pixels[j+3]<=127) return;
-      const row=Math.floor(i/290);
-      rows[row]=Math.max(rows[row],i%290);
-    });
-    return rows;
-  }
   for (let frame=0;frame<=120;frame++) {
     const dt=frame ? 1/60 : 0;
     const pose=actor.frame(defaults,manual,null,dt);
@@ -2986,12 +3002,7 @@ function checkRibbonSweep({hair_back_R:rear,hair_ribbon:ribbon,hair_braid:braid}
       const speed=gap-last.gap;
       if (frame>=75 && frame<=102) assert.ok(x>=last.x,'rear lock reversed at '+label);
       if (frame>=62) assert.ok(Math.abs(speed-last.speed)<3.3,'ribbon snapped at '+label);
-      const hair=edge(rear), panel=edge(ribbon), plait=edge(braid);
-      let area=0;
-      for (let y=0;y<hair.length;y++) {
-        assert.ok(panel[y]>=0 && hair[y]>=0,'missing ribbon or lock at '+[label,y+360]);
-        area+=Math.max(0,hair[y]-Math.max(panel[y],plait[y]));
-      }
+      const area=exposedGold(parts,360,570,label);
       if (pose.angleX>0) {
         peak=Math.max(peak,area);
         step=Math.max(step,area-last.area);
@@ -3002,6 +3013,109 @@ function checkRibbonSweep({hair_back_R:rear,hair_ribbon:ribbon,hair_braid:braid}
   assert.ok(peak>2000 && peak<2800 && step<380,'gold strip flashed or vanished '+[peak,step]);
   rig.update(neutral,{});
   console.log('61 paired Look around frames passed. Peak exposed strip '+peak+' px, largest gain '+step+' px.');
+}
+
+// Stress the joins at full speed and again at exactly the same head
+// angles without inertia. All distances are in source pixels.
+function checkHairShake(parts) {
+  const {hair_back_L:left,hair_back_R:right,hair_back_center:base,hair_back_inset:patch,
+    hair_side_L:curl,hair_side_R:copy,hair_ribbon:ribbon,hair_braid:braid}=parts;
+  // Layer, landmark, travel limit relative to the held pose. A minimum
+  // at the free ends catches a muted or disconnected spring.
+  const points=[
+    [left,544,478,4],[right,1141,478,4], // temples
+    [left,507,580,10],[right,1163,580,10], // below the ear and knot
+    [left,340,760,24],[right,1320,760,24], // shoulders
+    [left,165,1640,72,55],[right,1490,1640,72,55],
+    [curl,523,1340,56,44],[ribbon,1193,581,30,24]
+  ];
+  const sample=()=>points.map(([layer,x,y])=>projected(layer,x,y));
+  const distance=([x,y],[u,v])=>Math.hypot(x-u,y-v);
+  const peak=points.map(()=>0);
+  let count=0;
+  let last, flash=0, retreat=0, settled=0, seam=0;
+  const gold=[0,0];
+  for (const {frame,pose,offsets} of hairShake(rig)) {
+    assert.equal(frame,count++);
+    assert.equal(offsets.hair_back_L,offsets.hair_back_center);
+    assert.equal(offsets.hair_back_R,offsets.hair_back_center);
+    assert.equal(offsets.hair_side_L,offsets.hair_side_R);
+    rig.update(pose,{});
+    const held=sample();
+    rig.update(pose,offsets);
+    const live=sample();
+    for (const layer of [base,left,right,patch,curl,copy,ribbon,braid]) checkTriangles(layer,'shake',frame);
+    for (const [i,p] of live.entries()) {
+      const [layer,x,y,limit]=points[i];
+      const travel=distance(p,held[i]);
+      assert.ok(travel<limit,'excessive travel at '+[frame,layer.name,x,y,travel]);
+      peak[i]=Math.max(peak[i],travel);
+    }
+    // After the head stops the rear tips must still swing out while
+    // the shorter ribbon is already crossing its resting line.
+    if (frame===shakeStop+7) {
+      assert.ok(distance(live[6],held[6])>50 && distance(live[7],held[7])>50);
+      assert.ok(distance(live[9],held[9])<4,'ribbon trailed the long curls');
+    }
+
+    // Sample shared paint on either side of the cuts. The shoulder
+    // crops have distinct turn keys, but the lower ringlets coincide.
+    for (const [a,b,x,y,limit] of [
+      [curl,copy,634,565,1],[curl,copy,648,760,1],[curl,copy,540,1070,1],[curl,copy,512,1270,1],
+      [left,patch,623,670,.5],[left,base,262,900,2.5],[right,base,1420,900,2.5],
+      [left,base,218,1575,.5],[right,base,1454,1575,.5]
+    ]) {
+      const gap=distance(projected(a,x,y),projected(b,x,y));
+      assert.ok(gap<limit,'split lock at '+[frame,a.name,b.name,x,y,gap]);
+      seam=Math.max(seam,gap);
+    }
+    // A mesh can stay registered yet open a hole when the cutouts
+    // change. Check opaque overlap below each ear before face occlusion.
+    for (const [side,x] of [[left,590],[right,1080]]) {
+      const [u,v]=projected(side,x,580);
+      const cover=new Uint8Array(16*24);
+      for (const layer of [side,base]) raster(layer,Math.round(u)-8,Math.round(v)-12,16,24,(i,j)=>{
+        if (layer.pixels[j+3]>127) cover[i]=1;
+      });
+      assert.ok(!cover.includes(0),'gap in rear paint at '+[frame,side.name]);
+    }
+
+    // Follow the strip through the nod and roll. Fixed scan rows can
+    // miss the whole lower panel when the knot rises on the left roll.
+    const area=exposedGold(parts,Math.ceil(projectedY(ribbon,1150,365)),
+      Math.floor(projectedY(ribbon,1170,545)),frame);
+    assert.ok(area<3000,'excess gold at '+[frame,area]);
+    const side=Number(pose.angleX>0);
+    if (pose.angleX) gold[side]=Math.max(gold[side],area);
+    if (last) {
+      flash=Math.max(flash,Math.abs(area-last.area));
+      // The right outline tracks yaw throughout. The left gathers
+      // inward on *both* turns. Ignore the subpixel ease at the stops.
+      const turn=pose.angleX-last.yaw;
+      if (Math.abs(turn)>.5) {
+        retreat=Math.max(retreat,-Math.sign(turn)*(live[1][0]-last.right),
+          -Math.sign(Math.abs(pose.angleX)-Math.abs(last.yaw))*(live[0][0]-last.left));
+      }
+    }
+    last={area,yaw:pose.angleX,left:live[0][0],right:live[1][0]};
+    if (frame>=shakeStop+.6*shakeRate) {
+      for (const [name,{x,y,bendX,bendY}] of Object.entries(offsets)) {
+        const residual=Math.max(Math.hypot(x,y),Math.hypot(bendX,bendY));
+        assert.ok(residual<3,'spring still moving at '+[frame,name,residual]);
+        settled=Math.max(settled,residual);
+      }
+    }
+  }
+  assert.equal(count,shakeStop+shakeRate+1);
+  assert.ok(retreat<.25,'rear lock stepped backwards '+retreat);
+  assert.ok(Math.min(...gold)>2300 && flash<1050,'gold strip vanished or flashed '+[gold,flash]);
+  points.forEach(([layer,,,,minimum],i)=>{
+    if (minimum) assert.ok(peak[i]>minimum,'lost tip follow-through on '+layer.name);
+  });
+  console.log(count+' paired shake frames. Peak temple travel '+Math.max(...peak.slice(0,2)).toFixed(2)+
+    ' px, seam drift '+seam.toFixed(2)+' px, gold L/R '+gold.join('/')+' px, largest change '+flash+
+    ' px, reversal '+retreat.toFixed(2)+' px, residual '+settled.toFixed(2)+' px.');
+  rig.update(neutral,{});
 }
 
 // Sample the visible paint between the ear and shoulder every ten rows.
