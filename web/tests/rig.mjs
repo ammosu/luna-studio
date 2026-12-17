@@ -3521,7 +3521,7 @@ function checkProceduralPitch(rig) {
         eyeOpenL:.5,eyeOpenR:.5,mouthOpen:1},{});
       for (const [side,x] of [['L',740],['R',932]]) {
         maskGap = Math.max(maskGap,gap(projected(layers['iris_'+side],x,433),
-          projected(layers['eye_white_'+side],x+15*gaze,433-9*gaze)));
+          projected(layers['eye_white_'+side],x+15*gaze,433-9*gaze+(side==='R' ? rig.irisSettle : 0))));
       }
       for (const l of [face,layers.neck,fringe,acc,layers.eyes_half,layers.mouth_A]) {
         checkTriangles(l,'diagonal pitch',angleY);
@@ -4285,7 +4285,9 @@ function cheekProfile() {
   const width = h=>edge(1,h)-edge(0,h);
   const [lx,ly] = projected(left,658,421), [rx,ry] = projected(right,1020,422);
   const [a,b] = projected(face,631,415), [c,d] = projected(face,1044,415);
-  const [u,v] = projected(layers.iris_L,738,431), [s,t] = projected(layers.iris_R,933,430);
+  // Probe at the painted pupil height, not the settled iris at the left stop.
+  const [u,v] = projected(layers.iris_L,738,431), [s,settled] = projected(layers.iris_R,933,430);
+  const t = settled-(rig.irisSettle || 0);
   return [lx-edge(0,ly),edge(1,ry)-rx,width((ly+ry)/2),width(projectedY(face,837+rig.noseOffset,509)),
     lx-a,ly-b,c-rx,ry-d,width((v+t)/2),s-u];
 }
@@ -4680,7 +4682,7 @@ function checkOpenDip() {
       const pair = [layers.iris_L,layers.iris_R];
       const heights = pair.map(l=>l.irisFrame[1]);
       if (last) heights.forEach((y,j)=>assert.ok(y-last[j]>.05,'gaze stalled '+[angleX,i,j]));
-      if (Math.abs(i)===16) for (const l of pair) near(l.gazeY,9*i/16);
+      if (Math.abs(i)===16) for (const l of pair) near(l.gazeY,9*i/16+(l===layers.iris_R ? rig.irisSettle : 0));
       last = heights;
     }
   }

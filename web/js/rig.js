@@ -513,6 +513,7 @@ export class Rig {
     // Unregistered custom skins already contain some of their turn.
     const calibrated = this.headViews.length && this.headViews.every(l=>l.profile);
     const round = Math.max(smooth(0,roundIrisPitch,fallback[1]),.8*smooth(-.5,-20/12,fallback[1]));
+    this.irisSettle = -3*smooth(.3,1,-yaw);
     const lids = calibrated && pitch>0 ? dippedEyes(eyes,yaw,pitch,p.eyeBallY,round) : null;
     const project = calibrated ? headGrid(this.pivots.head_neck,yaw,pitch,lids) : null;
     // The blue pupil cores in ART-12 are about 177 px apart, versus
@@ -636,7 +637,10 @@ export class Rig {
       // Recenter a tracked glance as the fixed painted pupil takes over.
       const side = +(l.side==='R');
       const gaze = l.gaze && 1-smooth(0,.55,eyes[side].weight);
-      const vertical = 9*p.eyeBallY-(lids ? lids[side].iris : 0);
+      // At the left stop the near lower lid drops below the iris and a
+      // pale strip of white opens under it. Let the iris settle onto the rim.
+      const settle = side ? this.irisSettle : 0;
+      const vertical = 9*p.eyeBallY-(lids ? lids[side].iris : 0)+settle;
       l.gazeX = (15*p.eyeBallX*l.gaze+(side ? -convergence : convergence))*gaze;
       l.gazeY = vertical*l.gaze*gaze;
       if (name.startsWith('iris_hl_')) moveCatchlight(l,p.eyeBallX,vertical,gaze,offset);
