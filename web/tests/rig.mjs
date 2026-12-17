@@ -1164,6 +1164,86 @@ function checkRaisedHandTurns() {
 }
 checkRaisedHandTurns();
 
+// Measure the two cuts before blending. Registering the stone alone
+// still lets a sheared flounce pop out beside it on the next frame.
+function checkWaveCuff() {
+  function silhouette(layer,x,y,w,h) {
+    const mask = new Uint8Array(w*h);
+    raster(layer,x,y,w,h,(j,i)=>{ if (layer.pixels[i+3]>=128) mask[j]=1; });
+    return mask;
+  }
+  function overlap(a,b) {
+    let both=0, either=0;
+    for (let i=0;i<a.length;i++) {
+      both += a[i] & b[i];
+      either += a[i] | b[i];
+    }
+    return both/either;
+  }
+  let lace=1, palm=1;
+  for (const name of ['Wave','Peace','Idea']) {
+    const actor = new Animator(rig.armSets);
+    actor.play(name);
+    const end = Math.round(actor.duration*1000);
+    const times = [178,180,183,184,187,190];
+    if (name==='Wave') times.push(201,202,210,220,230,240);
+    let last;
+    for (const ms of [...times,...times.map(t=>end-t).reverse()]) {
+      const dt = Math.min(ms,end-ms);
+      const pose = actor.frame(defaults,manual,null,ms/1000-actor.time);
+      rig.update(pose,{});
+      traceDraw(rig,pose);
+      const sets = rig.visibleArms.R;
+      if (dt<=190) {
+        assert.equal(sets.length,2);
+        const [base,raised] = sets;
+        const [x,y] = projected(raised.layers[1],1505,810);
+        const [u,v] = projected(base.layers[1],1410,1673);
+        assert.ok(Math.hypot(x-u,y-v)<.25,name+' jewel at '+ms);
+        const masks = sets.map(set=>{
+          const [a,b,c] = set.handoff;
+          const hand = set.layers[2];
+          // The shader must finish its fade before either hand begins.
+          for (const j of set.handVertices) {
+            assert.ok(a*hand.data[4*j]+b*hand.data[4*j+1]+c>315,'mixed hands '+name+' '+ms);
+          }
+          return silhouette(set.layers[1],Math.round(x)-170,Math.round(y)-136,340,224);
+        });
+        lace = Math.min(lace,overlap(...masks));
+        near(base.sleeveWeight+raised.sleeveWeight,1);
+        assert.ok(raised.weight>.1 && raised.weight<.9);
+        if (dt===178 || dt===190) assert.equal(raised.sleeveWeight,Number(dt===190));
+        continue;
+      }
+      const hand = sets[0].layers[2];
+      checkTriangles(hand,name,ms);
+      const w=540, mask=silhouette(hand,1120,245,w,w);
+      let x=0,y=0,n=0,left=w,right=0;
+      for (let i=0;i<mask.length;i++) if (mask[i]) {
+        const col = i%w;
+        x+=col; y+=Math.floor(i/w); n++;
+        left=Math.min(left,col); right=Math.max(right,col);
+      }
+      if (dt===201 || dt===202) {
+        if (last) {
+          palm = Math.min(palm,overlap(mask,last.mask));
+          assert.ok(Math.hypot(x/n-last.x,y/n-last.y)<4,'Wave palm jump '+ms);
+          last = null;
+        } else last = {mask,x:x/n,y:y/n};
+      }
+      // Leave room to open through the final two frames at 60 Hz.
+      if (dt===210) assert.ok(right-left<165);
+      if (dt===220) assert.ok(right-left>165 && right-left<205);
+      if (dt===230) assert.ok(right-left>215 && right-left<250);
+      if (dt===240) assert.ok(right-left>250);
+    }
+  }
+  assert.ok(lace>.89 && palm>.81,'Wave lace and hand overlap '+[lace,palm]);
+  console.log('Minimum raised lace overlap '+lace.toFixed(3)+', Wave palm overlap '+palm.toFixed(3));
+  rig.update(neutral,{});
+}
+checkWaveCuff();
+
 rig.update({...neutral,elbowR:-20},{});
 assert.deepEqual(layers.armR_fore.data,layers.armR_fore.rest);
 rig.update({...neutral,elbowR:42},{});
@@ -5113,6 +5193,7 @@ function traceDraw(model,pose) {
         assert.deepEqual(parts,set.layers);
         assert.deepEqual(handoff,set.handoff || clearPlane);
         near(opacity,set.weight);
+        near(over,set.sleeveWeight ?? -1);
         sum += opacity;
         return;
       }

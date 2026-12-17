@@ -90,8 +90,16 @@ void main(){
     // In a composite, skin holds the stage coordinates of this pixel.
     // Use one finger silhouette beyond the wrist, even where the fingers
     // were painted on a different bone. A zero plane is the normal blend.
-    float distal = smoothstep(40.,155.,dot(handoff.xyz,vec3(skin,1.)));
-    color = texelFetch(art,ivec2(gl_FragCoord.xy),0) * mix(opacity.x,handoff.w,distal);
+    float d = dot(handoff.xyz,vec3(skin,1.));
+    float distal = smoothstep(40.,155.,d);
+    float weight = mix(opacity.x,handoff.w,distal);
+    if (opacity.y >= 0.) {
+      // ART-17 holds one palm over a pair of aligned cuffs. Finish
+      // their blend below the first row of shared skin on the wrist.
+      float sleeve = mix(opacity.y,opacity.x,distal);
+      weight = mix(sleeve,handoff.w,smoothstep(301.,315.,d));
+    }
+    color = texelFetch(art,ivec2(gl_FragCoord.xy),0) * weight;
     return;
   }
   if (mode == 1) {
@@ -660,12 +668,12 @@ export class Renderer {
     const {gl,u,canvas} = this;
     this.targets ??= [blendTarget(gl,canvas.width,canvas.height)];
     const [sum] = this.targets;
-    const composite = (image, weight, handoff) => {
+    const composite = (image, weight, handoff, sleeveWeight = -1) => {
       gl.bindTexture(gl.TEXTURE_2D,image);
       gl.bindVertexArray(this.background.vao);
       gl.uniform1i(u.mode,3);
       if (handoff) gl.uniform4f(u.handoff,...handoff);
-      gl.uniform2f(u.opacity,weight,weight);
+      gl.uniform2f(u.opacity,weight,sleeveWeight);
       gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
       if (handoff) gl.uniform4f(u.handoff,0,0,0,0);
       gl.uniform1i(u.mode,0);
@@ -686,7 +694,7 @@ export class Renderer {
       for (const layer of layers) drawLayer(layer,[1,1]);
       gl.bindFramebuffer(gl.FRAMEBUFFER,sum.buffer);
       gl.blendFunc(gl.ONE,gl.ONE);
-      composite(arm.image,layers[0].opacity[0],set.handoff);
+      composite(arm.image,layers[0].opacity[0],set.handoff,set.sleeveWeight);
       gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);

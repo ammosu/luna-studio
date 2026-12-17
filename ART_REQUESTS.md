@@ -210,3 +210,10 @@ Delivered files are raw. Cropping, masking, registering and adding manifest entr
     - Registration: the body matches its reference at zero offset. Measure the wrists and jewels yourself before cutting; only the hands changed.
   - Integrated 2026-12-15, 22:00 snapshots. Registered the palm at (1485,676) and both fists at (308,760) and (1352,760). The three cuts use the existing wrist edges and leave the cuffs and jewels on their original layers. Wave, Peace and Idea share `armR_palmTurn`. Cheer uses `armL_looseFist` and `armR_looseFist`. Compare the [hand changes](web/_review/art17-2200/compare.webp) and [release](web/_review/art17-2200/release.webp).
 
+- [ ] ART-18 Wave palm just before the fingers spread
+  - Why: At [201–202 ms](web/_review/cuff-0820/fingers.webp) the curled fingers seen from the thumb side turn into four straight fingers facing the viewer. The silhouettes are closer now, but the knuckles and palm creases still change all at once.
+  - Want: One in-between drawing of the raised screen-right hand. Show most of the palm, still turned slightly toward Luna's head. Let the four long fingers point up together with a gentle bend toward screen left at the tips. The index should partly overlap the middle finger, with the little finger still resting against the ring finger. Leave a narrow gap between the relaxed thumb and index. Keep the wrist, lace, jewel and sleeve as painted.
+  - Reference: Edit `src/art_in/ART-15/wave_elbow_out.png`. Use `src/art_in/ART-17/wave_half_turn.png` for the preceding, more curled pose.
+  - Must match: Registered 1664×2496 canvas. Hold the wrist at (1485,676) and cuff jewel at (1505,810). Keep the middle fingertip near (1490,390) and the hand inside x=1370–1580. Match the original skin tone and preserve the wrist overlap above the lace.
+  - Deliver as: One opaque full frame on the same background. Only the hand will be cut.
+

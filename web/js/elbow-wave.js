@@ -52,6 +52,9 @@ export function poseRaisedArm(group,p,body,lean) {
   const finish = smooth(.78,turnEnd,set.weight);
   const point = set.pose==='armR_ideaOut', peace = set.pose==='armR_peaceOut';
   const fan = set.turn && set.pose==='armR_elbowOut';
+  // The last part of the lift already slows to a stop. Undo that
+  // quadratic ease so the fan uses the whole remaining wrist turn.
+  const closed = fan ? smooth(0,1,Math.sqrt(clamp((1-set.weight)/(1-turnEnd)))) : 0;
   const close = (fist ? 0 : 42)+53*travel;
   const curl = fist ? 0 : smooth(0,.5,cheer);
   const lower = 85*travel;
@@ -78,11 +81,23 @@ export function poseRaisedArm(group,p,body,lean) {
         // finger. Match the projected reach on both sides of the cut.
         const fold = finish*smooth(27,186,wy-y);
         u = point ? u*(1-.5*fold)+14*fold : u*(1-.34*fold)+28*fold+18*tip;
-      } else u += .39*finish*Math.max(0,wy-y-160);
-    } else if (fan) {
-      // Draw the outer fingers in toward the palm before the fan opens.
-      const closed = (1-open)*smooth(75,215,wy-y);
-      u -= 9*closed*clamp((x-wx)/70,-1,1);
+      } else {
+        const knuckles = smooth(32,125,wy-y)*smooth(240,180,wy-y);
+        u += finish*(.42*Math.max(0,wy-y-160)+knuckles*mix(-4,19,smooth(-30,31,u)));
+      }
+    } else if (fan && closed && y<wy-3) {
+      // Close the gaps between index and middle, and ring and little
+      // finger, keeping the painted fingers wider than the gaps.
+      const across = x-wx, reach = wy-y;
+      const index = clamp(across+21,0,clamp(.40*(reach-132),0,44));
+      const little = clamp(across-39-.43*(reach-150),0,clamp(.46*(reach-75),0,60));
+      const fold = smooth(58,153,reach);
+      const palm = across*(1-.34*smooth(3,103,reach));
+      const fingers = 8+.12*clamp(across,-12,76)-.68*index-.59*little
+        +5*smooth(-97,-133,across)-5*smooth(211,271,reach);
+      u = mix(u,palm+fold*fingers,closed);
+      v += closed*fold*(-13*smooth(-62,-102,across)
+        +6*smooth(180,273,reach)*smooth(16,-19,across));
     }
     if (set.turn && (peace || point)) {
       const fold = turning ? finish : 1-open;
@@ -122,15 +137,29 @@ const sections = [
   [400,530,-18,.94], [600,383,-30,1]
 ];
 
+// The resting jewel is much closer to the outside edge of the lace.
+// Fit the two sides separately around it so aligning the lower frill
+// doesn't drag the knot sideways. Last column is the width on the
+// long side. The three ART-15 sleeve cuts all share this profile.
+const waveCuff = [
+  [-245,1124,-81,1.14,1.14], [-155,1005,-71,1.10,1.10],
+  [-91,909,-65,1,.94], [-64,871,-76,1.25,.98],
+  [-42,852,-36,2.10,.80], [-17,827,-5,2.05,.55],
+  [0,810,0,1.48,.60], [28,788,-6,1.52,.52], [94,750,-18,1.22,.74],
+  [165,706,-34,.87,.65], [220,677,-35,.84,.84],
+  [400,530,-18,.94,.94], [600,383,-30,1,1]
+];
+
 export function enterRaisedArm(rest,set,chest) {
   const w = set.weight;
   const sign = set.side==='L' ? -1 : 1;
   const fist = set.pose==='armsCheerOut';
+  const fitted = !fist && !!set.turn;
+  const profile = fitted ? waveCuff : sections;
   // Residual at the resting jewel after sampling the section profile
   // on the two different mesh grids. Keep the original Wave registration.
-  const signPose = set.pose!=='armR_elbowOut';
-  const knotX = signPose ? (sign>0 ? 4.8 : 8.15) : 0;
-  const knotY = signPose ? (fist && sign>0 ? 1.14 : 1.5) : 0;
+  const [knotX,knotY] = fitted ? [1.82,.69] :
+    set.pose==='armR_elbowOut' ? [0,0] : sign<0 ? [8.15,1.5] : [4.8,fist ? 1.14 : 1.5];
   // Lead with the elbow when crossing from the chest, so the palm
   // takes a direct path over the bodice rather than dipping first.
   const lift = smooth(.32-.21*smooth(0,.32,chest),.83,w);
@@ -176,8 +205,8 @@ export function enterRaisedArm(rest,set,chest) {
     const d = across*ca+(y-1673)*sa;
     const side = (y-1673)*ca-across*sa;
     let k = 1;
-    while (k<sections.length-1 && sections[k][0]<d) k++;
-    const a = sections[k-1], b = sections[k];
+    while (k<profile.length-1 && profile[k][0]<d) k++;
+    const a = profile[k-1], b = profile[k];
     const t = (d-a[0])/(b[0]-a[0]);
     // Shorten the open fingers towards the knuckle line of a closing fist.
     const height = (1075-mix(a[1],b[1],t))*(fist ? 1.1 : 1);
@@ -185,7 +214,11 @@ export function enterRaisedArm(rest,set,chest) {
     // wrist instead of extending the short resting fingers above it.
     const seat = fist && set.turn ? smooth(45,215,d) : 0;
     const h = knotY+(fist && d>220 ? 437.8+.36*(d-220) : height)-36*seat;
-    const u = sign*(knotX+(fist ? -20 : 10)+mix(a[2],b[2],t)+side*mix(a[3],b[3],clamp(t))-15*seat);
+    const col = fitted && side>0 ? 4 : 3;
+    const width = mix(a[col],b[col],clamp(t));
+    // Preserve the stone's round center as the folds stretch on each side.
+    const lace = fitted ? mix(1,width,smooth(0,side>0 ? 72 : 31,Math.abs(side))) : width;
+    const u = sign*(knotX+(fist ? -20 : 10)+mix(a[2],b[2],t)+side*lace-15*seat);
     const vx = data[i]-ox, vy = data[i+1]-oy;
     const tx = nx*h-ny*u, ty = ny*h+nx*u;
     data[i] = mix(ox,bx,spread)+mix(c0*vx-s0*vy,c1*tx-s1*ty,align);
@@ -198,8 +231,8 @@ export function enterRaisedArm(rest,set,chest) {
   turn(rest.center,0,...rest.palm);
   rest.points[1] = [mix(rest.points[1][0],bx,spread),mix(rest.points[1][1],by,lift)];
 
-  // Switch the fingers, bow and lace as one. Only the fabric below
-  // the cuff crossfades at the elbow.
+  // The half-turned palm spans both cuffs. Blend up to the bare wrist
+  // while the same hand changes owner. Keep one silhouette above it.
   const palm = Number(w>=.86);
   if (set.turning && !palm) followRestingWrist(rest,set,fist,sign);
   const plane = [nx,ny,-nx*bx-ny*by-56];

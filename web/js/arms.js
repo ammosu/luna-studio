@@ -514,6 +514,7 @@ export function moveArms(sets, p, body, lean, debug, depth = 0) {
   let total = 0;
   for (const set of sets) {
     set.handoff = null;
+    set.sleeveWeight = undefined;
     set.turn?.opacity.fill(0);
     set.turning = false;
     const weight = poseWeight(p,set);
@@ -544,9 +545,16 @@ export function moveArms(sets, p, body, lean, debug, depth = 0) {
   if (raised) alignWaveHands(raised);
   for (const group of groups.values()) {
     if (group.weight > .5) dominant = group;
-    // The slim sleeve and puff only coincide at the end of the lift.
-    group.paint = group.sets[0].raised
+    const first = group.sets[0];
+    group.paint = first.raised
       ? smooth(.835,.885,group.weight) : smooth(.72,1,group.weight);
+    if (first.turning && first.pose!=='armsCheerOut') {
+      // The ART-15 cuff fits before the puff and slim sleeve coincide.
+      // Keep the short elbow dissolve inside the longer lace dissolve.
+      first.sleeveWeight = group.paint;
+      rest.sleeveWeight = 1-group.paint;
+      group.paint = smooth(.81,.91,group.weight);
+    }
     rest.weight -= group.paint;
   }
   if (rest.weight > 0) {
