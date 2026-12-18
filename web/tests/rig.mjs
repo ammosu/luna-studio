@@ -27,7 +27,11 @@ import { Springs } from '../js/physics.js';
 import { hairShake, shakeRate, shakeStop } from './hair-shake.js';
 import { LipSync, vowel } from '../js/lipsync.js';
 
-const manifest = JSON.parse(readFileSync(new URL('../manifest.json',import.meta.url)));
+// The painted swing keys (tests/keys.mjs) replace the resting arm on a
+// plain raised gesture. These checks cover the original bent path, which
+// still carries every interrupted or mixed swing.
+const full = JSON.parse(readFileSync(new URL('../manifest.json',import.meta.url)));
+const manifest = {...full,layers:full.layers.filter(l=>!l.keyFor)};
 const rig = new Rig(manifest);
 for (const l of rig.layers) {
   if (l.group === 'arm' || l.name === 'torso') l.pixels = pixels(l);

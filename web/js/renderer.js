@@ -445,7 +445,7 @@ export function handBounds(rig,cw) {
   for (const sets of Object.values(rig.visibleArms)) {
     let min = 0, max = cw;
     for (const set of sets) {
-      const hand = set.layers[2], weight = hand.opacity[0];
+      const hand = set.layers[2] || set.layers[0], weight = hand.opacity[0];
       // Fade the framing too, so a barely visible hand cannot snap the camera.
       let lo = 0, hi = cw;
       const vertices = set.handVertices;
@@ -597,7 +597,7 @@ export class Renderer {
         if (l.headView || l.torsoView || l===rig.braidInset || l===rig.backInset) {
           rig.dropView(l);
           console.warn('Skipping optional view',l.file);
-        } else if (l.pose || l.turnFor || l.midFor) console.warn('Skipping optional arm pose',l.pose || l.name,l.file);
+        } else if (l.pose || l.turnFor || l.midFor || l.keyFor) console.warn('Skipping optional arm pose',l.pose || l.name,l.file);
         else throw new Error('Could not load ' + l.file + ' (' + error.message + ')');
       }
       progress(++count,total);

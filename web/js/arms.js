@@ -3,6 +3,7 @@ import { alignWaveHands, fitWaveHand, waveTurn } from './wave.js';
 import { fitTurnHand, turnHand, wristTurn } from './handoff.js';
 import { paintedVertices } from './mesh.js';
 import { fitRaisedArm, poseRaisedArm, enterRaisedArm } from './elbow-wave.js';
+import { moveArmKeys } from './arm-keys.js';
 
 const parts = ['upper', 'fore', 'hand'];
 const rad = Math.PI / 180;
@@ -16,8 +17,8 @@ export function armSets(layers, byName) {
   for (const layer of layers) {
     if (layer.group !== 'arm') continue;
     const side = layer.name.match(/arm([LR])_/)?.[1];
-    if (layer.turnFor || layer.midFor) {
-      layer.z = byName['arm'+side+(layer.midFor ? '_upper' : '_hand')].z;
+    if (layer.turnFor || layer.midFor || layer.keyFor) {
+      layer.z = byName['arm'+side+(layer.turnFor ? '_hand' : '_upper')].z;
       continue;
     }
     const index = parts.findIndex(part => layer.name.split('_').includes(part));
@@ -525,6 +526,7 @@ export function moveArms(sets, p, body, lean, debug, depth = 0) {
     set.sleeveWeight = undefined;
     set.turn?.opacity.fill(0);
     set.mid?.opacity.fill(0);
+    set.keys?.forEach(key=>key.opacity.fill(0));
     set.preSpread?.opacity.fill(0);
     set.turnLayer = null;
     const weight = poseWeight(p,set);
@@ -606,15 +608,29 @@ export function moveArms(sets, p, body, lean, debug, depth = 0) {
       }
     }
   }
+  // Painted in-betweens take over the resting arm on a plain swing.
+  const keyed = moveArmKeys(rest,groups.get('raised'),total);
   for (const group of groups.values()) {
     for (const set of group.sets) set.weight *= group.paint/group.weight;
   }
+  const keyWeight = rest.weight;
+  if (keyed) rest.weight *= keyed.rig;
   const visible = [];
   const raisedArm = groups.get('raised')?.sets[0];
   const turn = raisedArm?.turnLayer;
   const owner = raisedArm?.handoff?.[3]===0 ? rest : raisedArm;
   for (const set of sets) {
     for (const layer of set.layers) layer.opacity.fill(set.weight);
+    // Keys draw at the resting arm's depth, before the raised drawing.
+    if (set===rest && keyed) for (const key of keyed.sets) {
+      key.weight = keyWeight*key.keyWeight;
+      // A lone key stands in for the resting arm at the palm switch.
+      const lone = keyed.sets.length===1;
+      key.handoff = lone ? rest.handoff : null;
+      key.sleeveWeight = lone ? rest.sleeveWeight : undefined;
+      key.layers[0].opacity.fill(key.weight);
+      if (key.weight) visible.push(key);
+    }
     if (!set.weight) continue;
     // Use the same three-layer draw and framing paths for a turn.
     // Keep the fitted arm intact for the next animation or replay frame.

@@ -449,7 +449,21 @@ On [entry](./_review/cuff-0820/lift.webp) and [release](./_review/cuff-0820/rele
 
 The [clearance samples](./_review/elbow-2053/clearance.csv) use Cinematic at 100% with automatic motion off. Every 5 ms the two margins measure the right edge of mesh cells containing paint on the hand and ART-15 upper arm, in stage pixels. The upper-arm column is blank when the new drawing is hidden. Joint and fingertip coordinates are in source pixels. Compare [Wave from rest](./_review/elbow-2053/phone.webp) and [Wave after 1.6 seconds of Smile](./_review/elbow-2053/smile.webp).
 
-### Half-raised sleeve
+### Painted swing keys
+
+A plain Wave, Peace or Idea no longer bends the resting sleeve up to the raised drawing. Whole painted arms take over in turn (`js/arm-keys.js`, manifest layers with `keyFor`):
+
+| Weight | Key | Source |
+|---|---|---|
+| 0 | `armR_key000` | the resting arm's three layers, flattened |
+| 0.30 | `armR_key035` | ART-21, forearm level with the elbow at the waist |
+| 0.50 | `armR_key060` | ART-19, elbow out at chest height |
+| 0.62 | `armR_key065` | ART-21, Idea only, index finger up |
+| 0.835 | `armR_keyRaised_*` | the raised drawing with the hand shown at the palm switch |
+
+A four-point skeleton (shoulder, elbow, wrist, palm center or Idea fingertip) runs through the painted joints of every key. Neighbouring keys bend onto the same skeleton and dissolve over the middle 35% of each interval. The ruffle within about 50 px of the shoulder rides on the body, so the navy band stays under the white pleat. The rig hands its arm to key 0 between weights 0.02 and 0.08, while both still coincide. The last key takes the resting arm's palm and lace weights through the existing paint change. A swing mixed with another gesture (Greet into Wave) keeps the original bent path below, and `tests/rig.mjs` checks that path with the keys removed. `tests/keys.mjs` checks opacity, folds, continuity, the shoulder lace and missing art.
+
+### Half-raised sleeve (original path)
 
 Open [Sleeve comparison](./tests/sleeve.html) through the local server. Select Wave, Peace or Idea and press **Play**. The left view uses the original sleeve with shoulder lag. The right view adds ART-19. Use **¼ speed** or drag the time slider to inspect the [lift](./_review/art19-1454/lift.webp) around 232, 272 and 367 ms. **Release** shows the last 480 ms of the motion. In the [return strip](./_review/art19-1454/release.webp), negative times count back from the end. Earlier review files used a 240 ms fade. Double those transition times for the current single-pose gestures.
 

@@ -1,4 +1,5 @@
 import { armSets, fitArm, fitArmVariants, moveArms, poseWeight, shoulderRise } from './arms.js';
+import { fitArmKeys } from './arm-keys.js';
 import { browOffsets } from './brows.js';
 import { alignEye, eyeBlend, shutLash, starReveal } from './eyes.js';
 import { blendHead, headTurn, jawFollowX, jawFollowY, neckChain, proceduralTurn, registerView } from './head.js';
@@ -453,7 +454,7 @@ export class Rig {
     // hair_acc when it swings across the cheek. Keep z for wind timing.
     const order = l => this.byName.hair_acc && l.name.startsWith('hair_side_')
       ? this.byName.hair_acc.z+.05 : l.z;
-    this.layers = layers.filter(l => l.group !== 'arm' || l.turnFor || l.midFor)
+    this.layers = layers.filter(l => l.group !== 'arm' || l.turnFor || l.midFor || l.keyFor)
       .concat(this.headViews,this.armSets.flatMap(set => set.layers)).sort((a,b) => order(a)-order(b));
     this.arms = {};
     for (const l of this.layers) {
@@ -492,8 +493,9 @@ export class Rig {
       this.layers = this.layers.filter(l => !set.layers.includes(l));
       return false;
     });
-    this.layers = this.layers.filter(l=>!(l.turnFor || l.midFor) || l.pixels);
+    this.layers = this.layers.filter(l=>!(l.turnFor || l.midFor || l.keyFor) || l.pixels);
     fitArmVariants(this.armSets,this.layers);
+    fitArmKeys(this.armSets,this.layers);
   }
   update(p, swing) {
     const eyes = setOpacity(this.byName, p, this.faces);

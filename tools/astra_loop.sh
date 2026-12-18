@@ -13,7 +13,7 @@ if [[ $arg == @* ]]; then END=${arg#@}; else END=$(( $(date +%s) + arg*60 )); fi
 echo "loop ends at $(date -d @$END +%H:%M) (@$END)"
 mkdir -p logs
 i=0; fails=0
-tests() { (cd web && for t in rig camera arms broadcast controls director effects idle lipsync png snap timeline; do node tests/$t.mjs >/dev/null 2>&1 || { echo "FAIL $t"; return 1; }; done); }
+tests() { (cd web && for t in rig keys camera arms broadcast controls director effects idle lipsync png snap timeline; do node tests/$t.mjs >/dev/null 2>&1 || { echo "FAIL $t"; return 1; }; done); }
 while :; do
   left=$(( END - $(date +%s) ))
   [ -f STOP ] && { echo "STOP file found, ending"; break; }

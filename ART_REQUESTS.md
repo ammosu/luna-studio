@@ -240,3 +240,12 @@ Delivered files are raw. Cropping, masking, registering and adding manifest entr
   - Must match: On a 1664×2496 canvas keep the cuff jewel at (1206,1226), wrist near (1080,1060) and hand center near (975,965). Aim for the longest fingertips near (855,900) and (885,880), with the thumb near (970,900). Match the wrist outline through the lace.
   - Deliver as: One opaque full frame. Only the hand and bare wrist will be cut.
 
+- [x] ART-21 Painted swing keys for Wave, Peace and Idea (Nano Banana 3), by the lead at the user's request
+  - Why: The swing into a raised gesture still read as a stretched resting puff with only ART-19 drawn in between.
+  - Delivered and integrated 2026-12-18. Each frame was edited from a registered studio frame with a red skeleton guide, then cut out by Nano Banana 3 on a transparent background (alpha only; colors come from the registered frame). Files in `src/art_in/ART-21/`:
+    - `w035_v2_raw.jpg`: forearm level, elbow at the waist (v1 ran the fingers off the canvas).
+    - `w065_v1_raw.jpg`: ART-19's arm with the Idea index finger up.
+    - `w070_v1_raw.jpg`, `w070_v2_raw.jpg`: rejected, the generator would not paint the sleeve turning up between ART-19 and the raised pose.
+    - `swing_keys_ab.mp4`, `idea_strip_ab.png`: 60 Hz before and after, from the fade curve.
+  - Integrated as `armR_key035`, `armR_key060` (ART-19, whole arm) and `armR_key065`, with `armR_key000` and `armR_keyRaised_*` flattened from existing layers. See web/README.md, Painted swing keys.
+
