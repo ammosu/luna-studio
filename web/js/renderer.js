@@ -12,7 +12,7 @@ import {
 
 // Modes 0–3 draw the normal layers, debug geometry and pose composites.
 const maskPass = 4, skinPass = 5, browPass = 6, lashPass = 7;
-const earPass = 8, dropPass = 9, underBraidPass = 10;
+const earPass = 8, dropPass = 9, underBraidPass = 10, tintPass = 11;
 
 const vertex = `#version 300 es
 layout(location=0) in vec2 pos;
@@ -69,6 +69,7 @@ uniform vec4 starSweep;
 uniform vec2 opacity;
 uniform vec4 handoff;
 uniform float blush;
+uniform vec4 tint;
 uniform highp int mode;
 out vec4 color;
 // The mask spans 512 source pixels at every camera zoom. A small tent
@@ -104,6 +105,10 @@ void main(){
   }
   if (mode == 1) {
     color = vec4(.13,.44,.41,.48);
+    return;
+  }
+  if (mode == ${tintPass}) {
+    color = tint;
     return;
   }
   if (mode == 2) {
@@ -534,7 +539,7 @@ export class Renderer {
     this.u = {};
     for (const key of ['view','mode','opacity','handoff','maskRect','maskWeight','mouthPatch','faceCut',
       'starCenters','starSweep','pointSize','blush','eyeWhite','bangs','fringe','jawShadow','jawCut','bowShadow','noseOffset',
-        'earSlide','farLobe','ringCut','jawLeft','jawRight','irisFrame','irisFit','irisWidthMix','irisCrop','bodiceTurn']) {
+        'earSlide','farLobe','ringCut','jawLeft','jawRight','irisFrame','irisFit','irisWidthMix','irisCrop','bodiceTurn','tint']) {
       this.u[key] = gl.getUniformLocation(prog,key);
     }
     gl.uniform1i(this.u.eyeWhite,1);
@@ -774,9 +779,88 @@ export class Renderer {
       gl.clearColor(0,0,0,0);
       gl.clear(gl.COLOR_BUFFER_BIT);
     }
+    const solo = this.mannequin===2;
+    if (solo) {
+      gl.clearColor(.30,.31,.35,1);
+      gl.clear(gl.COLOR_BUFFER_BIT);
+      // Every blend target clears to transparent with the shared color.
+      gl.clearColor(0,0,0,0);
+    }
     gl.uniform4f(u.view,x-this.pan[0],y-this.pan[1],2*s/w,-2*s/h);
-    this.drawLayers(p,debug);
-    this.effects?.draw([x-this.pan[0],y-this.pan[1],2*s/w,-2*s/h],this.faceCenter(),p.angleZ);
+    if (!solo) this.drawLayers(p,debug);
+    if (this.mannequin) this.drawMannequin(solo);
+    if (!solo) this.effects?.draw([x-this.pan[0],y-this.pan[1],2*s/w,-2*s/h],this.faceCenter(),p.angleZ);
+  }
+  // A white mannequin on the bones that drive this frame: 1 over the
+  // drawing, 2 alone. Each visible arm skeleton carries its own weight.
+  drawMannequin(solo) {
+    const {gl,u,rig} = this, bones = rig.skeleton;
+    if (!bones) return;
+    const verts = [], runs = [];
+    const push = (tris,color) => {
+      runs.push([verts.length/4,tris.length/4,color]);
+      for (const v of tris) verts.push(v);
+    };
+    const disc = ([cx,cy],r,n=20) => {
+      const t = [];
+      for (let i=0;i<n;i++) {
+        const a = 2*Math.PI*i/n, b = 2*Math.PI*(i+1)/n;
+        t.push(cx,cy,0,0, cx+r*Math.cos(a),cy+r*Math.sin(a),0,0, cx+r*Math.cos(b),cy+r*Math.sin(b),0,0);
+      }
+      return t;
+    };
+    const capsule = ([ax,ay],[bx,by],ra,rb=ra) => {
+      const d = Math.hypot(bx-ax,by-ay) || 1, nx = (ay-by)/d, ny = (bx-ax)/d;
+      const q = [ax+nx*ra,ay+ny*ra, bx+nx*rb,by+ny*rb, bx-nx*rb,by-ny*rb, ax-nx*ra,ay-ny*ra];
+      return [q[0],q[1],0,0, q[2],q[3],0,0, q[4],q[5],0,0, q[0],q[1],0,0, q[4],q[5],0,0, q[6],q[7],0,0,
+        ...disc([ax,ay],ra), ...disc([bx,by],rb)];
+    };
+    const poly = pts => {
+      const t = [];
+      for (let i=1;i<pts.length-1;i++) t.push(pts[0][0],pts[0][1],0,0, pts[i][0],pts[i][1],0,0, pts[i+1][0],pts[i+1][1],0,0);
+      return t;
+    };
+    const fill = (shade,a) => [shade*a,shade*a,(shade+.02)*a,a];
+    const ink = a => [.12*a,.13*a,.16*a,a];
+    const body = solo ? 1 : .55;
+    // Drawn as an outline pass then a fill pass per part.
+    const part = (make,shade,a,line=7) => { push(make(line),ink(a)); push(make(0),fill(shade,a)); };
+    const dominant = side => {
+      const arms = bones.arms[side];
+      return arms.length ? arms.reduce((a,b)=>b.weight>a.weight ? b : a).points : null;
+    };
+    const L = dominant('L'), R = dominant('R');
+    for (const leg of bones.legs) {
+      part(e=>capsule(leg[0],leg[1],62+e,52+e),.72,body);
+      part(e=>capsule(leg[1],leg[2],52+e,40+e),.72,body);
+    }
+    if (L && R) {
+      const [hl,hr] = [bones.legs[0][0],bones.legs[1][0]];
+      part(e=>poly([[L[0][0]-e,L[0][1]-e],[R[0][0]+e,R[0][1]-e],[hr[0]+e+40,hr[1]+e],[hl[0]-e-40,hl[1]+e]]),.8,body);
+    }
+    part(e=>capsule(bones.neck,[bones.neck[0],bones.neck[1]+150],48+e),.8,body);
+    part(e=>disc(this.faceCenter(),165+e,28),.86,body);
+    for (const side of ['L','R']) for (const arm of bones.arms[side]) {
+      const [S,E,W,H] = arm.points, a = (solo ? 1 : .8)*arm.weight;
+      part(e=>capsule(S,E,58+e,46+e),.97,a);
+      part(e=>capsule(E,W,46+e,34+e),.9,a);
+      part(e=>capsule(W,H,34+e,44+e),.94,a);
+      for (const J of [S,E,W]) {
+        push(disc(J,17),ink(a));
+        push(disc(J,12),arm.key ? [.35*a,.65*a,a,a] : [a,.48*a,.2*a,a]);
+      }
+    }
+    const data = new Float32Array(verts);
+    if (!this.dummy) this.dummy = geometry(gl,data);
+    gl.bindVertexArray(this.dummy.vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER,this.dummy.buffer);
+    gl.bufferData(gl.ARRAY_BUFFER,data,gl.DYNAMIC_DRAW);
+    gl.uniform1i(u.mode,tintPass);
+    for (const [first,count,color] of runs) {
+      gl.uniform4f(u.tint,...color);
+      gl.drawArrays(gl.TRIANGLES,first,count);
+    }
+    gl.uniform1i(u.mode,0);
   }
   drawMesh(l,ear=false) {
     const {gl} = this;

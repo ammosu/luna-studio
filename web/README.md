@@ -453,15 +453,19 @@ The [clearance samples](./_review/elbow-2053/clearance.csv) use Cinematic at 100
 
 A plain Wave, Peace or Idea no longer bends the resting sleeve up to the raised drawing. Whole painted arms take over in turn (`js/arm-keys.js`, manifest layers with `keyFor`):
 
-| Weight | Key | Source |
-|---|---|---|
-| 0 | `armR_key000` | the resting arm's three layers, flattened |
-| 0.30 | `armR_key035` | ART-21, forearm level with the elbow at the waist |
-| 0.50 | `armR_key060` | ART-19, elbow out at chest height |
-| 0.62 | `armR_key065` | ART-21, Idea only, index finger up |
-| 0.835 | `armR_keyRaised_*` | the raised drawing with the hand shown at the palm switch |
+| Weight | Lift | Key | Source |
+|---|---|---|---|
+| 0 | | `armR_key000` | the resting arm's three layers, flattened |
+| 0.25 | 15° | `armR_key035` | ART-21, forearm level |
+| 0.45 | 15° | `armR_key060` | ART-19, elbow out |
+| 0.56 | 18° | `armR_key065` | ART-21, Idea only, index finger up |
+| 0.835 | | `armR_keyRaised_*` | the raised drawing with the hand shown at the palm switch |
 
-A four-point skeleton (shoulder, elbow, wrist, palm center or Idea fingertip) runs through the painted joints of every key. Neighbouring keys bend onto the same skeleton and dissolve over the middle 35% of each interval. The ruffle within about 50 px of the shoulder rides on the body, so the navy band stays under the white pleat. The rig hands its arm to key 0 between weights 0.02 and 0.08, while both still coincide. The last key takes the resting arm's palm and lace weights through the existing paint change. A swing mixed with another gesture (Greet into Wave) keeps the original bent path below, and `tests/rig.mjs` checks that path with the keys removed. `tests/keys.mjs` checks opacity, folds, continuity, the shoulder lace and missing art.
+A four-point skeleton (shoulder, elbow, wrist, palm center or Idea fingertip) runs through the painted joints of every key. The resting key bends at (1283,1405), where the forearm proportions put the elbow, not at the rig's lower (1294,1501). Each key's `lift` turns its upper arm away from the body on the path, so the elbow climbs from the first frames instead of waiting at the waist for the forearm. Neighbouring keys bend onto the same skeleton and dissolve over the middle 35% of each interval. The ruffle within about 50 px of the shoulder rides on the body, so the navy band stays under the white pleat. The rig hands its arm to key 0 by weight 0.03, while both still coincide. The last key takes the resting arm's palm and lace weights through the existing paint change. A swing mixed with another gesture (Greet into Wave) keeps the original bent path below, and `tests/rig.mjs` checks that path with the keys removed. `tests/keys.mjs` checks opacity, folds, continuity, the shoulder lace and missing art.
+
+### Mannequin
+
+The figure button beside **Debug meshes** cycles a white mannequin: over the drawing, alone on grey, then off. `?mannequin=1` or `?mannequin=2` opens with it. The limbs follow the bones that drive the current frame (`rig.skeleton`). Joints of the rig's own arms are orange; painted swing keys are blue. During a dissolve each visible arm is drawn at its own weight, so two translucent limbs mean two drawings disagree.
 
 ### Half-raised sleeve (original path)
 

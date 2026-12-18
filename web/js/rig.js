@@ -621,6 +621,20 @@ export class Rig {
       const sets = this.armSets.filter(set => set.side === side);
       this.visibleArms[side] = moveArms(sets,p,body,lean,this.debugPoints,depth);
     }
+    // The bones behind this frame's drawings, for the mannequin view.
+    // Every visible arm keeps its own weight, so a dissolve between two
+    // skeletons shows up as two translucent limbs.
+    const copy = q => [q[0],q[1]];
+    this.skeleton = {
+      neck: copy(pivot),
+      waist: copy(body(wx,wy)),
+      legs: [-1,1].map(s=>[[wx+110*s,wy+180],[wx+105*s,wy+620],[wx+95*s,wy+1020]].map(([x,y])=>body(x,y))),
+      arms: Object.fromEntries(sides.map(side=>[side,this.visibleArms[side].map(set=>({
+        weight: set.layers[0].opacity[0],
+        key: set.pose==='key',
+        points: [...set.points.slice(0,3),set.points[3] || set.center || set.points[2]].map(copy)
+      }))]))
+    };
     // The low approach to Greet stays tucked. On the upper arc only
     // the travelling wrist passes in front, between the two sleeve
     // blends. Fade a short interruption out with the departing reach.

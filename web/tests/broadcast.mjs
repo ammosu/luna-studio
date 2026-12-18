@@ -3,8 +3,10 @@ import { urlOptions, hotkeys, backdrops } from '../js/broadcast.js';
 import { expressionNames, motionNames } from '../js/motions.js';
 
 // URL options.
-assert.deepEqual(urlOptions(''), {obs:false,bg:null,camera:false,mic:false,arms:null,zoom:null});
-assert.deepEqual(urlOptions('?obs'), {obs:true,bg:'transparent',camera:false,mic:false,arms:null,zoom:null});
+assert.deepEqual(urlOptions(''), {obs:false,bg:null,camera:false,mic:false,arms:null,zoom:null,mannequin:0});
+assert.deepEqual(urlOptions('?obs'), {obs:true,bg:'transparent',camera:false,mic:false,arms:null,zoom:null,mannequin:0});
+for (const [q,m] of [['?mannequin',0],['?mannequin=1',1],['?mannequin=2',2],['?mannequin=9',2],['?mannequin=x',0]])
+  assert.equal(urlOptions(q).mannequin,m,'mannequin '+q);
 assert.equal(urlOptions('?obs&bg=green').bg, 'green');
 assert.equal(urlOptions('?obs&bg=nope').bg, 'transparent', 'an unknown backdrop falls back');
 assert.equal(urlOptions('?bg=observatory').bg, 'observatory', 'bg works outside the OBS view');

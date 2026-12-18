@@ -1717,7 +1717,8 @@
    "variant": true,
    "keyFor": ["armR_elbowOut", "armR_ideaOut", "armR_peaceOut"],
    "keyAt": 0,
-   "restKey": true
+   "restKey": true,
+   "joints": [[1135, 899], [1283, 1405], [1455, 1886], [1499, 2053]]
   },
   {
    "name": "armR_key035",
@@ -1730,7 +1731,8 @@
    "group": "arm",
    "variant": true,
    "keyFor": ["armR_elbowOut", "armR_ideaOut", "armR_peaceOut"],
-   "keyAt": 0.3,
+   "keyAt": 0.25,
+   "lift": 15,
    "joints": [[1135, 890], [1200, 1395], [1445, 1395], [1547, 1361]]
   },
   {
@@ -1744,7 +1746,8 @@
    "group": "arm",
    "variant": true,
    "keyFor": ["armR_elbowOut", "armR_ideaOut", "armR_peaceOut"],
-   "keyAt": 0.5,
+   "keyAt": 0.45,
+   "lift": 15,
    "joints": [[1135, 888], [1300, 1320], [1475, 990], [1510, 880]]
   },
   {
@@ -1758,7 +1761,8 @@
    "group": "arm",
    "variant": true,
    "keyFor": ["armR_ideaOut"],
-   "keyAt": 0.62,
+   "keyAt": 0.56,
+   "lift": 18,
    "ownHand": true,
    "joints": [[1135, 888], [1310, 1320], [1490, 980], [1589, 681]]
   },

@@ -5,6 +5,7 @@ const paths = {
   voice: '<path d="M3 10v4m4.5-8v12M12 3v18m4.5-14v10M21 10v4" stroke-width="2.8"/>',
   reset: '<path d="M3 4v6h6M3.5 10a9 9 0 1 1 .8 6"/>',
   parameters: '<path d="M3 6h4m4 0h10M3 12h11m4 0h3M3 18h6m4 0h8"/><circle cx="9" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="11" cy="18" r="2"/>',
+  mannequin: '<circle cx="12" cy="4.5" r="2.5"/><path d="M12 7v7M6.5 9.5 12 8l5.5 1.5M12 14l-3 7M12 14l3 7"/>',
   mesh: '<path d="m4 6 8-3 8 3v12l-8 3-8-3zM4 6l8 3 8-3M12 9v12M4 12l8 3 8-3M8 4.5l8 3v12M16 4.5l-8 3v12"/>',
   expand: '<path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/>',
   collapse: '<path d="M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5"/>',

@@ -9,7 +9,7 @@ import { clamp, mix, smooth } from './params.js';
 // coincide, and the last key reaches the raised drawing's joints just as
 // the existing paint change begins.
 
-const handover = [.02,.08];   // rig resting arm to key 0
+const handover = [0,.03];     // rig resting arm to key 0
 const finish = .835;          // raised drawing starts to dissolve in
 const dissolve = .35;         // share of each interval spent dissolving
 
@@ -137,10 +137,14 @@ export function moveArmKeys(rest,group,total) {
   // rig's live resting arm, the last the raised drawing.
   // Pointing keys use the index fingertip as the end of the hand, so the
   // finger rather than the palm lines up through the dissolve.
-  const painted = k => k.restKey ? [...rest.joints,rest.palm]
-    : k.raisedKey ? [...set.joints,k.tip || set.palm] : k.joints;
-  const nodes = keys.map(k=>({g:k.keyAt,pose:polar(...painted(k))}));
-  nodes[0].pose = polar(...live);
+  const painted = k => k.joints || (k.restKey ? [...rest.joints,rest.palm] : [...set.joints,k.tip || set.palm]);
+  // A key may lift its upper arm away from the body on the path, so the
+  // elbow climbs steadily instead of stalling where it was painted low.
+  const nodes = keys.map(k=>{
+    const pose = polar(...painted(k));
+    pose[0] -= (k.lift || 0)*Math.PI/180;
+    return {g:k.keyAt,pose};
+  });
   if (keys.at(-1).raisedKey) nodes.at(-1).pose = polar(...end);
   else nodes.push({g:finish,pose:polar(...end)});
   for (let i=1;i<nodes.length;i++) {
@@ -167,7 +171,7 @@ export function moveArmKeys(rest,group,total) {
     if (!w) return;
     // The hanging puff covers the straight resting elbow. Keep it on the
     // upper arm until the cuff side of the joint.
-    skin(key,painted(key),target,...(key.restKey ? [70,110] : []));
+    skin(key,painted(key),target,...(key.restKey ? [0,140] : []));
     sets.push({side:'R',pose:'key',layers:[key],keyWeight:w,points:target});
   });
   return {sets,rig};

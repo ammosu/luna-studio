@@ -26,7 +26,8 @@ export function urlOptions(search = location.search) {
     camera: flag('camera'),
     mic: flag('mic'),
     arms: q.get('arms') === null ? null : flag('arms'),
-    zoom: zoom >= .5 && zoom <= 4 ? Math.round(zoom*4)/4 : null
+    zoom: zoom >= .5 && zoom <= 4 ? Math.round(zoom*4)/4 : null,
+    mannequin: Math.min(2,Math.max(0,Math.round(Number(q.get('mannequin')) || 0)))
   };
 }
 

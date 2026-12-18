@@ -50,7 +50,7 @@ function folds(layer) {
   return n;
 }
 const restSet = rig.armSets.find(s=>s.side==='R' && !s.pose);
-const painted = (k,set) => k.restKey ? [...restSet.joints,restSet.palm] : k.raisedKey ? [...set.joints,k.tip || set.palm] : k.joints;
+const painted = (k,set) => k.joints || (k.restKey ? [...restSet.joints,restSet.palm] : [...set.joints,k.tip || set.palm]);
 const near = (layer, r) => {
   const [sx,sy] = restSet.joints[0];
   const out = [];
@@ -71,7 +71,7 @@ for (const pose of poses) {
     // The composite adds weighted arms. Together they stay opaque.
     const total = right.reduce((a,s)=>a+s.layers[0].opacity[0],0);
     assert.ok(Math.abs(total-1)<1e-6,pose+' opacity sum '+total+' at '+g.toFixed(4));
-    if (g<.02) assert.equal(keys.length,0,'keys before the handover');
+    if (g===0) assert.equal(keys.length,0,'keys before the handover');
     if (g>.95) assert.equal(keys.length,0,'keys after the raised drawing');
     if (g>.1 && g<.8) assert.ok(!right.some(s=>!s.pose),'resting arm visible mid-swing at '+g);
     keyed += !!keys.length;
@@ -101,7 +101,10 @@ for (const pose of poses) {
   assert.ok(maxFold<=4,pose+' folded painted cells '+maxFold);
   assert.ok(maxStep<24,pose+' largest step per 0.0025 '+maxStep.toFixed(1));
   assert.ok(maxDrift<6,pose+' shoulder lace drift '+maxDrift.toFixed(2));
-  // Each in-between shows its own painting at its weight.
+  // Each in-between shows its own painting at its weight, apart from
+  // the lift that keeps the elbow climbing.
+  const lifts = set.keys.map(k=>k.lift);
+  for (const k of set.keys) k.lift = 0;
   for (const key of set.keys.slice(1,-1)) {
     rig.update({...neutral,poses:{[pose]:key.keyAt}},{});
     let move = 0;
@@ -111,6 +114,7 @@ for (const pose of poses) {
     assert.ok(move<1,key.name+' at its own weight moved '+move.toFixed(2));
     assert.equal(key.opacity[0],1,key.name+' alone at its weight');
   }
+  set.keys.forEach((k,i)=>{ k.lift = lifts[i]; });
   report.push(`${pose.slice(5)} step ${maxStep.toFixed(1)} px, folds ${maxFold}, lace drift ${maxDrift.toFixed(2)} px`);
 }
 

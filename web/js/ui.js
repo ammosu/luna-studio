@@ -571,6 +571,15 @@ export function studio(renderer, animator, springs, audio, timeline, director) {
     syncMotion();
   };
   $('#debug').onclick = () => { ui.debug = !ui.debug; pressed($('#debug'),ui.debug); };
+  // Mannequin: off, over the drawing, alone.
+  const mannequin = mode => {
+    renderer.mannequin = mode;
+    const button = $('#mannequin');
+    pressed(button,mode>0);
+    button.title = ['Mannequin: off · 白模：關','Mannequin over the drawing · 白模：疊加','Mannequin alone · 白模：單獨'][mode];
+  };
+  $('#mannequin').onclick = () => mannequin(((renderer.mannequin || 0)+1)%3);
+  mannequin(urlOptions().mannequin);
   $('#reset').onclick = () => {
     ui.camera.stop();
     if (timeline.mode === 'replay') timeline.stop();
@@ -578,6 +587,7 @@ export function studio(renderer, animator, springs, audio, timeline, director) {
     Object.assign(auto,initial);
     for (const button of document.querySelectorAll('[data-auto]')) pressed(button,auto[button.dataset.auto]);
     if (ui.debug) $('#debug').click();
+    mannequin(0);
     animator.reset();
     springs.reset();
     resetView();
