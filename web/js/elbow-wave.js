@@ -189,6 +189,7 @@ const waveCuff = [
   [400,530,-18,.94,.94], [600,383,-30,1,1]
 ];
 
+const shoulderLag = .75, shoulderReach = 600;
 export function enterRaisedArm(rest,set,chest) {
   const w = set.weight;
   const sign = set.side==='L' ? -1 : 1;
@@ -214,11 +215,16 @@ export function enterRaisedArm(rest,set,chest) {
   const upper = rest.layers[0];
   for (let i=0;i<upper.rest.length;i+=4) {
     const x = upper.rest[i]-sx, y = upper.rest[i+1]-sy;
-    const free = smooth(0,225,Math.hypot(x,y));
+    const r = Math.hypot(x,y), free = smooth(0,225,r);
+    // The off-shoulder lace band rotated with the arm reads as a dark
+    // flap above the shoulder. Hold the ring near the joint back and let
+    // it catch up only as the painted sleeve dissolves in.
+    const lag = shoulderLag*(1-smooth(0,shoulderReach,r));
+    const late = k => smooth(lag,1,k);
     const u = scale*x+.18*(x-y*(ex-sx)/(ey-sy));
     const v = scale*y;
-    const X = mix(upper.data[i]-px,c*u-s*v,spread*free);
-    const Y = mix(upper.data[i+1]-py,s*u+c*v,lift*free);
+    const X = mix(upper.data[i]-px,c*u-s*v,late(spread)*free);
+    const Y = mix(upper.data[i+1]-py,s*u+c*v,late(lift)*free);
     const out = sign*(ax*X+ay*Y), down = ax*Y-ay*X;
     // Keep the inside of the lace over the underarm as the puff turns.
     const drop = lift*(94*smooth(-12,91,down)*(1-smooth(20,264,out))
