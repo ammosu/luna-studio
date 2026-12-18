@@ -16,8 +16,8 @@ export function armSets(layers, byName) {
   for (const layer of layers) {
     if (layer.group !== 'arm') continue;
     const side = layer.name.match(/arm([LR])_/)?.[1];
-    if (layer.turnFor) {
-      layer.z = byName['arm'+side+'_hand'].z;
+    if (layer.turnFor || layer.midFor) {
+      layer.z = byName['arm'+side+(layer.midFor ? '_upper' : '_hand')].z;
       continue;
     }
     const index = parts.findIndex(part => layer.name.split('_').includes(part));
@@ -31,13 +31,14 @@ export function armSets(layers, byName) {
   return [...sets.values()].filter(set => parts.every((_, i) => set.layers[i]));
 }
 
-// ART-17 is optional. Several poses share the palm, but only the
-// dominant one can use it. Keep both fists on the same timing.
-export function fitHandTurns(sets,layers) {
+// ART-17 through ART-19 are optional. Only the dominant gesture can
+// use the shared sleeve or palm. Keep both fists on the same timing.
+export function fitArmVariants(sets,layers) {
   const turns = layers.filter(l=>l.turnFor && l.pixels);
   for (const l of turns) l.handVertices = paintedVertices(l);
   for (const set of sets) {
     if (!set.raised) continue;
+    set.mid = layers.find(l=>l.side===set.side && l.midFor?.includes(set.pose));
     const hands = turns.filter(l=>l.turnFor.includes(set.pose) && l.handVertices.length);
     if (set.pose==='armsCheerOut' && new Set(hands.map(l=>l.side)).size!==2) continue;
     set.turn = hands.find(l=>l.side===set.side && !l.preSpread);
@@ -515,12 +516,15 @@ function reach(set, groups, t, upperArc) {
 
 export function moveArms(sets, p, body, lean, debug, depth = 0) {
   const rest = sets.find(set => !set.pose);
+  rest.midLayer = null;
+  rest.upperBlend = null;
   const groups = new Map();
   let total = 0;
   for (const set of sets) {
     set.handoff = null;
     set.sleeveWeight = undefined;
     set.turn?.opacity.fill(0);
+    set.mid?.opacity.fill(0);
     set.preSpread?.opacity.fill(0);
     set.turnLayer = null;
     const weight = poseWeight(p,set);
@@ -614,11 +618,20 @@ export function moveArms(sets, p, body, lean, debug, depth = 0) {
     if (!set.weight) continue;
     // Use the same three-layer draw and framing paths for a turn.
     // Keep the fitted arm intact for the next animation or replay frame.
+    let upper = set.layers[0];
+    if (set.midLayer) {
+      const {midLayer,midWeight} = set;
+      midLayer.opacity.fill(set.weight*midWeight);
+      upper.opacity.fill(set.weight*(1-midWeight));
+      if (midWeight===1) upper = midLayer;
+      else set.upperBlend = [upper,midLayer];
+    }
     if (turn && set===owner) {
       set.layers[2].opacity.fill(0);
       turn.opacity.fill(set.weight);
-      visible.push({...set,layers:[set.layers[0],set.layers[1],turn],handVertices:turn.handVertices});
-    } else visible.push(set);
+      visible.push({...set,layers:[upper,set.layers[1],turn],handVertices:turn.handVertices});
+    } else if (upper!==set.layers[0]) visible.push({...set,layers:[upper,...set.layers.slice(1)]});
+    else visible.push(set);
     debug.push(...set.points);
   }
   return visible;

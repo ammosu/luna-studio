@@ -590,7 +590,7 @@ export class Renderer {
         if (l.headView || l.torsoView || l===rig.braidInset || l===rig.backInset) {
           rig.dropView(l);
           console.warn('Skipping optional view',l.file);
-        } else if (l.pose || l.turnFor) console.warn('Skipping optional arm pose',l.pose || l.name,l.file);
+        } else if (l.pose || l.turnFor || l.midFor) console.warn('Skipping optional arm pose',l.pose || l.name,l.file);
         else throw new Error('Could not load ' + l.file + ' (' + error.message + ')');
       }
       progress(++count,total);
@@ -881,6 +881,7 @@ export class Renderer {
     const collar = rig.jawCut===1 && rig.byName.choker;
     const overBraid = rig.handOverBraid>0 &&
       rig.layers[rig.layers.indexOf(rig.byName.hair_acc)+1];
+    const upperBlend = rig.visibleArms.R[0]?.upperBlend;
     for (const l of rig.layers) {
       // Redraw the right hand over the braid while it leaves or enters Greet.
       if (l===overBraid) {
@@ -926,6 +927,10 @@ export class Renderer {
       } else if (l.group === 'arm' && rig.visibleArms[l.side].length > 1) {
         const sets = rig.visibleArms[l.side];
         if (l === sets[0].layers[0]) this.blend(sets,drawLayer);
+      } else if (upperBlend?.includes(l)) {
+        // The early dissolve belongs to the upper arm alone. Draw the
+        // moving forearm and hand once, over the two opaque sleeve cuts.
+        if (l===upperBlend[0]) this.blend(upperBlend,drawLayer);
       } else drawLayer(l);
     }
     for (const l of rig.layers) if (l.fringeInk) ink(l,0,l.fringeInk);

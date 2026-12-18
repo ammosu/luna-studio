@@ -50,6 +50,7 @@ export function poseRaisedArm(group,p,body,lean) {
   const [[sx,sy],[ex,ey],[wx,wy]] = set.joints;
   const [px,py] = body(sx,sy);
   const arm = -sign*rad*clamp(p['arm'+side] || 0,0,armLimits.arm);
+  set.armAngle = arm;
   // Already bent in the painting. Reserve just the last few degrees
   // beyond the scripted swing for manual input before the pleats fold.
   // The Cheer forearm inclines 5.4 degrees farther in than Wave.
@@ -190,6 +191,73 @@ const waveCuff = [
 ];
 
 const shoulderLag = .75, shoulderReach = 600;
+
+// ART-19 has a shorter upper sleeve than the hanging puff. The elbow
+// outline ends at (1275,1390), well inside the guide. Register the skin,
+// the two lace tiers and the elbow separately. Each source row gives
+// destinations of columns 1104, 1216 and 1328 in the hanging, half-lift
+// and raised poses, in the shoulder frame with origin at (1135,888).
+const sleeveRows = [
+  [768,[1101,774,1240,755,1346,758], [1104,768,1216,768,1328,768], [1101,768,1232,793,1334,781]],
+  [848,[1104,821,1246,845,1330,868], [1104,848,1216,848,1328,848], [1097,873,1217,812,1313,806]],
+  [912,[1081,905,1237,943,1322,953], [1088,912,1216,912,1328,912], [1089,917,1210,829,1303,835]],
+  [992,[1077,1028,1233,1025,1339,1050], [1080,992,1218,992,1336,992], [1075,992,1224,921,1316,882]],
+  [1056,[1076,1092,1229,1100,1358,1112], [1084,1056,1226,1056,1350,1056], [1079,1040,1217,965,1311,905]],
+  [1120,[1102,1152,1219,1170,1334,1180], [1104,1120,1240,1110,1364,1105], [1110,1061,1240,979,1327,924]],
+  [1200,[1085,1263,1216,1301,1333,1302], [1125,1200,1258,1188,1394,1164], [1159,1084,1294,1010,1428,963]],
+  [1280,[998,1419,1180,1419,1363,1407], [1124,1290,1278,1264,1434,1227], [1134,1216,1297,1125,1477,1091]],
+  [1392,[933,1599,1153,1531,1393,1463], [1166,1410,1292,1370,1440,1305], [1188,1278,1358,1174,1520,1160]]
+];
+
+function sleevePins(src) {
+  const keys = [1,2,3].map(()=>new Float32Array(src.length));
+  let row = 0;
+  for (let i=0;i<src.length;i+=4) {
+    const x = src[i], y = src[i+1];
+    while (row<sleeveRows.length-2 && y>sleeveRows[row+1][0]) row++;
+    const lo = sleeveRows[row], hi = sleeveRows[row+1];
+    const col = x<1216 ? 0 : 2;
+    const u = (x-1104)/112-col/2, v = (y-lo[0])/(hi[0]-lo[0]);
+    keys.forEach((key,k)=>{
+      const along = (r,j) => mix(r[k+1][j],r[k+1][j+2],u);
+      key[i] = mix(along(lo,col),along(hi,col),v)-1135;
+      key[i+1] = mix(along(lo,col+1),along(hi,col+1),v)-888;
+    });
+  }
+  return keys;
+}
+
+function liftSleeve(rest,set,lift) {
+  const layer = set.mid, w = set.weight;
+  const opacity = smooth(.432,.518,w);
+  if (!layer || !opacity) return;
+  rest.midLayer = layer;
+  rest.midWeight = opacity;
+  const [px,py] = rest.points[0];
+  // A single tangent carries the elbow through the half-raised drawing.
+  // Stopping there would leave the wrist turning around a stalled puff.
+  const start = .475, half = .60, end = .84;
+  const span = w<half ? half-start : end-half;
+  const t = clamp((w-half)/span,-1,1);
+  const tangent = t*(1-Math.abs(t))**2*span/(end-start);
+  const low = smooth(half,start,w)-tangent;
+  const high = smooth(half,end,w)+tangent;
+  // Greet leads with the elbow. Shorten the puff to match that extra
+  // lift, keeping the shoulder and its ruffle on their normal path.
+  const lead = lift-smooth(.32,.83,w);
+  const {data,rest:src} = layer;
+  const [from,mid,to] = layer.pins ??= sleevePins(src);
+  const at = i => mid[i]+low*(from[i]-mid[i])+high*(to[i]-mid[i]);
+  for (let i=0;i<src.length;i+=4) {
+    const dx = at(i), y = at(i+1);
+    const dy = y-lead*1.06*Math.max(0,y-80);
+    const a = set.upperAngle-set.armAngle*(1-smooth(0,200,Math.hypot(dx,dy)));
+    const c = Math.cos(a), s = Math.sin(a);
+    data[i] = px+c*dx-s*dy;
+    data[i+1] = py+s*dx+c*dy;
+  }
+}
+
 export function enterRaisedArm(rest,set,chest) {
   const w = set.weight;
   const sign = set.side==='L' ? -1 : 1;
@@ -275,6 +343,7 @@ export function enterRaisedArm(rest,set,chest) {
   turn(rest.points[2],0,...rest.joints[2]);
   turn(rest.center,0,...rest.palm);
   rest.points[1] = [mix(rest.points[1][0],bx,spread),mix(rest.points[1][1],by,lift)];
+  liftSleeve(rest,set,lift);
 
   // The half-turned palm spans both cuffs. Blend up to the bare wrist
   // while the same hand changes owner. Keep one silhouette above it.

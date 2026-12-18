@@ -1330,6 +1330,93 @@ function checkWaveCuff() {
 }
 checkWaveCuff();
 
+function checkMidLift() {
+  const mid = layers.armR_midLift;
+  const keys = ['armR_elbowOut','armR_peaceOut','armR_ideaOut'];
+  // Fit the silhouette on the live sleeve after the load-time cuff split.
+  const model = new Rig(manifest);
+  for (const l of model.layers) if (l.group==='arm' || l.name==='torso') l.pixels = pixels(l);
+  const parts = {};
+  for (const key of ['neck','torso','hair_acc','hair_ribbon','lower_body','skirt_front','armL_upper','armR_upper']) {
+    parts[key] = model.byName[key];
+    parts[key].pixels ??= pixels(parts[key]);
+  }
+  model.fitArms();
+  separateParts(parts,model.armSets);
+  function overlap(a,b,x,y) {
+    const mask = layer=>{
+      const m = new Uint8Array(275*355);
+      raster(layer,Math.round(x)-35,Math.round(y)-140,275,355,(j,i)=>{
+        if (layer.pixels[i+3]>=128) m[j]=1;
+      });
+      return m;
+    };
+    const first = mask(a), second = mask(b);
+    let both=0, either=0;
+    for (let i=0;i<first.length;i++) {
+      both += first[i]&second[i];
+      either += first[i]|second[i];
+    }
+    return both/either;
+  }
+  let least=1;
+  for (const key of keys) {
+    const raised = model.armSets.find(set=>set.pose===key);
+    for (const w of [.40,.475,.54,.60,.69,.78,.84,.86,.88,.93,1,.86,.60,.475,0]) {
+      const p = {...neutral,poses:{[key]:w}};
+      rig.update(p,{});
+      const draws = traceDraw(rig,p);
+      assert.equal(draws.filter(l=>l===mid).length,Number(w>.432 && w<.91));
+      if (w===.475) {
+        near(mid.opacity[0],.5);
+        near(mid.opacity[0]+layers.armR_upper.opacity[0],1);
+        for (const l of [layers.armR_upper,layers.armR_fore,layers.armR_hand]) {
+          assert.equal(draws.filter(part=>part===l).length,1);
+        }
+      }
+      if (w===1) assert.equal(rig.visibleArms.R[0].layers[2].name,key+'_hand');
+      if (!mid.opacity[0]) continue;
+      checkTriangles(mid,key,w);
+      if (w>=.54 && w<=.88) {
+        assert.equal(rig.visibleArms.R[0].layers[0],mid);
+        assert.equal(layers.armR_upper.opacity[0],0);
+        // Keep the navy point below the outer white pleat as it rises.
+        assert.ok(projected(mid,1320,1043)[1]-projected(mid,1297,950)[1]>38);
+      }
+      if (w===.475 || w===.86) {
+        model.update(p,{});
+        const other = w===.475 ? model.byName.armR_upper : raised.layers[0];
+        const score = overlap(other,raised.mid,...model.visibleArms.R[0].points[0]);
+        assert.ok(score>.92,key+' shoulder overlap '+score);
+        least = Math.min(least,score);
+      }
+    }
+    for (const armR of [0,35]) for (const w of [.475,.60,.7,.86]) {
+      rig.update({...neutral,armR,elbowR:42,bodyAngleZ:-8,bodyAngleX:15,
+        poses:{[key+'@R']:w,armR_chest:1-w},upperArc:true},{});
+      assert.ok(mid.opacity[0]);
+      checkTriangles(mid,'Greet to '+key,w);
+    }
+  }
+  rig.update({...neutral,poses:{armsCheerOut:.6}},{});
+  assert.equal(mid.opacity[0],0);
+  const missing = new Rig(manifest);
+  for (const l of missing.layers) {
+    if ((l.group==='arm' && !l.midFor) || l.name==='torso') l.pixels = pixels(l);
+  }
+  missing.fitArms();
+  assert.ok(!missing.layers.includes(missing.byName.armR_midLift));
+  for (const key of keys) {
+    missing.update({...neutral,poses:{[key]:.60}},{});
+    assert.equal(missing.visibleArms.R[0].layers[0],missing.byName.armR_upper);
+    missing.update({...neutral,poses:{[key]:1}},{});
+    assert.equal(missing.visibleArms.R[0].pose,key);
+  }
+  rig.update(neutral,{});
+  console.log('ART-19 sleeve, interruptions and fallback passed. Minimum shoulder overlap '+least.toFixed(3));
+}
+checkMidLift();
+
 rig.update({...neutral,elbowR:-20},{});
 assert.deepEqual(layers.armR_fore.data,layers.armR_fore.rest);
 rig.update({...neutral,elbowR:42},{});
@@ -5135,6 +5222,7 @@ function traceDraw(model,pose) {
   let starCenters, starSweep, jawShadow, noseOffset, earSlide, farLobe, irisFrame, irisFit, irisCrop, irisWidthMix, ringCut=0;
   const widths = [];
   const arms = Object.values(model.visibleArms).filter(sets=>sets.length>1);
+  const sleeve = model.visibleArms.R[0]?.upperBlend;
   const pending = arms.flat();
   const parts = [];
   const draws = [];
@@ -5271,6 +5359,11 @@ function traceDraw(model,pose) {
         assert.equal(target,'sum');
         assert.ok(additive);
         sum += opacity;
+      } else if (sleeve?.includes(bound)) {
+        assert.equal(target,'sum');
+        assert.ok(additive);
+        near(opacity,bound.opacity[0]);
+        sum += opacity;
       } else if (bound.group==='arm' && model.visibleArms[bound.side].length>1 &&
           !(target===null && model.handOverBraid>0 && model.visibleArms.R.some(s=>s.layers[2]===bound))) {
         assert.equal(target,'arm');
@@ -5327,7 +5420,7 @@ function traceDraw(model,pose) {
   assert.deepEqual(fills,model.layers.filter(l=>l.fillInk));
   assert.deepEqual(overlays,model.layers.filter(l=>l.fringeInk));
   assert.equal(draws.filter(l=>l==='composite').length,
-    arms.length+Number(model.visibleHead.length>1)+Number(model.visibleFaces.length>1));
+    arms.length+Number(!!sleeve)+Number(model.visibleHead.length>1)+Number(model.visibleFaces.length>1));
   return draws;
 }
 

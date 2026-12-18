@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<base href="../">
+<title>Luna · Sleeve comparison</title>
+<style>
+  body { max-width: min(1100px, 135vh); margin: 1rem auto; padding: 0 12px; background: #101021; color: #fff; font: 15px system-ui }
+  fieldset { border: 0; padding: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 12px }
+  button, select { font: inherit; padding: 4px 10px }
+  input[type=range] { min-width: 100px; flex: 1; accent-color: #e3bb87 }
+  main { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 1rem }
+  figure { margin: 0; min-width: 0 }
+  figure canvas { width: 100%; display: block; margin-top: 8px }
+  #stage { position: absolute; left: -10000px; width: 480px; height: 640px }
+</style>
+<fieldset disabled>
+  <select aria-label="Gesture"><option>Wave</option><option>Peace</option><option>Idea</option></select>
+  <label><input id="release" type="checkbox"> Release</label>
+  <label><input id="slow" type="checkbox"> ¼ speed</label>
+  <button>Play</button>
+  <input id="time" type="range" min="0" max="500" value="0" aria-label="Time in milliseconds">
+  <output>Loading…</output>
+</fieldset>
+<canvas id="stage"></canvas>
+<main>
+  <figure>Original sleeve<canvas width="480" height="640"></canvas></figure>
+  <figure>ART-19<canvas width="480" height="640"></canvas></figure>
+</main>
+<script type="module" src="tests/sleeve.js"></script>
+</html>

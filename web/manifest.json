@@ -1692,6 +1692,18 @@
    "variant": true,
    "turnFor": ["armR_elbowOut"],
    "preSpread": true
+  },
+  {
+   "name": "armR_midLift",
+   "file": "assets/armR_midLift.png",
+   "x": 1072,
+   "y": 736,
+   "w": 336,
+   "h": 672,
+   "z": 10,
+   "group": "arm",
+   "variant": true,
+   "midFor": ["armR_elbowOut", "armR_ideaOut", "armR_peaceOut"]
   }
  ],
  "pivots": {

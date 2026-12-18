@@ -449,6 +449,14 @@ On [entry](./_review/cuff-0820/lift.webp) and [release](./_review/cuff-0820/rele
 
 The [clearance samples](./_review/elbow-2053/clearance.csv) use Cinematic at 100% with automatic motion off. Every 5 ms the two margins measure the right edge of mesh cells containing paint on the hand and ART-15 upper arm, in stage pixels. The upper-arm column is blank when the new drawing is hidden. Joint and fingertip coordinates are in source pixels. Compare [Wave from rest](./_review/elbow-2053/phone.webp) and [Wave after 1.6 seconds of Smile](./_review/elbow-2053/smile.webp).
 
+### Half-raised sleeve
+
+Open [Sleeve comparison](./tests/sleeve.html) through the local server. Select Wave, Peace or Idea and press **Play**. The left view uses the original sleeve with shoulder lag. The right view adds ART-19. Use **¼ speed** or drag the time slider to inspect the [lift](./_review/art19-1454/lift.webp) around 232, 272 and 367 ms. **Release** shows the last 480 ms of the motion. In the [return strip](./_review/art19-1454/release.webp), negative times count back from the end. Earlier review files used a 240 ms fade. Double those transition times for the current single-pose gestures.
+
+The optional `midFor` list on `armR_midLift` names the three poses sharing the drawing. The upper sleeve blends alone from weight 0.432 to 0.518. Its mesh passes through the painted pose at 0.60 and meets the raised sleeve at 0.84. The existing elbow and cuff dissolves then finish the change. The hands follow their original wrist tracks. During [Greet into Wave](./_review/art19-1454/switch.webp), the extra elbow lift shortens the lower puff.
+
+The [sweep](./_review/art19-1454/sweep.csv) samples both directions every 2 ms between 220 and 378 ms from each end. Overlap is the intersection divided by the union of the two upper-arm silhouettes at alpha 128 or above in a 275 × 355 source-pixel window starting 35 px left and 140 px above the moving shoulder. The three columns compare rest with ART-19, ART-19 with raised, and rest with raised. Blank cells fall outside the sampled blend windows. Trim clearance measures how far the outer navy point lies below the white pleat, using (1342,1103) and (1308,996) on the old mesh and (1320,1043) and (1297,950) on ART-19. Elbow coordinates follow the bottom edge at (1274,1390).
+
 ### Peace, Idea and Cheer with raised elbows
 
 Compare the [earlier and current poses](./_review/art16-2129/compare.webp) and [slow playback](./_review/art16-2129/play.webp). The three columns show Peace, Idea and Cheer. Each frame advances 25 ms and plays for 65 ms. Check both wrists at 183 and 184 ms on [entry](./_review/art16-2129/entry.webp) and the same times before the end on [release](./_review/art16-2129/release.webp).
