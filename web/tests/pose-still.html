@@ -1,0 +1,34 @@
+<!doctype html>
+<meta charset="utf-8">
+<base href="../">
+<title>Luna · Pose still</title>
+<style>body{margin:0;background:#000} #stage{position:absolute;left:0;top:0;width:1664px;height:2496px}</style>
+<canvas id="stage"></canvas>
+<script type="module">
+// Render one source-space still (1664x2496 at DPR 1) with only the arm
+// pose weights changed, for art references registered to the original.
+import { Rig } from './js/rig.js';
+import { Renderer } from './js/renderer.js';
+import { Animator } from './js/motions.js';
+import { defaults } from './js/params.js';
+const rig = new Rig(await (await fetch('manifest.json')).json());
+const stage = document.querySelector('#stage');
+const renderer = new Renderer(stage,rig);
+await renderer.load(()=>{});
+const manual = {idle:false,blink:false,breath:false,follow:false};
+const neutral = new Animator(rig.armSets).frame(defaults,manual,null,0);
+rig.update(neutral,{});
+renderer.draw(neutral);
+window.still = (poses, hide) => {
+  const p = {...neutral,poses};
+  rig.update(p,{});
+  // Optionally hide one side's arm layers to measure their silhouette.
+  if (hide) { const [side,which='012'] = hide.split(':');
+    for (const set of rig.visibleArms[side]) set.layers.forEach((l,i)=>{ if (which.includes(i)) l.opacity.fill(0); }); }
+  renderer.shot = {aim:1,x:832,y:1248,zoom:1/renderer.cssScale};
+  renderer.draw(p);
+  renderer.draw(p);
+  return stage.toDataURL().split(',')[1];
+};
+window.ready = true;
+</script>

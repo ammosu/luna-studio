@@ -222,3 +222,13 @@ Delivered files are raw. Cropping, masking, registering and adding manifest entr
     - Registration: the body matches ART-15 at zero offset. Measure the wrist, jewel and fingertip yourself before cutting; only the hand changed.
   - Integrated 2026-12-17, 12:42 snapshots. The [new palm](web/assets/armR_preSpread.png) uses a 208 × 352 crop at (1360,352). The top fingertip is near (1435,369) and the painted jewel near (1505,809). Fitted the heel of the palm to the ART-15 wrist at (1485,676) and kept the original lace, ribbon and jewel. [Wave](web/_review/art18-1242/compare.webp) uses it between ART-17 and ART-15 in both directions.
 
+
+- [x] ART-19 Half-raised right sleeve for the swing into raised gestures (Nano Banana 3), by the lead at the user's request
+  - Why: Entering Idea, Peace or Wave, the resting sleeve is warped up to the raised elbow. Its dark off-shoulder band turns with it and can rise over the white ruffle. A real in-between drawing of the shoulder and upper arm should replace the warp in the middle of the swing.
+  - Input: `src/art_in/ART-19/ref_mid_pose.png` (1024x1536), the studio rendered at `armR_ideaOut` weight 0.65 with no motion tracks. It is registered to the neutral frame at zero offset. `ref_raised.png` is the same at weight 1, for the sleeve design at the shoulder.
+  - Ask: Redraw only the right arm (viewer's right) in the same pose. Keep the shoulder band below the white ruffle and the bare shoulder visible above it. Use only the shoulder and upper arm; the forearm and hand keep their current treatment.
+  - Delivered 2026-12-18 15:00 (Nano Banana 3 in AI Studio, fourth attempt). Three edits of the stretched studio frame kept dropping the elbow to the waist. The fourth edited `ref_raised.png` with a red skeleton drawn from the studio's joints at weight 0.6 and asked to lower the arm onto it.
+    - `src/art_in/ART-19/mid_v4.png`: opaque full frame 1664x2496 (native output, no scaling). Screen-right arm half raised: shoulder (1135,888), elbow near (1382,1246), wrist near (1500,1016), relaxed open hand. White shoulder ruffle on top, dark navy band directly below it, bare shoulder skin above. Background is the studio's night sky, not the neutral grey.
+    - Guide and result: `ref_raised_guide.png`, `v4_vs_guide.jpg`. Rejected attempts: `mid_v1_raw.jpg` to `mid_v3_raw.jpg`, summarized in `attempts.jpg`.
+    - Registration: face, bodice and the screen-left arm match `ref_raised.png` at zero offset (mean error 2 to 3 grey levels). Measure the painted elbow and wrist yourself; the generator only followed the guide approximately. Use the shoulder and upper arm, and the forearm if it helps. Do not use the hand.
+
