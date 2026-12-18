@@ -54,6 +54,25 @@ feed(body({L:{wrist:[.5,.5],seen:.1}}),200);
 assert.equal(filter.sample(t).L.state,'open','a brief dropout keeps the pose');
 feed(body({L:{wrist:[.5,.5],seen:.1}}),500);
 assert.equal(filter.sample(t).L.state,'rest');
+// A raised hand that leaves through the top stays up while the elbow
+// holds, and drops once the elbow does.
+const last0 = t;
+const top = new ArmFilter();
+t = 0;
+const feedTop = (frame,ms) => { for (const end = t+ms; t<end; t+=40) top.accept(readArms(frame,1),t); };
+feedTop(body({L:{elbow:[.4,.4],wrist:[.5,2.1]}}),400);
+assert.equal(top.sample(t).L.state,'raised');
+feedTop(body({L:{elbow:[.4,.5],wrist:[.5,3]}}),1500);
+assert.equal(readArms(body({L:{wrist:[.5,3]}}),1).L.hand,0);
+assert.equal(top.sample(t).L.state,'raised','a hand above the frame is still raised');
+feedTop(body({L:{elbow:[.4,-.3],wrist:[.5,3]}}),400);
+assert.equal(top.sample(t).L.state,'rest','a dropped elbow lowers the lost hand');
+// A raised hand lost inside the frame still returns to rest.
+feedTop(body({L:{elbow:[.4,.4],wrist:[.5,.5]}}),400);
+assert.equal(top.sample(t).L.state,'raised');
+feedTop(body({L:{elbow:[.4,.4],wrist:[.5,.5],seen:.1}}),800);
+assert.equal(top.sample(t).L.state,'rest');
+t = last0;
 // An elbow at the frame edge scores around .5 and flickers. The arm
 // neither drops nor jumps: once shown, it holds until clearly hidden.
 const edge = new ArmFilter();
@@ -98,10 +117,23 @@ assert.ok(!p.poses.armsCheerOut,'a single side never raises the other arm');
 assert.ok(Math.abs(p.armR-20)<.1 && Math.abs(p.elbowR-10)<.1,'free arm follows the angles');
 p = run(face({weight:1,L:side('raised'),R:side('raised')}),.6);
 assert.deepEqual(Object.keys(p.poses).sort(),['armsCheerOut@L','armsCheerOut@R']);
+// The right fingers stay fists while the left arm settles, then open.
+p = run(face({weight:1,L:side('open'),R:side('raised',{tilt:30})}),.4);
+assert.equal(p.poses['armsCheerOut@R'],1,'the right hand shape is latched');
 p = run(face({weight:1,L:side('open'),R:side('raised',{tilt:30})}),.6);
 assert.equal(p.poses.armR_elbowOut,1);
 assert.equal(p.poses['armsOpen@L'],1);
 assert.ok(p.elbowR<8 && p.wristR<0,'the raised hand leans out with the forearm');
+// A left wrist flickering at the line never flips the shown right hand.
+for (let i=0;i<12;i++) {
+  p = run(face({weight:1,L:side(i%2 ? 'raised' : 'open'),R:side('raised')}),.3);
+  assert.equal(p.poses.armR_elbowOut,1,'right fingers flipped at '+i);
+  assert.ok(!p.poses['armsCheerOut@R']);
+}
+// Raising both together goes straight to two fists.
+p = run(face({weight:1,L:side('rest'),R:side('rest')}),.6);
+p = run(face({weight:1,L:side('raised'),R:side('raised')}),.6);
+assert.deepEqual(Object.keys(p.poses).sort(),['armsCheerOut@L','armsCheerOut@R']);
 p = run(face({weight:1,L:side('rest'),R:side('chest')}),.6);
 assert.deepEqual(Object.keys(p.poses),['armR_chest']);
 assert.equal(p.upperArc,undefined,'settled chest pose needs no crossing');

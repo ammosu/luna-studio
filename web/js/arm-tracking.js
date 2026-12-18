@@ -26,7 +26,9 @@ export function readArms(result, aspect = 4/3) {
       // The shoulder is often just outside a close-up, so only the
       // elbow and the wrist gate their own measurements.
       seen: visible(pts[e]), hand: visible(pts[w]),
-      elbow: rel(pts[e]), wrist: rel(pts[w])
+      elbow: rel(pts[e]), wrist: rel(pts[w]),
+      // Frame height of the wrist, 0 at the top edge.
+      top: pts[w].y
     };
   }
   return arms;
@@ -51,8 +53,15 @@ const handHold = 400;
 // A new state must persist for a short time, and each state must clear
 // the opposite threshold before it is left.
 const settle = 160;
+// A raised hand last seen this close to the top edge has left through
+// it. It is still up, while the elbow has not dropped with it.
+const exitTop = .15, elbowDrop = .4;
 function classify(s, side, now) {
-  if (!s.hand || !s.wrist) return now-(s.handSeen ?? -Infinity) < handHold ? s.state : 'rest';
+  if (!s.hand || !s.wrist) {
+    if (s.state === 'raised' && s.exitTop < exitTop &&
+        (!s.arm || s.elbow[1] > s.elbowAtExit-elbowDrop)) return 'raised';
+    return now-(s.handSeen ?? -Infinity) < handHold ? s.state : 'rest';
+  }
   const [out,up] = s.wrist, was = state => s.state === state;
   if (up > (was('raised') ? -.35 : -.05)) return 'raised';
   if (side === 'R' && out < (was('chest') ? -.05 : -.25) && up > -1.5) return 'chest';
@@ -84,6 +93,10 @@ export class ArmFilter {
       };
       ease('elbow',s.arm,a.elbow);
       ease('wrist',s.hand,a.wrist);
+      if (s.hand) {
+        s.exitTop = a.top;
+        s.elbowAtExit = s.elbow?.[1] ?? -Infinity;
+      }
       const step = dt/fade;
       s.armW = clamp(s.armW+(s.arm ? step : -step));
       s.handW = clamp(s.handW+(s.hand ? step : -step));

@@ -176,6 +176,10 @@ const raisedHands = ['armR_elbowOut','armR_peaceOut','armR_ideaOut','armsCheerOu
 const raisedWeight = poses => Object.entries(poses).reduce((sum,[key,w]) =>
   sum+(!key.endsWith('@L') && raisedHands.includes(key.split('@')[0]) ? w : 0),0);
 const armFade = .28;
+// Once the raised right hand shows, the other arm must hold its change
+// this long before both hands become Cheer fists, or the reverse, so
+// a left wrist flickering at the line does not flip the right fingers.
+const shapeHold = .5;
 // Raised right forearm tilt in degrees to the Wave keyform channels.
 const waveTilt = { elbow:.28, wrist:.12 };
 export const expressionNames = Object.keys(expressions);
@@ -294,6 +298,8 @@ export class Animator {
     this.upperArc = false;
     this.followAngle = {};
     this.armAngles = {};
+    this.bothRaised = false;
+    this.bothPending = 0;
     this.pointer = [0, 0];
     this.follow = [0, 0];
     this.idle = new IdleMotion(this.random);
@@ -356,10 +362,28 @@ export class Animator {
       state==='chest' ? 'armR_chest' : state==='open' ? 'armsOpen@'+side : null;
     return name && this.available.has(name.split('@')[0]) ? name : null;
   }
+  // Decide both-raised freely while the right hand is still arriving,
+  // then latch it until the left arm settles in its new state.
+  trackBoth(arms,dt) {
+    const left = arms.L.state==='raised';
+    if (arms.R.state!=='raised') {
+      this.bothPending = 0;
+      return this.bothRaised = false;
+    }
+    const shown = this.poses[this.armPose('R','raised',this.bothRaised)] || 0;
+    if (left===this.bothRaised || shown<.5) {
+      this.bothRaised = left;
+      this.bothPending = 0;
+    } else if ((this.bothPending += dt) >= shapeHold) {
+      this.bothRaised = left;
+      this.bothPending = 0;
+    }
+    return this.bothRaised;
+  }
   trackArms(p,arms,dt) {
     const targets = {};
     if (arms) {
-      const both = arms.L.state==='raised' && arms.R.state==='raised';
+      const both = this.trackBoth(arms,dt);
       for (const side of ['L','R']) {
         const name = this.armPose(side,arms[side].state,both);
         if (name) targets[name] = arms.weight;
