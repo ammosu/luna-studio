@@ -599,6 +599,82 @@ function checkGreetBow() {
 }
 checkGreetBow();
 
+// Greet's fingertips span both crops. Measure the silhouette selected
+// by the compositor on either side of the cut, beyond the cuff lace.
+function checkGreetCrossing(rig) {
+  let minimum = 1, largest = 0;
+  function fingers() {
+    const active = rig.visibleArms.R.filter(s=>s.handoff?.[3]===1);
+    assert.equal(active.length,1);
+    const [set] = active, [nx,ny,b] = set.handoff;
+    const mask = new Uint8Array(570*540);
+    let sx=0, sy=0, n=0;
+    for (const layer of set.layers.slice(1)) {
+      raster(layer,655,640,570,540,(j,i)=>{
+        if (mask[j] || layer.pixels[i+3]<128) return;
+        const x=655+j%570, y=640+Math.floor(j/570);
+        if (nx*x+ny*y+b<248) return;
+        mask[j]=1;
+        sx+=x; sy+=y; n++;
+      });
+    }
+    assert.ok(n>12000);
+    return {mask,n,x:sx/n,y:sy/n,owner:set.pose};
+  }
+  const end = Math.round(1000*poseFade);
+  const cut = Array.from({length:end+1},(_,i)=>i).find(i=>smooth(0,end,i)>=.86);
+  for (const name of ['Wave','Peace','Idea','Cheer']) for (const out of [true,false]) {
+    const actor = new Animator(rig.armSets);
+    actor.play(out ? 'Greet' : name);
+    actor.frame(defaults,manual,null,.76);
+    actor.play(out ? name : 'Greet');
+    const switchMs = out ? end-cut+1 : cut;
+    let before;
+    for (const ms of [0,switchMs-1,switchMs,...[.36,.37,.42,.5,.58,.63,.64].map(t=>Math.round(t*end)),end].sort((a,b)=>a-b)) {
+      const p = actor.frame(defaults,manual,null,.76+ms/1000-actor.time);
+      rig.update(p,{});
+      const draws = traceDraw(rig,p);
+      const [,fore,hand] = rig.visibleArms.R[0].layers;
+      const over = draws.slice(draws.indexOf(rig.byName.hair_acc)+1).filter(l=>l.group==='arm' && l.side==='R');
+      if (ms===switchMs-1 || ms===switchMs) {
+        assert.equal(rig.visibleArms.R.length,2);
+        assert.equal(over.length,0,'inactive fingers redrawn over Greet');
+        if (ms<switchMs) before = fingers();
+        else {
+          const after = fingers();
+          assert.notEqual(before.owner,after.owner);
+          let shared = 0;
+          for (let j=0;j<after.mask.length;j++) shared+=before.mask[j]&after.mask[j];
+          minimum = Math.min(minimum,shared/(before.n+after.n-shared));
+          largest = Math.max(largest,Math.hypot(before.x-after.x,before.y-after.y));
+        }
+      }
+      if (ms>=.42*end && ms<=.58*end) assert.equal(rig.handOverBraid,1);
+      if (rig.handOverBraid) {
+        assert.equal(over.length,2);
+        assert.equal(over[0],fore);
+        assert.equal(over[1],hand);
+        for (const l of over) assert.equal(draws.filter(d=>d===l).length,rig.handOverBraid===1 ? 1 : 2);
+      } else assert.equal(over.length,0);
+    }
+  }
+  assert.ok(minimum>.84 && largest<5,'Greet finger change '+[minimum,largest]);
+  for (const [poses,upperArc,front] of [
+    [{armR_chest:.5},false,0], [{armR_chest:.5,armR_elbowOut:.5},false,0],
+    [{armR_chest:.5,'armR_elbowOut@R':.5},true,1],
+    [{armR_chest:.5,'armsCheerOut@L':.5},true,0],
+    [{armR_chest:.5,armR_elbowOut:.06},true,.5]
+  ]) {
+    const p = {...neutral,poses,upperArc};
+    rig.update(p,{});
+    near(rig.handOverBraid,front);
+    traceDraw(rig,p);
+  }
+  rig.update(neutral,{});
+  console.log('Greet crossing minimum overlap '+(100*minimum).toFixed(1)+'%, largest center step '+largest.toFixed(2)+' px.');
+}
+checkGreetCrossing(fittedArmModel());
+
 function checkArms(forward=0) {
   assert.equal(rig.debugPoints.length,8);
   for (const {side,layers:parts,joints} of rig.armSets.filter(s => !s.pose)) {
@@ -1330,10 +1406,8 @@ function checkWaveCuff() {
 }
 checkWaveCuff();
 
-function checkMidLift() {
-  const mid = layers.armR_midLift;
-  const keys = ['armR_elbowOut','armR_peaceOut','armR_ideaOut'];
-  // Fit the silhouette on the live sleeve after the load-time cuff split.
+// Use the same load-time cuff and shoulder split as the renderer.
+function fittedArmModel() {
   const model = new Rig(manifest);
   for (const l of model.layers) if (l.group==='arm' || l.name==='torso') l.pixels = pixels(l);
   const parts = {};
@@ -1343,6 +1417,13 @@ function checkMidLift() {
   }
   model.fitArms();
   separateParts(parts,model.armSets);
+  return model;
+}
+
+function checkMidLift() {
+  const mid = layers.armR_midLift;
+  const keys = ['armR_elbowOut','armR_peaceOut','armR_ideaOut'];
+  const model = fittedArmModel();
   function overlap(a,b,x,y) {
     const mask = layer=>{
       const m = new Uint8Array(275*355);
@@ -5326,7 +5407,12 @@ function traceDraw(model,pose) {
         }
         return;
       }
-      assert.equal(mode,bound.group==='head' ? 5 : 0,'shadow on '+bound.name);
+      if (mode===10) {
+        assert.ok(!target && !additive && model.handOverBraid>0 && model.handOverBraid<1);
+        assert.ok(model.visibleArms.R[0].layers.slice(1).includes(bound));
+        assert.ok(!draws.includes(model.byName.hair_acc));
+        near(opacity,model.handOverBraid);
+      } else assert.equal(mode,bound.group==='head' ? 5 : 0,'shadow on '+bound.name);
       if (bound.mask) {
         assert.deepEqual(irisFrame,bound.irisFrame);
         assert.deepEqual(irisFit,bound.irisFit);
@@ -5364,8 +5450,7 @@ function traceDraw(model,pose) {
         assert.ok(additive);
         near(opacity,bound.opacity[0]);
         sum += opacity;
-      } else if (bound.group==='arm' && model.visibleArms[bound.side].length>1 &&
-          !(target===null && model.handOverBraid>0 && model.visibleArms.R.some(s=>s.layers[2]===bound))) {
+      } else if (bound.group==='arm' && model.visibleArms[bound.side].length>1) {
         assert.equal(target,'arm');
         assert.ok(!additive);
         assert.equal(opacity,1);

@@ -80,6 +80,35 @@ const waveSections = [
 ];
 const wavePalm = waveSections[waveSections.length-1][0];
 
+// Match the curled hand to Greet in the moving cuff frame. Each row
+// gives distance from the jewel, lateral correction and width scale.
+// The thumb meets the index finger before the longer fingertips curl.
+const chestSections = [
+  [220,0,1], [251,-1,1.08], [298,-5,.90], [326,0,.87],
+  [360,6,.83], [385,0,.91], [406,-7,.86], [426,6,.75],
+  [450,10,.81], [471,8,.88], [493,3,.84]
+];
+
+function chestPalm(h,side) {
+  let i = 1;
+  while (i<chestSections.length-1 && chestSections[i][0]<h) i++;
+  const a = chestSections[i-1], b = chestSections[i];
+  const t = clamp((h-a[0])/(b[0]-a[0]));
+  const close = smooth(314,390,h)*(1-smooth(394,436,h));
+  const grip = close*(14*smooth(-25,18,side)-18*smooth(17,56,side));
+  side = side*mix(a[2],b[2],t)+mix(a[1],b[1],t)+grip;
+  h += 6*smooth(400,453,h)*smooth(0,24,side)-13*smooth(410,495,h);
+  return [h,side];
+}
+
+// On the open drawing the gap beside the little finger slopes across
+// both the hand and forearm crops. Close it on both meshes together.
+function gatherChest(h,side) {
+  const curl = smooth(305,393,h)*(1-smooth(422,480,h));
+  const little = 1-smooth(-35,-5,side+.48*(h-416));
+  return (16*little-6)*curl;
+}
+
 function waveCuff(d,side) {
   let i = 1;
   while (waveSections[i][0]<d) i++;
@@ -145,12 +174,13 @@ export function turnHand(rest,group) {
       side -= t*lateral;
       if (profile.fold) side *= 1-.22*smooth(0,.6,t);
     } else {
-      const h = d*tip/600-inset*smooth(0,300,d)*(1-smooth(410,600,d));
-      tx = x+ux*h;
-      ty = y+uy*h;
+      let h = d*tip/600-inset*smooth(0,300,d)*(1-smooth(410,600,d));
       // Straighten the resting knuckles, then bend along the new palm.
       const center = mix(29,5,smooth(140,335,d)) + 40*smooth(460,595,d);
       side += offset*smooth(0,225,d)-center*smooth(0,110,d)-curl*smooth(310,600,d);
+      if (profile===chest && h>220) [h,side] = chestPalm(h,side);
+      tx = x+ux*h;
+      ty = y+uy*h;
     }
     data[i] = mix(data[i],tx+vx*side,align);
     data[i+1] = mix(data[i+1],ty+vy*side,align);
@@ -160,12 +190,14 @@ export function turnHand(rest,group) {
 
   // Open the palm only after it turns toward the viewer. A restarted
   // Wave may have two registered keyforms in the same moving group.
-  const closed = gather*(1-smooth(.86,1,group.weight));
+  const curled = 1-smooth(.86,1,group.weight);
+  const closed = gather*curled;
   for (const set of group.sets) {
     deform(set,(data,i,u,v,w) => {
       const dx = data[i]-x, dy = data[i+1]-y;
       const bend = profile.fold ? (w ?? wristTurn(set,u,v)) : smooth(80,260,ux*dx+uy*dy);
-      const shift = (offset-vx*dx-vy*dy)*closed*bend;
+      let shift = (offset-vx*dx-vy*dy)*closed*bend;
+      if (profile===chest && curled) shift += gatherChest(ux*dx+uy*dy,vx*dx+vy*dy+shift)*curled;
       data[i] += vx*shift;
       data[i+1] += vy*shift;
     },!!profile.fold);

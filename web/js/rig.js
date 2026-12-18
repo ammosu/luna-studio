@@ -1,4 +1,4 @@
-import { armSets, fitArm, fitArmVariants, moveArms, shoulderRise } from './arms.js';
+import { armSets, fitArm, fitArmVariants, moveArms, poseWeight, shoulderRise } from './arms.js';
 import { browOffsets } from './brows.js';
 import { alignEye, eyeBlend, shutLash, starReveal } from './eyes.js';
 import { blendHead, headTurn, jawFollowX, jawFollowY, neckChain, proceduralTurn, registerView } from './head.js';
@@ -619,10 +619,20 @@ export class Rig {
       const sets = this.armSets.filter(set => set.side === side);
       this.visibleArms[side] = moveArms(sets,p,body,lean,this.debugPoints,depth);
     }
-    // Greet tucks the wrist under the braid. Leaving or entering it, the
-    // hand crosses the plait, so bring it over the braid while in flight.
-    const chest = p.poses?.armR_chest || 0;
-    this.handOverBraid = smooth(1,.85,chest)*smooth(0,.05,chest);
+    // The low approach to Greet stays tucked. On the upper arc only
+    // the travelling wrist passes in front, between the two sleeve
+    // blends. Fade a short interruption out with the departing reach.
+    this.handOverBraid = 0;
+    const right = this.visibleArms.R;
+    if (p.upperArc && right.length===1 && !right[0].pose) {
+      let chest = 0, reach = 0;
+      for (const set of this.armSets) {
+        if (set.side!=='R') continue;
+        if (set.pose==='armR_chest') chest = poseWeight(p,set);
+        else reach += poseWeight(p,set);
+      }
+      this.handOverBraid = smooth(.72,.67,chest)*smooth(.28,.36,chest)*smooth(0,.12,reach);
+    }
 
     for (const l of this.layers) {
       const { data, name, group } = l;

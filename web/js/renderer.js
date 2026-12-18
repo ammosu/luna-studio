@@ -12,7 +12,7 @@ import {
 
 // Modes 0–3 draw the normal layers, debug geometry and pose composites.
 const maskPass = 4, skinPass = 5, browPass = 6, lashPass = 7;
-const earPass = 8, dropPass = 9;
+const earPass = 8, dropPass = 9, underBraidPass = 10;
 
 const vertex = `#version 300 es
 layout(location=0) in vec2 pos;
@@ -334,6 +334,13 @@ void main(){
     // shadow before any head keyforms are added together.
     float shade = shadow(hairUV-fringe.zw/512.)*(1.-smoothstep(454.,540.,skin.y));
     pixel.rgb *= 1.-vec3(.085,.105,.044)*shade;
+  }
+  if (mode == ${underBraidPass}) {
+    // Split premultiplied paint around the plait. Where there is no
+    // hair between passes, front + back*(1-front.a) restores the
+    // original coverage, including the sheer cuff and antialiased ink.
+    color = pixel * ((1.-opacity.x)/max(1.e-6,1.-opacity.x*pixel.a));
+    return;
   }
   color = pixel * mix(opacity.x,opacity.y,smoothstep(.455,.545,tex.x));
 }`;
@@ -879,17 +886,23 @@ export class Renderer {
     // in front of the braid. Separate them at the thin chain link.
     const stud = rig.byName.earring_R;
     const collar = rig.jawCut===1 && rig.byName.choker;
-    const overBraid = rig.handOverBraid>0 &&
-      rig.layers[rig.layers.indexOf(rig.byName.hair_acc)+1];
+    const front = rig.handOverBraid;
+    const overBraid = front>0 && rig.layers[rig.layers.indexOf(rig.byName.hair_acc)+1];
+    const crossing = overBraid && rig.visibleArms.R[0].layers.slice(1);
     const upperBlend = rig.visibleArms.R[0]?.upperBlend;
     for (const l of rig.layers) {
-      // Redraw the right hand over the braid while it leaves or enters Greet.
+      // Move the cuff with the hand. During a sleeve blend the arm
+      // compositor alone owns the fingers, including paint on the forearm.
       if (l===overBraid) {
-        for (const set of rig.visibleArms.R) {
-          const hand = set.layers[2];
-          const o = hand.opacity[0]*rig.handOverBraid;
-          if (o>0) drawLayer(hand,[o,o]);
+        for (const part of crossing) drawLayer(part,[front,front]);
+      }
+      if (crossing && crossing.includes(l)) {
+        if (front<1) {
+          gl.uniform1i(u.mode,underBraidPass);
+          drawLayer(l,[front,front]);
+          gl.uniform1i(u.mode,0);
         }
+        continue;
       }
       // Change order while the lace is clear of the chin. Draw once,
       // underneath the entire head blend, including a four-way turn.
