@@ -68,6 +68,7 @@ uniform vec4 starCenters;
 uniform vec4 starSweep;
 uniform vec2 opacity;
 uniform vec4 handoff;
+uniform bool cover;
 uniform float blush;
 uniform vec4 tint;
 uniform highp int mode;
@@ -100,6 +101,9 @@ void main(){
       float sleeve = mix(opacity.y,opacity.x,distal);
       weight = mix(sleeve,handoff.w,smoothstep(301.,315.,d));
     }
+    // Two drawings of one arm overlap instead of thinning each other:
+    // the one past its half stays opaque, the other fades above or below.
+    if (cover) weight = min(1.,2.*weight);
     color = texelFetch(art,ivec2(gl_FragCoord.xy),0) * weight;
     return;
   }
@@ -539,7 +543,7 @@ export class Renderer {
     this.u = {};
     for (const key of ['view','mode','opacity','handoff','maskRect','maskWeight','mouthPatch','faceCut',
       'starCenters','starSweep','pointSize','blush','eyeWhite','bangs','fringe','jawShadow','jawCut','bowShadow','noseOffset',
-        'earSlide','farLobe','ringCut','jawLeft','jawRight','irisFrame','irisFit','irisWidthMix','irisCrop','bodiceTurn','tint']) {
+        'earSlide','farLobe','ringCut','jawLeft','jawRight','irisFrame','irisFit','irisWidthMix','irisCrop','bodiceTurn','tint','cover']) {
       this.u[key] = gl.getUniformLocation(prog,key);
     }
     gl.uniform1i(this.u.eyeWhite,1);
@@ -676,7 +680,10 @@ export class Renderer {
   }
   // Add weighted premultiplied RGBA so overlapping keyforms stay opaque.
   // A head view is one draw. An arm needs source-over within each pose first.
-  blend(sets, drawLayer) {
+  // With cover, each arm drawing stays opaque through the first half of
+  // its fade and the later drawing lays over the earlier one, as with
+  // overlapping cut-out parts, so no pixel turns half transparent.
+  blend(sets, drawLayer, cover = false) {
     const {gl,u,canvas} = this;
     this.targets ??= [blendTarget(gl,canvas.width,canvas.height)];
     const [sum] = this.targets;
@@ -705,8 +712,10 @@ export class Renderer {
       gl.clear(gl.COLOR_BUFFER_BIT);
       for (const layer of layers) drawLayer(layer,[1,1]);
       gl.bindFramebuffer(gl.FRAMEBUFFER,sum.buffer);
-      gl.blendFunc(gl.ONE,gl.ONE);
+      if (!cover) gl.blendFunc(gl.ONE,gl.ONE);
+      gl.uniform1i(u.cover,cover);
       composite(arm.image,layers[0].opacity[0],set.handoff,set.sleeveWeight);
+      gl.uniform1i(u.cover,false);
       gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER,null);
@@ -1023,7 +1032,7 @@ export class Renderer {
         if (l === rig.visibleFaces[0]) this.blend(rig.visibleFaces,drawLayer);
       } else if (l.group === 'arm' && rig.visibleArms[l.side].length > 1) {
         const sets = rig.visibleArms[l.side];
-        if (l === sets[0].layers[0]) this.blend(sets,drawLayer);
+        if (l === sets[0].layers[0]) this.blend(sets,drawLayer,true);
       } else if (upperBlend?.includes(l)) {
         // The early dissolve belongs to the upper arm alone. Draw the
         // moving forearm and hand once, over the two opaque sleeve cuts.

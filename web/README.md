@@ -461,7 +461,18 @@ A plain Wave, Peace or Idea no longer bends the resting sleeve up to the raised 
 | 0.56 | 18° | `armR_key065` | ART-21, Idea only, index finger up |
 | 0.835 | | `armR_keyRaised_*` | the raised drawing with the hand shown at the palm switch |
 
-A four-point skeleton (shoulder, elbow, wrist, palm center or Idea fingertip) runs through the painted joints of every key. The resting key bends at (1283,1405), where the forearm proportions put the elbow, not at the rig's lower (1294,1501). Each key's `lift` turns its upper arm away from the body on the path, so the elbow climbs from the first frames instead of waiting at the waist for the forearm. Neighbouring keys bend onto the same skeleton and dissolve over the middle 35% of each interval. The ruffle within about 50 px of the shoulder rides on the body, so the navy band stays under the white pleat. The rig hands its arm to key 0 by weight 0.03, while both still coincide. The last key takes the resting arm's palm and lace weights through the existing paint change. A swing mixed with another gesture (Greet into Wave) keeps the original bent path below, and `tests/rig.mjs` checks that path with the keys removed. `tests/keys.mjs` checks opacity, folds, continuity, the shoulder lace and missing art.
+A four-point skeleton (shoulder, elbow, wrist, palm center or Idea fingertip) runs through the painted joints of every key. The resting key bends at (1283,1405), where the forearm proportions put the elbow, not at the rig's lower (1294,1501). Each key's `lift` turns its upper arm away from the body on the path, so the elbow climbs from the first frames instead of waiting at the waist for the forearm. Neighbouring keys bend onto the same skeleton and dissolve over the middle 60% of each interval. The ruffle within about 50 px of the shoulder rides on the body, so the navy band stays under the white pleat. The rig hands its arm to key 0 by weight 0.03, while both still coincide. The last key takes the resting arm's palm and lace weights through the existing paint change. A swing mixed with another gesture (Greet into Wave) keeps the original bent path below, and `tests/rig.mjs` checks that path with the keys removed. `tests/keys.mjs` checks opacity, folds, continuity, the shoulder lace and missing art.
+
+#### Morph and overlap
+
+Two keys are different drawings: a hanging puff and a bent sleeve, a curled hand and an open palm. A plain dissolve showed both arms at once. Two fixes from cut-out animation remove the double image:
+
+- **Morph.** `tools/key_morph.py` bends the earlier key of each pair onto the later key's joints, measures optical flow between the two drawings, and stores how far each painted pixel must move to land on the other drawing (`js/arm-morph-data.js`, a 12 px grid). Through a dissolve both keys move toward each other and meet halfway. The fields are smoothed until no cell folds, and the shoulder lace stays out of them. Regenerate after replacing a key:
+  ```
+  node tools/key_pairs.mjs > pairs.json
+  python tools/key_morph.py pairs.json web/js/arm-morph-data.js [preview_dir]
+  ```
+- **Overlap.** Arm drawings no longer add their weights. Each stays opaque through the first half of its fade and the later drawing lays over the earlier one (`cover` in the composite shader), like an overlapping part painted under a joint. No pixel of the arm turns half transparent during any arm blend, including Greet, Cheer and the raised paint changes.
 
 ### Mannequin
 

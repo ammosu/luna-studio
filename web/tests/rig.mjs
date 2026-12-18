@@ -5298,7 +5298,7 @@ checkHeadViews();
 function traceDraw(model,pose) {
   let target=null, additive=false, opacity, bound, image, sum=0;
   let bodiceTurn=0;
-  let mode=0, unit=0, sampler=0, mask, viewport, over;
+  let mode=0, unit=0, sampler=0, mask, viewport, over, cover=false;
   const locks = [], fills = [], overlays = [];
   const uploads = new Set();
   const clearPlane = [0,0,0,0];
@@ -5332,6 +5332,7 @@ function traceDraw(model,pose) {
     uniform1i(key,n){
       if (key==='mode') mode=n;
       if (key==='bangs') sampler=n;
+      if (key==='cover') cover=!!n;
     },
     uniform1f(key,n){
       if (key==='bodiceTurn') bodiceTurn=n;
@@ -5467,7 +5468,8 @@ function traceDraw(model,pose) {
       if (!draws.length) return; // sky
       if (target==='sum') {
         assert.equal(image,'arm');
-        assert.ok(additive);
+        // Arm drawings overlap: each lays over the last at a doubled weight.
+        assert.ok(cover && !additive);
         const set = pending.shift();
         assert.deepEqual(parts,set.layers);
         assert.deepEqual(handoff,set.handoff || clearPlane);
@@ -5477,6 +5479,7 @@ function traceDraw(model,pose) {
         return;
       }
       assert.equal(image,'sum');
+      assert.ok(!cover,'cover leaked into the final composite');
       assert.deepEqual(handoff,clearPlane,'finger mask leaked into final composite');
       assert.equal(target,null);
       assert.equal(additive,false);
@@ -5489,7 +5492,7 @@ function traceDraw(model,pose) {
   const renderer = Object.assign(Object.create(Renderer.prototype),{
     gl,rig:model,targets:['sum','arm'].map(buffer=>({buffer,image:buffer})),
     fringe:{image:'fringe',buffer:'fringe'},
-    u:{bodiceTurn:'bodiceTurn',handoff:'handoff',faceCut:'faceCut',starCenters:'starCenters',starSweep:'starSweep',
+    u:{cover:'cover',bodiceTurn:'bodiceTurn',handoff:'handoff',faceCut:'faceCut',starCenters:'starCenters',starSweep:'starSweep',
       mode:'mode',bangs:'bangs',fringe:'fringe',jawShadow:'jawShadow',noseOffset:'noseOffset',
       earSlide:'earSlide',farLobe:'farLobe',ringCut:'ringCut',jawLeft:'jawLeft',jawRight:'jawRight',
       irisFrame:'irisFrame',irisFit:'irisFit',irisCrop:'irisCrop',irisWidthMix:'irisWidthMix'},
